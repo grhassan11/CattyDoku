@@ -50,7 +50,6 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun SettingsRoute(
-    onBack: () -> Unit,
     onHowToPlay: () -> Unit,
     onAbout: () -> Unit,
     modifier: Modifier = Modifier,
@@ -137,7 +136,6 @@ fun SettingsRoute(
         SettingsScreen(
             settings = shown,
             snackbarHostState = snackbarHostState,
-            onBack = onBack,
             onSettingChanged = ::onSettingChanged,
             onFeedback = {
                 viewModel.onExternalLaunch()

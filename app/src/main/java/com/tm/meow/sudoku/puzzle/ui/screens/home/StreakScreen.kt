@@ -57,7 +57,7 @@ import com.tm.meow.sudoku.puzzle.ui.components.ButtonStyle
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.components.rememberPressScale
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
-import com.tm.meow.sudoku.puzzle.ui.components.homeBackground
+import com.tm.meow.sudoku.puzzle.ui.components.LocalNavBarOverlap
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -77,26 +77,27 @@ fun StreakScreen(
     calendar: StreakCalendarUi?,
     rewards: StreakRewardUi,
     onClaim: (day: Int) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val title = stringResource(R.string.streak_title)
     val data = calendar ?: EMPTY
+    // Nav bar overlaps the bottom of this screen (background runs under it): pad the scroll content so the last row clears it.
+    val navBarOverlap = LocalNavBarOverlap.current
 
     Column(
         modifier
             .fillMaxSize()
-            .homeBackground()
+            .background(GameColors.ScreenBackground)
             .systemBarsPadding()
             .semantics { paneTitle = title },
     ) {
-        Header(title = title, onBack = onBack)
+        Header(title = title)
         Column(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = navBarOverlap),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(8.dp))
@@ -333,25 +334,8 @@ private fun MilestoneRow(m: MilestoneUi, onClaim: (Int) -> Unit) {
 private val EMPTY = StreakCalendarUi(current = 0, best = 0, week = emptyList(), recent = emptyList(), dailyTotal = 0)
 
 @Composable
-private fun Header(title: String, onBack: () -> Unit) {
-    val backDescription = stringResource(R.string.streak_close)
-    val source = remember { MutableInteractionSource() }
-    val scale = rememberPressScale(source)
-    Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp)) {
-        Box(
-            Modifier
-                .align(Alignment.CenterStart)
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .size(48.dp)
-                .shadow(2.dp, CircleShape)
-                .clip(CircleShape)
-                .background(GameColors.Card)
-                .semantics { contentDescription = backDescription }
-                .clickable(interactionSource = source, indication = ripple(), role = Role.Button, onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            IconImage(R.drawable.ic_back, size = 24.dp, tint = GameColors.Body)
-        }
+private fun Header(title: String) {
+    Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp)) {
         Text(
             text = title,
             color = GameColors.Title,

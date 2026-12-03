@@ -28,7 +28,7 @@ data class SudokuEntryUiState(
     val canContinue: Boolean,
     /** "mm:ss" saved timer for the CONTINUE pill (null when canContinue is false). */
     val continueTimer: String?,
-    /** NEW GAME hit a tier with a saved game: ask before discarding it. */
+    /** PLAY hit a tier with a saved game: ask before discarding it. */
     val confirmNewGame: Boolean = false,
 )
 

@@ -23,27 +23,34 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // ---- Ads / UMP (phase 9). ----
-        // ALL builds (debug, release, nonMinifiedRelease, benchmarkRelease) currently = REAL IDs (pub-4314093941046206). Defined ONCE here.
+        // ALL builds (debug, release, nonMinifiedRelease, benchmarkRelease) currently = Google TEST IDs (pub-3940256099942544). Defined ONCE here.
         // Edit ONLY the ids below (single place). No per-buildType ad ids exist.
-        // Google TEST IDs (pub-3940256099942544) for dev swap (do NOT click real ads on dev devices):
-        //   app          ca-app-pub-3940256099942544~3347511713
-        //   interstitial ca-app-pub-3940256099942544/1033173712
-        //   native       ca-app-pub-3940256099942544/2247696110
-        //   app open     ca-app-pub-3940256099942544/9257395921
-        //   rewarded     ca-app-pub-3940256099942544/5224354917
+        // REAL IDs (pub-4314093941046206) — SWAP BACK to these before release:
+        //   app          ca-app-pub-4314093941046206~9747457418
+        //   interstitial ca-app-pub-4314093941046206/9472125240
+        //   native       ca-app-pub-4314093941046206/4495130734
+        //   app open     ca-app-pub-4314093941046206/4609671647
+        //   splash app open, first session  ca-app-pub-4314093941046206/4609671647  TODO: create a dedicated unit in the AdMob console, then put its id here
+        //   splash app open, later sessions ca-app-pub-4314093941046206/4609671647  TODO: create a dedicated unit in the AdMob console, then put its id here
+        //   rewarded     ca-app-pub-4314093941046206/9921708076
         // (banner unit 7814419481 retired: game screens now use the native unit)
         // Placeholder guard (PLACEHOLDER_MARK = 16 zeros contains-check): passes for real + test IDs so ads stay enabled.
-        // REAL IDs ACTIVE. Swap to the TEST IDs listed above for dev.
-        val admobAppId = "ca-app-pub-4314093941046206~9747457418"
-        val admobInterstitialId = "ca-app-pub-4314093941046206/9472125240"
-        val admobNativeId = "ca-app-pub-4314093941046206/4495130734"
-        val admobAppOpenId = "ca-app-pub-4314093941046206/4609671647"
-        val admobRewardedId = "ca-app-pub-4314093941046206/9921708076"
+        // TEST IDs ACTIVE (dev). SWAP BACK TO REAL IDs (listed above) BEFORE RELEASE.
+        val admobAppId = "ca-app-pub-3940256099942544~3347511713"
+        val admobInterstitialId = "ca-app-pub-3940256099942544/1033173712"
+        val admobNativeId = "ca-app-pub-3940256099942544/2247696110"
+        val admobAppOpenId = "ca-app-pub-3940256099942544/9257395921"
+        // Splash app-open units (first session = Home never reached; later sessions = every other launch). ADMOB_APP_OPEN_ID stays the resume ad.
+        val admobSplashFirstAppOpenId = "ca-app-pub-3940256099942544/9257395921"
+        val admobSplashLaterAppOpenId = "ca-app-pub-3940256099942544/9257395921"
+        val admobRewardedId = "ca-app-pub-3940256099942544/5224354917"
         manifestPlaceholders["admobAppId"] = admobAppId
         buildConfigField("String", "ADMOB_APP_ID", "\"$admobAppId\"")
         buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"$admobInterstitialId\"")
         buildConfigField("String", "ADMOB_NATIVE_ID", "\"$admobNativeId\"")
         buildConfigField("String", "ADMOB_APP_OPEN_ID", "\"$admobAppOpenId\"")
+        buildConfigField("String", "ADMOB_SPLASH_FIRST_APP_OPEN_ID", "\"$admobSplashFirstAppOpenId\"")
+        buildConfigField("String", "ADMOB_SPLASH_LATER_APP_OPEN_ID", "\"$admobSplashLaterAppOpenId\"")
         buildConfigField("String", "ADMOB_REWARDED_ID", "\"$admobRewardedId\"")
         // UMP_DEBUG_GEOGRAPHY (debug builds only): "" = real location, "EEA", "NOT_EEA", "US_STATE".
         // UMP_TEST_DEVICE_HASHED_ID: logcat prints it on first UMP request; blank = none.

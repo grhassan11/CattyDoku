@@ -16,15 +16,11 @@ import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveShopCatalog
 import com.tm.meow.sudoku.puzzle.domain.model.WorldRules
 import com.tm.meow.sudoku.puzzle.domain.model.DailyStatus
 import com.tm.meow.sudoku.puzzle.domain.model.Settings
-import com.tm.meow.sudoku.puzzle.domain.model.StreakCalendar
-import com.tm.meow.sudoku.puzzle.domain.model.StreakRewardState
 import com.tm.meow.sudoku.puzzle.domain.usecase.DiscardSavedGame
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveDailyStatus
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveLevelDetail
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveLevelResumable
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveSettings
-import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveStreakCalendar
-import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveStreakRewards
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveWorldMap
 import com.tm.meow.sudoku.puzzle.ui.screens.home.worlds.WorldMapUi
 import com.tm.meow.sudoku.puzzle.domain.usecase.ResolveStartLevel
@@ -54,7 +50,7 @@ sealed interface HomeEvent {
 }
 
 /**
- * Home state holder. Level label uses the same rule as the game ([ResolveStartLevel]); streak calendar,
+ * Home state holder. Level label uses the same rule as the game ([ResolveStartLevel]); the
  * daily status and settings are live. [refresh] (call on screen start) re-resolves the level and restarts
  * the streak / daily flows so "today" is re-read after a date change (midnight, timezone or clock change).
  */
@@ -62,9 +58,7 @@ sealed interface HomeEvent {
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val resolveStartLevel: ResolveStartLevel,
-    private val observeStreakCalendar: ObserveStreakCalendar,
     private val observeDailyStatus: ObserveDailyStatus,
-    private val observeStreakRewards: ObserveStreakRewards,
     private val observeWorldMap: ObserveWorldMap,
     private val observeLevelDetail: ObserveLevelDetail,
     private val observeLevelResumable: ObserveLevelResumable,
@@ -93,16 +87,9 @@ class HomeViewModel @Inject constructor(
     private val level = MutableStateFlow<Int?>(null)
     private val refreshTick = MutableStateFlow(0)
 
-    private val calendar: Flow<StreakCalendar?> = refreshTick.flatMapLatest {
-        observeStreakCalendar().map<StreakCalendar, StreakCalendar?> { c -> c }
-    }
-
     private val daily: Flow<DailyStatus?> = refreshTick.flatMapLatest {
         observeDailyStatus().map<DailyStatus, DailyStatus?> { d -> d }
     }
-
-    /** Only the pending flag reaches Home (dot on the streak chip); the full reward state lives on the Streak screen. */
-    private val rewards: Flow<StreakRewardState> = refreshTick.flatMapLatest { observeStreakRewards() }
 
     /** Live map progress (current level + stars); updates when a level is won, no refresh needed. */
     private val worldMap: Flow<WorldMapUi> = observeWorldMap().map { WorldMapUi.from(it) }
@@ -122,8 +109,8 @@ class HomeViewModel @Inject constructor(
 
     val state: StateFlow<HomeUiState> =
         combine(
-            combine(level, calendar, daily, observeSettings(), rewards) { lvl, cal, dly, settings, rw ->
-                HomeUiMapper.map(lvl, cal, dly, settings, rewardPending = rw.pendingCount > 0)
+            combine(level, daily, observeSettings()) { lvl, dly, settings ->
+                HomeUiMapper.map(lvl, dly, settings)
             },
             worldMap,
             levelSheet,
@@ -131,7 +118,7 @@ class HomeViewModel @Inject constructor(
         ) { base, map, sheet, badge -> base.copy(worldMap = map, levelSheet = sheet, removeAdsBadgeVisible = badge) }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
-            HomeUiMapper.map(null, null, null, Settings()),
+            HomeUiMapper.map(null, null, Settings()),
         )
 
     init {

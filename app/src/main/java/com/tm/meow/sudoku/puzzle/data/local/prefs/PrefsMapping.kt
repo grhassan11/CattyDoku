@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.tm.meow.sudoku.puzzle.domain.billing.Entitlement
 import com.tm.meow.sudoku.puzzle.domain.model.AppFlags
 import com.tm.meow.sudoku.puzzle.domain.model.Settings
@@ -29,6 +30,9 @@ internal object PrefKeys {
     val SUDOKU_REMINDERS = booleanPreferencesKey("sudoku_reminders")
     val REDUCE_EFFECTS = booleanPreferencesKey("reduce_effects")
 
+    val PROFILE_AVATAR_ID = intPreferencesKey("profile_avatar_id")
+    val PROFILE_USERNAME = stringPreferencesKey("profile_username")
+
     val TERMS_ACCEPTED = booleanPreferencesKey("terms_accepted")
     val TERMS_VERSION = intPreferencesKey("terms_version")
     val TUTORIAL_DONE = booleanPreferencesKey("tutorial_done")
@@ -42,6 +46,9 @@ internal object PrefKeys {
     val RATE_US_RATED = booleanPreferencesKey("rate_us_rated")
     val PAYER = booleanPreferencesKey("payer")
     val NOTIFICATION_PERMISSION_GRANTED = booleanPreferencesKey("notification_permission_granted")
+
+    /** Home reached once (splash first vs later session). Absent on upgraded installs: derived, see LaunchSessionPolicy. */
+    val HOME_REACHED = booleanPreferencesKey("home_reached")
 
     // Sudoku tutorial seen flags, one per board size. The pre-per-size key "sudoku_tutorial_done" IS the 9x9 flag:
     // reusing it migrates old installs (they saw the 9x9 tutorial) with no read/rewrite step.
@@ -112,6 +119,7 @@ internal fun Preferences.toAppFlags(): AppFlags {
         payer = this[PrefKeys.PAYER] ?: d.payer,
         notificationPermissionGranted =
         this[PrefKeys.NOTIFICATION_PERMISSION_GRANTED] ?: d.notificationPermissionGranted,
+        homeReached = this[PrefKeys.HOME_REACHED],
     )
 }
 
@@ -130,6 +138,8 @@ internal fun MutablePreferences.write(f: AppFlags) {
     this[PrefKeys.RATE_US_RATED] = f.rateUsRated
     this[PrefKeys.PAYER] = f.payer
     this[PrefKeys.NOTIFICATION_PERMISSION_GRANTED] = f.notificationPermissionGranted
+    // Written only once known; an unknown value is never stored, so upgraded installs keep deriving it.
+    f.homeReached?.let { this[PrefKeys.HOME_REACHED] = it }
     for (size in SudokuSize.entries) this[PrefKeys.sudokuTutorialKey(size)] = size in f.sudokuTutorialSeen
 }
 

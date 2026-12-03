@@ -131,10 +131,11 @@ internal fun BoosterAdDialog(
                     }
                 },
                 leadingIconRes = if (failed) null else R.drawable.ic_watch_ad,
+                iconShadow = true,
                 textSize = 18.sp,
                 horizontalPadding = 16.dp,
                 style = when {
-                    ready -> ButtonStyle.Green
+                    ready -> ButtonStyle.Red
                     failed -> ButtonStyle.Blue
                     else -> ButtonStyle.Locked
                 },

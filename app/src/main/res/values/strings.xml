@@ -4,6 +4,7 @@
 
     <!-- In-app splash (own wording): one tagline -->
     <string name="splash_loading">Loading</string>
+    <string name="splash_internet_off">No internet connection</string>
     <string name="splash_tagline">Every cat has a cozy spot. Go find it.</string>
 
     <!-- Welcome / terms (own wording; says nothing about ads or consent) -->
@@ -85,7 +86,6 @@
     <string name="streak_title">Daily Streak</string>
     <string name="streak_current_label">Current Streak</string>
     <string name="streak_best_chip">Best Streak: %1$d</string>
-    <string name="streak_close">Close</string>
     <string name="streak_last_30">Last 30 days</string>
     <string name="streak_daily_total">Daily Challenges done: %1$d</string>
     <string name="streak_legend_played">Played</string>
@@ -148,8 +148,8 @@
     <string name="home_remove_ads">Remove ads</string>
     <string name="home_world_name_description">World: %1$s</string>
     <string name="home_jump_to_current">Jump to current level</string>
-    <string name="home_tab_classic">Levels</string>
     <string name="home_tab_sudoku">Sudoku</string>
+    <string name="home_nav_home">Home</string>
     <string name="booster_mouse">Mouse, %1$d left</string>
     <string name="booster_no_mouse">No mice left</string>
     <string name="mouse_cannot_use_here">Mouse cannot be used here</string>
@@ -267,15 +267,15 @@
 
     <string-array name="region_color_names">
         <item>pink</item>
-        <item>blue</item>
+        <item>sky blue</item>
         <item>yellow</item>
         <item>green</item>
         <item>teal</item>
-        <item>brown</item>
-        <item>purple</item>
-        <item>indigo</item>
         <item>orange</item>
-        <item>gray</item>
+        <item>violet</item>
+        <item>blue</item>
+        <item>fuchsia</item>
+        <item>lime</item>
     </string-array>
 
     <!-- Loading / failure -->
@@ -496,7 +496,6 @@
     <string name="sudoku_stat_wins">Wins</string>
     <string name="sudoku_continue">Continue</string>
     <string name="sudoku_continue_detail">%1$s - %2$s</string>
-    <string name="sudoku_new_game">New Game</string>
     <string name="sudoku_new_game_confirm_title">Start a new game?</string>
     <string name="sudoku_new_game_confirm_body">Your saved %1$s game will be discarded.</string>
     <string name="sudoku_new_game_confirm_yes">New Game</string>
@@ -595,4 +594,14 @@
     <string name="praise_clear">Clear!</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">Combo x%1$d</string>
+
+    <!-- Player profile (avatar + username) -->
+    <string name="profile_title">Choose avatar</string>
+    <string name="profile_edit_name">Edit name</string>
+    <string name="profile_username_label">Username</string>
+    <string name="profile_save">Save</string>
+    <string name="profile_cancel">Cancel</string>
+    <string name="profile_open_description">Profile: %1$s. Change avatar or name</string>
+    <string name="profile_avatar_option">Avatar %1$d</string>
+    <string name="profile_avatar_current">Current avatar</string>
 </resources>

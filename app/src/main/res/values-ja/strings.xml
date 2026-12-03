@@ -3,6 +3,7 @@
     <string name="app_name">Catty Sudoku</string>
 
     <string name="splash_loading">読み込み中</string>
+    <string name="splash_internet_off">インターネットに接続されていません</string>
     <string name="splash_tagline">どんなネコにも居心地のいい場所がある。さあ、見つけよう。</string>
 
     <string name="home_daily_challenge">デイリーチャレンジ</string>
@@ -75,7 +76,6 @@
     <string name="streak_title">デイリー連続記録</string>
     <string name="streak_current_label">現在の連続記録</string>
     <string name="streak_best_chip">最高記録：%1$d</string>
-    <string name="streak_close">閉じる</string>
     <string name="streak_last_30">過去30日間</string>
     <string name="streak_daily_total">クリアしたデイリーチャレンジ：%1$d</string>
     <string name="streak_legend_played">プレイ済み</string>
@@ -130,7 +130,6 @@
     <string name="home_remove_ads">広告を削除</string>
     <string name="home_world_name_description">ワールド：%1$s</string>
     <string name="home_jump_to_current">現在のレベルへ移動</string>
-    <string name="home_tab_classic">レベル</string>
     <string name="home_tab_sudoku">数独</string>
     <string name="booster_mouse">ネズミ、残り%1$d</string>
     <string name="booster_no_mouse">ネズミがありません</string>
@@ -242,15 +241,15 @@
 
     <string-array name="region_color_names">
         <item>ピンク</item>
-        <item>青</item>
+        <item>水色</item>
         <item>黄</item>
         <item>緑</item>
         <item>ティール</item>
-        <item>茶</item>
-        <item>紫</item>
-        <item>藍</item>
         <item>オレンジ</item>
-        <item>グレー</item>
+        <item>紫</item>
+        <item>青</item>
+        <item>フクシア</item>
+        <item>ライム</item>
     </string-array>
 
     <string name="game_loading">レベルを準備中…</string>
@@ -460,7 +459,6 @@
     <string name="sudoku_stat_wins">勝利数</string>
     <string name="sudoku_continue">続ける</string>
     <string name="sudoku_continue_detail">%1$s - %2$s</string>
-    <string name="sudoku_new_game">新しいゲーム</string>
     <string name="sudoku_new_game_confirm_title">新しいゲームを始めますか？</string>
     <string name="sudoku_new_game_confirm_body">保存済みの%1$sのゲームは破棄されます。</string>
     <string name="sudoku_new_game_confirm_yes">新しいゲーム</string>
@@ -556,4 +554,15 @@
     <string name="praise_clear">クリア！</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">コンボ x%1$d</string>
+    <string name="home_nav_home">ホーム</string>
+
+    <!-- Player profile (avatar + username) -->
+    <string name="profile_title">アバターを選ぶ</string>
+    <string name="profile_edit_name">名前を編集</string>
+    <string name="profile_username_label">ユーザー名</string>
+    <string name="profile_save">保存</string>
+    <string name="profile_cancel">キャンセル</string>
+    <string name="profile_open_description">プロフィール: %1$s。アバターまたは名前を変更</string>
+    <string name="profile_avatar_option">アバター %1$d</string>
+    <string name="profile_avatar_current">現在のアバター</string>
 </resources>

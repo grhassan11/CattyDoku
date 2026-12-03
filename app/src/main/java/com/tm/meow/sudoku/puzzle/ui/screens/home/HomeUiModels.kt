@@ -37,18 +37,13 @@ data class StreakCalendarUi(
 
 /**
  * What the home screen shows.
- * [levelNumber] null = not resolved yet (button reads "Play"). [streak] = current daily streak days.
- * [calendar] null until the first emission (streak chip stays tappable, dialog shows zeros).
+ * [levelNumber] null = not resolved yet (button reads "Play").
  */
 @Immutable
 data class HomeUiState(
     val levelNumber: Int?,
-    val streak: Int,
     val daily: DailyUi,
     val settings: SettingsUi,
-    val calendar: StreakCalendarUi? = null,
-    /** At least one streak milestone reward is ready to claim: small dot on the streak chip. */
-    val streakRewardPending: Boolean = false,
     /** Home world map: current level + stars per won level. */
     val worldMap: WorldMapUi = WorldMapUi(),
     /** Open level detail sheet (null = closed). */

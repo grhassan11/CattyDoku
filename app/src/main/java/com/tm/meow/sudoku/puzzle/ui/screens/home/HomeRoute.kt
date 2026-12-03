@@ -12,8 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import com.tm.meow.sudoku.puzzle.domain.analytics.AttemptMode
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -27,7 +25,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.billing.BillingFailure
 import com.tm.meow.sudoku.puzzle.domain.engine.DailyRules
-import com.tm.meow.sudoku.puzzle.ui.ads.LevelsHomeAdsViewModel
+import com.tm.meow.sudoku.puzzle.ui.components.LocalNavBarOverlap
+import com.tm.meow.sudoku.puzzle.ui.components.rememberDailyTap
+import com.tm.meow.sudoku.puzzle.ui.screens.profile.EditNameDialog
+import com.tm.meow.sudoku.puzzle.ui.screens.profile.ProfileSheet
+import com.tm.meow.sudoku.puzzle.ui.screens.profile.ProfileViewModel
 import com.tm.meow.sudoku.puzzle.ui.screens.rate.RateUsHost
 import com.tm.meow.sudoku.puzzle.ui.screens.rate.RateUsViewModel
 import kotlinx.coroutines.delay
@@ -36,30 +38,22 @@ import kotlinx.coroutines.launch
 /**
  * The only place that touches [HomeViewModel]: collects state, refreshes on start (level label and
  * streak change while the game is open), then hands plain state and lambdas to the stateless [HomeScreen].
- * No sfx here. Bottom native ad: [LevelsHomeAdsViewModel] (loads on start, destroyed when Home leaves composition).
+ * No sfx here. The bottom nav bar + native ad are hosted by AppNavHost (persistent across tabs), not here.
  */
 @Composable
 fun HomeRoute(
     onPlayLevel: (Int) -> Unit,
     onPlayDaily: () -> Unit,
-    onOpenStreak: () -> Unit,
-    onOpenShop: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenSudoku: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
-    adsViewModel: LevelsHomeAdsViewModel = hiltViewModel(),
     rateUsViewModel: RateUsViewModel = hiltViewModel(),
     notificationAskViewModel: NotificationAskViewModel = hiltViewModel(),
+    profileViewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val nativeAdSlot by adsViewModel.slot.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val requiredLevel = (state.daily as? DailyUi.Locked)?.requiredLevel ?: DailyRules.UNLOCK_LEVEL
-    val lockedText = stringResource(R.string.home_daily_locked_snackbar, requiredLevel)
-    val doneText = stringResource(R.string.home_daily_done_snackbar)
     val errUnavailable = stringResource(R.string.shop_err_unavailable)
     val errNetwork = stringResource(R.string.shop_err_network)
     val errItem = stringResource(R.string.shop_err_item_unavailable)
@@ -90,7 +84,6 @@ fun HomeRoute(
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         viewModel.refresh()
-        adsViewModel.onScreenStart()
         // Home is a safe boundary for the one-time Rate us prompt. Short delay: a resume App Open ad (if any) starts
         // first, and the policy then sees it (full-screen flag / ad gap) and holds the prompt back.
         scope.launch {
@@ -112,14 +105,15 @@ fun HomeRoute(
             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
-    // Home leaves composition (Game opened, activity recreated): destroy the ad; ON_START loads a fresh one on return.
-    DisposableEffect(adsViewModel) { onDispose { adsViewModel.release() } }
-
     // System Back on Home asks before leaving. Disabled while the level sheet or the exit sheet is open (a sheet consumes
     // Back itself); later-registered BackHandlers (Rate us dialog) take priority over this one.
+    val profile by profileViewModel.profile.collectAsStateWithLifecycle()
+    var showProfile by rememberSaveable { mutableStateOf(false) }
+    var showEditName by rememberSaveable { mutableStateOf(false) }
     var showExit by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = !showExit && state.levelSheet == null) { showExit = true }
+    BackHandler(enabled = !showExit && state.levelSheet == null && !showProfile) { showExit = true }
 
+    val onDailyClick = rememberDailyTap(state.daily, snackbarHostState, onPlayDaily)
     Box(modifier.fillMaxSize()) {
     HomeScreen(
         state = state,
@@ -134,26 +128,33 @@ fun HomeRoute(
             viewModel.onSheetDismissed()
             viewModel.onRestartLevel(lvl) { onPlayLevel(lvl) }
         },
-        onDailyChallenge = {
-            when (state.daily) {
-                DailyUi.Available -> onPlayDaily()
-                is DailyUi.Locked, DailyUi.Done -> scope.launch {
-                    snackbarHostState.currentSnackbarData?.dismiss()
-                    snackbarHostState.showSnackbar(if (state.daily == DailyUi.Done) doneText else lockedText)
-                }
-            }
-        },
-        onOpenStreak = onOpenStreak,
-        onOpenSettings = onOpenSettings,
-        onOpenShop = onOpenShop,
+        onDailyClick = onDailyClick,
+        profile = profile,
+        onProfileClick = { showProfile = true },
+        bottomOverlap = LocalNavBarOverlap.current,
         onRemoveAds = viewModel::onRemoveAdsClick,
-        onSudokuTab = {
-            viewModel.onModeTab(AttemptMode.SUDOKU)
-            onOpenSudoku()
-        },
         modifier = Modifier.fillMaxSize(),
-        nativeAdSlot = nativeAdSlot,
     )
+    profile?.let { p ->
+        if (showProfile) {
+            ProfileSheet(
+                profile = p,
+                onSelectAvatar = profileViewModel::onSelectAvatar,
+                onEditName = { showEditName = true },
+                onDismiss = { showProfile = false; showEditName = false },
+            )
+        }
+        if (showProfile && showEditName) {
+            EditNameDialog(
+                currentName = p.username,
+                onSave = { name ->
+                    profileViewModel.onSaveUsername(name)
+                    showEditName = false
+                },
+                onDismiss = { showEditName = false },
+            )
+        }
+    }
     // One-time Rate us dialog (last child = on top of Home).
     RateUsHost(rateUsViewModel, snackbarHostState)
     if (showExit) {

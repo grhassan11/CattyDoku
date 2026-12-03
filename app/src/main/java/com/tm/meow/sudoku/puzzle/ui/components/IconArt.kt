@@ -73,8 +73,8 @@ object IconArt {
     /** Trophy (WebP, drawable-nodpi, colour). Render via [DownsampledIconImage], never tinted. */
     @DrawableRes val Trophy: Int = R.drawable.ic_trophy
 
-    /** Remove-ads (WebP, drawable-nodpi, colour). Render via [DownsampledIconImage], never tinted. Used by the Home Remove Ads badge. */
-    @DrawableRes val RemoveAds: Int = R.drawable.ic_remove_ads
+    /** Remove-ads pill badge (WebP 320x150, alpha, drawable-nodpi, contains English "REMOVE ADS" text). Render via Image Fit, never tinted. Used by the Home Remove Ads badge. */
+    @DrawableRes val RemoveAds: Int = R.drawable.ic_remove_ads_badge
 
     /** Store / shop (WebP, drawable-nodpi, colour). Render via [DownsampledIconImage], never tinted. */
     @DrawableRes val Store: Int = R.drawable.ic_store

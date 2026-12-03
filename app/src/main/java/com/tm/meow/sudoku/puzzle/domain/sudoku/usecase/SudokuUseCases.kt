@@ -61,7 +61,7 @@ class StartOrResumeSudoku(
 ) {
     suspend operator fun invoke(tier: SudokuTier): SudokuStartResult {
         val wins = repo.winsByTier()
-        if (!tier.isUnlocked(wins)) {
+        if (!TEMP_UNLOCK_SUDOKU && !tier.isUnlocked(wins)) { // TEMP-UNLOCK-SUDOKU: was `if (!tier.isUnlocked(wins)) {`; revert before release
             val req = tier.unlockTier ?: return SudokuStartResult.Failed("tier locked without requirement")
             return SudokuStartResult.Locked(tier, req, tier.unlockWins, wins[req] ?: 0)
         }
@@ -223,6 +223,9 @@ class CompleteSudoku(
     }
 }
 
+// TEMP-UNLOCK-SUDOKU: revert before release (delete this const + the 2 usages: StartOrResumeSudoku guard, ObserveSudokuProgress.unlocked)
+private const val TEMP_UNLOCK_SUDOKU = true
+
 /** Picker feed: one row per tier with stats, unlock state and saved-game flag. */
 class ObserveSudokuProgress(private val repo: SudokuRepository) {
     operator fun invoke(): Flow<List<SudokuTierStatus>> =
@@ -232,7 +235,7 @@ class ObserveSudokuProgress(private val repo: SudokuRepository) {
                 SudokuTierStatus(
                     tier = tier,
                     progress = progress[tier] ?: SudokuProgress(tier),
-                    unlocked = tier.isUnlocked(wins),
+                    unlocked = TEMP_UNLOCK_SUDOKU || tier.isUnlocked(wins), // TEMP-UNLOCK-SUDOKU: was `tier.isUnlocked(wins)`; revert before release
                     hasActiveGame = tier in active,
                     requirementWins = tier.unlockTier?.let { wins[it] } ?: 0,
                 )

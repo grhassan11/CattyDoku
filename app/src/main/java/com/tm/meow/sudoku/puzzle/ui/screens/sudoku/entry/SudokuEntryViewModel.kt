@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsEvent
 import com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsLogger
-import com.tm.meow.sudoku.puzzle.domain.analytics.AttemptMode
 import com.tm.meow.sudoku.puzzle.domain.analytics.NoopAnalyticsLogger
 import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuTier
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.GetActiveSudokuElapsed
@@ -26,8 +25,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * Sudoku entry (difficulty picker). Selection lives in [SavedStateHandle] (survives rotation + process death).
- * A locked tap never changes the selection; it emits [SudokuEntryEvent.Locked]. The saved timer of the selected tier is
+ * Sudoku entry (difficulty cards, each with its own PLAY). The tier last played is kept in [SavedStateHandle] (survives rotation + process death)
+ * and drives the stats card + CONTINUE. A locked PLAY never changes it; it emits [SudokuEntryEvent.Locked]. The saved timer of the selected tier is
  * re-read on every emission and on [refresh] (Room may not re-emit when only the save's elapsed time changed).
  */
 @HiltViewModel
@@ -75,30 +74,33 @@ class SudokuEntryViewModel @Inject constructor(
         refreshTick.value += 1
     }
 
-    fun onSelect(tier: SudokuTier) {
+    /**
+     * PLAY on a difficulty card: starts a NEW game at [tier]. The tier becomes the selected one (its stats + saved game drive the
+     * stats card and CONTINUE). A locked tier only emits [SudokuEntryEvent.Locked] (the UI disables its button, this is a guard).
+     * A tier with a saved game asks before discarding it ([onConfirmNewGame] / [onDismissConfirm]).
+     */
+    fun onPlay(tier: SudokuTier) {
         val row = latest.rows.firstOrNull { it.tier == tier } ?: return
         val required = row.requiredTier
-        analytics.log(AnalyticsEvent.SudokuTierSelect(tier.name.lowercase(), row.locked))
         if (row.locked && required != null) {
+            analytics.log(AnalyticsEvent.SudokuTierSelect(tier.name.lowercase(), true))
             eventChannel.trySend(SudokuEntryEvent.Locked(tier, required, row.winsNeeded, row.winsHave))
             return
         }
+        analytics.log(AnalyticsEvent.SudokuTierSelect(tier.name.lowercase(), false))
+        analytics.log(AnalyticsEvent.SudokuNewGame(tier.name.lowercase(), row.hasActiveGame))
         savedState[KEY_TIER] = tier.name
+        if (row.hasActiveGame) {
+            confirmNew.value = true
+        } else {
+            eventChannel.trySend(SudokuEntryEvent.OpenGame(tier, resume = false))
+        }
     }
 
     fun onContinue() {
         if (!latest.canContinue) return
         analytics.log(AnalyticsEvent.SudokuContinue(latest.selected.name.lowercase()))
         eventChannel.trySend(SudokuEntryEvent.OpenGame(latest.selected, resume = true))
-    }
-
-    fun onNewGame() {
-        analytics.log(AnalyticsEvent.SudokuNewGame(latest.selected.name.lowercase(), latest.canContinue))
-        if (latest.canContinue) {
-            confirmNew.value = true
-        } else {
-            eventChannel.trySend(SudokuEntryEvent.OpenGame(latest.selected, resume = false))
-        }
     }
 
     fun onConfirmNewGame() {
@@ -114,11 +116,6 @@ class SudokuEntryViewModel @Inject constructor(
             }
             eventChannel.send(SudokuEntryEvent.OpenGame(tier, resume = false))
         }
-    }
-
-    /** Mode tab tapped on the Sudoku entry (back to the Levels Home). */
-    fun onLevelsTab() {
-        analytics.log(AnalyticsEvent.HomeModeTab(AttemptMode.LEVELS))
     }
 
     fun onDismissConfirm() {

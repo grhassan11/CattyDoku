@@ -1,46 +1,39 @@
 package com.tm.meow.sudoku.puzzle.ui.screens.home.worlds
 
+import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.model.WorldRules
-import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
 /** Level node state on the Home map. */
 enum class NodeState { Done, Current, Locked }
 
-/** Corner glyph per world. */
-enum class WorldGlyph { Paw }
-
-/** Node 3D face palette: [top] / [bottom] gradient, [lip] = the darker depth edge. */
-@Immutable
-class NodePalette(val top: Color, val bottom: Color, val lip: Color)
-
 /**
- * Per-world skin. done/current/locked = node face palettes; accent = glow ring + glyph badge;
- * path* = trail; banner* = signpost gradient; [background] = parallax scenery; [lightStatusBarIcons] = dark sky.
+ * Per-world skin. [bgRes] / [nodeRes] = the world's backdrop bitmap and level-node art (drawable-nodpi);
+ * [accent] = glow ring + PLAY tag + trail progress tint; path* = trail; banner* = world-name pill + Game surface tint;
+ * [starPlate] = deep ink of the world (road outline, tail label, dark Game surface); [calm] = wash over the backdrop;
+ * [lightStatusBarIcons] = dark backdrop (road + Game surfaces switch to their dark variants).
  */
 @Immutable
 class WorldTheme internal constructor(
     val name: String,
-    val done: NodePalette,
-    val current: NodePalette,
-    val locked: NodePalette,
+    @DrawableRes val bgRes: Int,
+    @DrawableRes val nodeRes: Int,
     val accent: Color,
     val pathColor: Color,
     val pathStitch: Color,
     val bgTint: Color,
     val bannerA: Color,
     val bannerB: Color,
-    /** Dark tray drawn behind a node's 3 stars (yellow stars need >= 3:1 on any backdrop). */
+    /** Deep ink colour of the world; text / outlines on it need >= 3:1 on any backdrop. */
     val starPlate: Color,
-    /** Wash over the node band: tones down busy backdrop detail behind nodes and stars. */
+    /** Wash over the backdrop bitmap: tones down busy detail behind nodes and stars. */
     val calm: Color,
-    internal val background: WorldBackground,
-    /** True = dark backdrop under the status bar: system bar icons must be light. Bright worlds keep dark icons. */
+    /** True = dark backdrop: system-bar-style light ink on dark surfaces. Bright worlds keep dark ink. */
     val lightStatusBarIcons: Boolean = false,
 ) {
     /**
@@ -51,97 +44,135 @@ class WorldTheme internal constructor(
     val pillText: Color get() = lerp(bannerB.copy(alpha = 1f), starPlate.copy(alpha = 1f), 0.7f)
     val pillBorder: Color get() = lerp(bannerA.copy(alpha = 1f), Color.White, 0.35f)
 
-    fun palFor(state: NodeState): NodePalette = when (state) {
-        NodeState.Done -> done
-        NodeState.Current -> current
-        NodeState.Locked -> locked
+    /**
+     * Level-node number pill ink (stroke + digits): [accent] with the same hue/saturation, HSV value cut to 60% (~40% darker),
+     * then stepped down further (x0.85, max 6 times) until it reaches >= 4.5:1 against [fill]. Light accents (yellow, orange) need the extra steps.
+     */
+    fun numberInk(fill: Color): Color {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(accent.copy(alpha = 1f).toArgb(), hsv)
+        hsv[2] *= 0.6f
+        var ink = Color(android.graphics.Color.HSVToColor(hsv))
+        var steps = 0
+        while (contrastOf(ink, fill) < 4.5f && steps < 6) {
+            hsv[2] *= 0.85f
+            ink = Color(android.graphics.Color.HSVToColor(hsv))
+            steps++
+        }
+        return ink
     }
 }
 
-private fun pal(top: Long, bottom: Long, lip: Long) = NodePalette(Color(top), Color(bottom), Color(lip))
+private fun contrastOf(a: Color, b: Color): Float {
+    val l1 = a.luminance()
+    val l2 = b.luminance()
+    return (maxOf(l1, l2) + 0.05f) / (minOf(l1, l2) + 0.05f)
+}
+
+@Suppress("LongParameterList")
+private fun env(
+    name: String,
+    @DrawableRes bg: Int,
+    @DrawableRes node: Int,
+    accent: Long,
+    path: Long,
+    tint: Long,
+    bannerA: Long,
+    bannerB: Long,
+    plate: Long,
+    calm: Long,
+    calmAlpha: Float,
+    dark: Boolean = false,
+) = WorldTheme(
+    name = name,
+    bgRes = bg,
+    nodeRes = node,
+    accent = Color(accent),
+    pathColor = Color(path),
+    pathStitch = Color.White.copy(alpha = 0.9f),
+    bgTint = Color(tint),
+    bannerA = Color(bannerA),
+    bannerB = Color(bannerB),
+    starPlate = Color(plate).copy(alpha = 0.9f),
+    calm = Color(calm).copy(alpha = calmAlpha),
+    lightStatusBarIcons = dark,
+)
 
 /**
- * The 10 authored worlds, in play order. Index = [WorldRules.themeIndex]. World 1 ("Cozy Parlor") is the original
- * HOME screen look (cream [GameColors.ScreenBackground] + brown board pattern, CTA green / orange / grey nodes), so
- * first launch matches the previous Home colours; the rest follow.
+ * The 14 authored worlds, in play order. Index = [WorldRules.themeIndex] (world number - 1, cycling). Order is fixed so
+ * look-alike backdrops are never adjacent. Names are English only (not localized), shown on the Home world label.
  */
 object WorldThemes {
     private val Themes: List<WorldTheme> = listOf(
-        WorldTheme(
-            "Cozy Parlor",
-            NodePalette(lerp(GameColors.CtaGreenFace, Color.White, 0.28f), GameColors.CtaGreenFace, GameColors.CtaGreenLip),
-            NodePalette(lerp(GameColors.CtaOrangeFace, Color.White, 0.28f), GameColors.CtaOrangeFace, GameColors.CtaOrangeLip),
-            NodePalette(lerp(GameColors.CtaGreyFace, Color.White, 0.28f), GameColors.CtaGreyFace, GameColors.CtaGreyLip),
-            GameColors.Primary,
-            GameColors.CtaCreamLip, Color.White.copy(alpha = 0.85f), GameColors.ScreenBackground,
-            Color(0xFFF39522), Color(0xFFC96F0A),
-            Color(0xFF4A2F1E).copy(alpha = 0.9f), GameColors.ScreenBackground.copy(alpha = 0.55f),
-            CozyBackground,
+        env(
+            "Blossom Cat Cottage", R.drawable.env_blossom_cat_cottage_bg, R.drawable.env_blossom_cat_cottage_node,
+            accent = 0xFFE8508B, path = 0xFFFFE9F1, tint = 0xFFFFEEF4, bannerA = 0xFFFF8FB8, bannerB = 0xFFC2477A,
+            plate = 0xFF4E1D35, calm = 0xFFFFF0F5, calmAlpha = 0.25f,
         ),
-        WorldTheme(
-            "Sunny Garden", pal(0xFF8BD66A, 0xFF4CAF50, 0xFF2E7D32), pal(0xFFFFC857, 0xFFF59E0B, 0xFFB45309),
-            pal(0xFFC3CFBE, 0xFF9EB096, 0xFF7F9378), Color(0xFFF59E0B),
-            Color(0xFFE8D9A8), Color.White.copy(alpha = 0.85f), Color(0xFFEAF6DC), Color(0xFF6CC24A), Color(0xFF3E9B3E),
-            Color(0xFF1F4A22).copy(alpha = 0.9f), Color(0xFFEAF6DC).copy(alpha = 0.5f),
-            SunnyBackground,
+        env(
+            "Cozy Living Room", R.drawable.env_cozy_living_room_bg, R.drawable.env_cozy_living_room_node,
+            accent = 0xFFE07A2F, path = 0xFFF6E7CF, tint = 0xFFFFF3E0, bannerA = 0xFFF0A860, bannerB = 0xFFB5651D,
+            plate = 0xFF4A2F1E, calm = 0xFFFFF3E0, calmAlpha = 0.28f,
         ),
-        WorldTheme(
-            "Candy Kitchen", pal(0xFFFF8FB8, 0xFFE8508B, 0xFFA82D60), pal(0xFF5ED4C9, 0xFF14B8A6, 0xFF0B7A6E),
-            pal(0xFFD2BFCB, 0xFFB59AA9, 0xFF9A7C8E), Color(0xFF14B8A6),
-            Color(0xFFF7C6D9), Color.White.copy(alpha = 0.9f), Color(0xFFFFEAF2), Color(0xFFFF7BAA), Color(0xFFE0457F),
-            Color(0xFF5A1B38).copy(alpha = 0.9f), Color(0xFFFFEAF2).copy(alpha = 0.5f),
-            CandyBackground,
+        env(
+            "Starry Observatory", R.drawable.env_starry_observatory_bg, R.drawable.env_starry_observatory_node,
+            accent = 0xFFFFD166, path = 0xFF8E98D8, tint = 0xFF1F2547, bannerA = 0xFF5B6CE0, bannerB = 0xFF2B3790,
+            plate = 0xFF10143A, calm = 0xFF0B0F33, calmAlpha = 0.22f, dark = true,
         ),
-        WorldTheme(
-            "Sandy Shore", pal(0xFF4FD0C5, 0xFF1FA89B, 0xFF0F6F66), pal(0xFFFF8A75, 0xFFF4573E, 0xFFA8321E),
-            pal(0xFFD8D0BC, 0xFFB8AF96, 0xFF9A917A), Color(0xFFF4573E),
-            Color(0xFFFFF0C2), Color.White.copy(alpha = 0.85f), Color(0xFFFFF4D6), Color(0xFF3BB8D0), Color(0xFF1C8FAA),
-            Color(0xFF0B4A55).copy(alpha = 0.9f), Color(0xFFFFF4D6).copy(alpha = 0.5f),
-            ShoreBackground,
+        env(
+            "Zen Bamboo Garden", R.drawable.env_zen_bamboo_garden_bg, R.drawable.env_zen_bamboo_garden_node,
+            accent = 0xFFE9742B, path = 0xFFEAF2D8, tint = 0xFFEAF6DC, bannerA = 0xFF6CC24A, bannerB = 0xFF2F7A3E,
+            plate = 0xFF1F4A22, calm = 0xFFEAF6DC, calmAlpha = 0.28f,
         ),
-        WorldTheme(
-            "Autumn Alley", pal(0xFF7DBE6A, 0xFF4E9A45, 0xFF30702F), pal(0xFFFFD166, 0xFFF4A300, 0xFFA86B00),
-            pal(0xFFCDB9A5, 0xFFAE9680, 0xFF8F7A66), Color(0xFFC8452B),
-            Color(0xFFF6E3C0), Color.White.copy(alpha = 0.85f), Color(0xFFFFEDD6), Color(0xFFE8873A), Color(0xFFB5531A),
-            Color(0xFF4A2412).copy(alpha = 0.9f), Color(0xFFFFEDD6).copy(alpha = 0.5f),
-            AutumnBackground,
+        env(
+            "Boba Cafe", R.drawable.env_boba_cafe_bg, R.drawable.env_boba_cafe_node,
+            accent = 0xFFE0457F, path = 0xFFF3E1D3, tint = 0xFFF6E8DC, bannerA = 0xFFB98562, bannerB = 0xFF7A4A36,
+            plate = 0xFF3B2430, calm = 0xFFF6E8DC, calmAlpha = 0.28f,
         ),
-        WorldTheme(
-            "Snow Cabin", pal(0xFF6EC1E4, 0xFF3A97C9, 0xFF226A92), pal(0xFFFF8A65, 0xFFF4511E, 0xFFA8330F),
-            pal(0xFFC4D3E0, 0xFFA2B6C8, 0xFF8499AE), Color(0xFFF4511E),
-            Color(0xFFF4FAFF), Color(0xFF9CC4DE), Color(0xFFE3F1FA), Color(0xFF5AB4DD), Color(0xFF2F7FB0),
-            Color(0xFF173F5C).copy(alpha = 0.9f), Color(0xFFE3F1FA).copy(alpha = 0.4f),
-            SnowBackground,
+        env(
+            "Sushi Pagoda Garden", R.drawable.env_sushi_pagoda_garden_bg, R.drawable.env_sushi_pagoda_garden_node,
+            accent = 0xFF14B8A6, path = 0xFFFFE6C8, tint = 0xFFFFEAD6, bannerA = 0xFFF28B4B, bannerB = 0xFFB5441A,
+            plate = 0xFF4A2412, calm = 0xFFFFE6D0, calmAlpha = 0.25f,
         ),
-        WorldTheme(
-            "Misty Forest", pal(0xFF6FA8F0, 0xFF3F7FD6, 0xFF234F96), pal(0xFFFFB454, 0xFFFB8C00, 0xFFA85A00),
-            pal(0xFFB9C7C1, 0xFF98A9A2, 0xFF7B8D86), Color(0xFFFB8C00),
-            Color(0xFFF4F7F0), Color(0xFF8DB3A0), Color(0xFFEAF3EE), Color(0xFF4F8F79), Color(0xFF2F6552),
-            Color(0xFF1F4638).copy(alpha = 0.9f), Color(0xFFEAF3EE).copy(alpha = 0.5f),
-            MistBackground,
+        env(
+            "Donut Garden", R.drawable.env_donut_garden_bg, R.drawable.env_donut_garden_node,
+            accent = 0xFF3BA7D9, path = 0xFFFFE8F2, tint = 0xFFFFEAF3, bannerA = 0xFFFF7BAA, bannerB = 0xFFC93C7B,
+            plate = 0xFF5A1B38, calm = 0xFFFFEAF3, calmAlpha = 0.25f,
         ),
-        WorldTheme(
-            "Berry Dusk", pal(0xFFB07CE8, 0xFF8A4FD0, 0xFF5A2E96), pal(0xFFFFB454, 0xFFFB8C00, 0xFFA85A00),
-            pal(0xFFCFC3DD, 0xFFB0A1C5, 0xFF8F7FAA), Color(0xFFFB8C00),
-            Color(0xFFE6D8F7), Color.White.copy(alpha = 0.85f), Color(0xFFF1E9FB), Color(0xFFA066E0), Color(0xFF6C3BB0),
-            Color(0xFF331A55).copy(alpha = 0.9f), Color(0xFF2A1445).copy(alpha = 0.35f),
-            BerryBackground,
-            lightStatusBarIcons = true,
+        env(
+            "Royal Purple Palace", R.drawable.env_royal_purple_palace_bg, R.drawable.env_royal_purple_palace_node,
+            accent = 0xFFFFC857, path = 0xFFEFE2FA, tint = 0xFFF1E9FB, bannerA = 0xFFA066E0, bannerB = 0xFF6C3BB0,
+            plate = 0xFF331A55, calm = 0xFFF1E9FB, calmAlpha = 0.25f,
         ),
-        WorldTheme(
-            "Golden Library", pal(0xFF4FA38A, 0xFF2E7F68, 0xFF1A5646), pal(0xFFEF6F7F, 0xFFD6405A, 0xFF8F2338),
-            pal(0xFFCDBFA8, 0xFFAE9E86, 0xFF8F7F69), Color(0xFFD6405A),
-            Color(0xFFFFF3D0), Color(0xFFC9983F), Color(0xFFFFF1CF), Color(0xFFB5733A), Color(0xFF7C4A22),
-            Color(0xFF4A2B12).copy(alpha = 0.9f), Color(0xFFFFF1CF).copy(alpha = 0.5f),
-            LibraryBackground,
+        env(
+            "Golden Coin Garden", R.drawable.env_golden_coin_garden_bg, R.drawable.env_golden_coin_garden_node,
+            accent = 0xFFD6405A, path = 0xFFFFF6CC, tint = 0xFFFFF7D6, bannerA = 0xFFE8B923, bannerB = 0xFF8A6A0B,
+            plate = 0xFF3F3508, calm = 0xFFFFF7D6, calmAlpha = 0.28f,
         ),
-        WorldTheme(
-            "Midnight Roof", pal(0xFF7C8CF8, 0xFF4F5FD6, 0xFF2F3A9A), pal(0xFFFFD166, 0xFFF4A300, 0xFFA86B00),
-            pal(0xFF6B7391, 0xFF4F5675, 0xFF3A4060), Color(0xFFFFD166),
-            Color(0xFF3B4270), Color(0xFF8E98D8), Color(0xFF1F2547), Color(0xFF3B4BB5), Color(0xFF1B2358),
-            Color(0xFF10143A).copy(alpha = 0.9f), Color(0xFF0B0F33).copy(alpha = 0.35f),
-            MidnightBackground,
-            lightStatusBarIcons = true,
+        env(
+            "Knitting Nook", R.drawable.env_knitting_nook_bg, R.drawable.env_knitting_nook_node,
+            accent = 0xFF7C4DDB, path = 0xFFFFE6EE, tint = 0xFFFBE9F1, bannerA = 0xFFE07AA8, bannerB = 0xFF9A3F78,
+            plate = 0xFF4A1F45, calm = 0xFFFBE9F1, calmAlpha = 0.25f,
+        ),
+        env(
+            "Treasure Vault", R.drawable.env_treasure_vault_bg, R.drawable.env_treasure_vault_node,
+            accent = 0xFFFFC857, path = 0xFFE8DDF5, tint = 0xFFEFE6F8, bannerA = 0xFF8E6AD0, bannerB = 0xFF5A3A9A,
+            plate = 0xFF2A1445, calm = 0xFFEFE6F8, calmAlpha = 0.25f,
+        ),
+        env(
+            "Sunset Cat Playroom", R.drawable.env_sunset_cat_playroom_bg, R.drawable.env_sunset_cat_playroom_node,
+            accent = 0xFFF08A24, path = 0xFFF0E4F5, tint = 0xFFF3E9F7, bannerA = 0xFFB48AD8, bannerB = 0xFF7A4FA8,
+            plate = 0xFF3A2250, calm = 0xFFF3E9F7, calmAlpha = 0.25f,
+        ),
+        env(
+            "Macaron Cafe", R.drawable.env_macaron_cafe_bg, R.drawable.env_macaron_cafe_node,
+            accent = 0xFF14B8A6, path = 0xFFFFEEF3, tint = 0xFFFFF0F5, bannerA = 0xFFF59BBB, bannerB = 0xFFC2507F,
+            plate = 0xFF5A2A3E, calm = 0xFFFFF0F5, calmAlpha = 0.30f,
+        ),
+        env(
+            "Moonlit Cat Haven", R.drawable.env_moonlit_cat_haven_bg, R.drawable.env_moonlit_cat_haven_node,
+            accent = 0xFFFFD166, path = 0xFFB9A3E8, tint = 0xFF2A1A4A, bannerA = 0xFF8A5FD0, bannerB = 0xFF4B2E8A,
+            plate = 0xFF1C0F36, calm = 0xFF120A2A, calmAlpha = 0.22f, dark = true,
         ),
     )
 
@@ -152,18 +183,4 @@ object WorldThemes {
     fun forThemeIndex(index: Int): WorldTheme = Themes[Math.floorMod(index, Themes.size)]
 
     fun forLevel(level: Int): WorldTheme = Themes[WorldRules.themeIndex(level)]
-}
-
-/* ---------------------------------------------------------------- glyphs */
-
-internal fun DrawScope.drawGlyph(g: WorldGlyph, c: Offset, s: Float, color: Color) {
-    when (g) {
-        WorldGlyph.Paw -> {
-            drawOval(color, Offset(c.x - s * 0.5f, c.y - s * 0.05f), Size(s, s * 0.6f))
-            drawCircle(color, s * 0.14f, Offset(c.x - 0.5f * s, c.y - 0.25f * s))
-            drawCircle(color, s * 0.14f, Offset(c.x - 0.18f * s, c.y - 0.5f * s))
-            drawCircle(color, s * 0.14f, Offset(c.x + 0.18f * s, c.y - 0.5f * s))
-            drawCircle(color, s * 0.14f, Offset(c.x + 0.5f * s, c.y - 0.25f * s))
-        }
-    }
 }

@@ -34,6 +34,21 @@ class AdSessionTracker(private val time: TimeProvider) {
             fullScreenAdShowingFlow.value = value
         }
 
+    private val splashActiveFlow = MutableStateFlow(false)
+
+    /** Observable mirror of [splashActive]: the resume app-open observer waits for it to clear before its first preload. */
+    val splashActiveState: StateFlow<Boolean> = splashActiveFlow.asStateFlow()
+
+    /**
+     * The in-app splash is running (set at splash start, cleared when it ends, also on error / cancel). While true the resume
+     * app-open never shows and the resume ad is not preloaded: the splash has its own ad slot. Thread-safe (StateFlow-backed).
+     */
+    var splashActive: Boolean
+        get() = splashActiveFlow.value
+        set(value) {
+            splashActiveFlow.value = value
+        }
+
     /** UMP form is on screen right now. Blocks app-open. */
     @Volatile var consentFormShowing: Boolean = false
 

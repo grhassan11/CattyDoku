@@ -58,10 +58,10 @@ class WorldRulesTest {
     }
 
     @Test
-    fun themesCycleAfterWorldTen() {
-        assertEquals(0, WorldRules.themeIndex(WorldRules.firstLevelOf(11)))
-        assertEquals(11, WorldRules.worldNumber(WorldRules.firstLevelOf(11)))
-        assertEquals(9, WorldRules.themeIndex(WorldRules.firstLevelOf(10)))
+    fun themesCycleAfterWorldFourteen() {
+        assertEquals(0, WorldRules.themeIndex(WorldRules.firstLevelOf(15)))
+        assertEquals(15, WorldRules.worldNumber(WorldRules.firstLevelOf(15)))
+        assertEquals(13, WorldRules.themeIndex(WorldRules.firstLevelOf(14)))
     }
 
     @Test

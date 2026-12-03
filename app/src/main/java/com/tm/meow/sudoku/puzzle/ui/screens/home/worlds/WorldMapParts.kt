@@ -14,10 +14,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -41,6 +44,11 @@ private val TailGap = 4.dp
 internal fun TailNode(theme: WorldTheme, modifier: Modifier = Modifier, sizeScale: Float = 1f) {
     val label = stringResource(R.string.world_tail_title)
     val description = stringResource(R.string.world_tail_description)
+    // Muted seal derived from the world's ink (opaque), so it reads on every backdrop.
+    val ink = theme.starPlate.copy(alpha = 1f)
+    val top = lerp(ink, Color.White, 0.35f)
+    val bottom = lerp(ink, Color.White, 0.15f)
+    val lip = lerp(ink, Color.Black, 0.25f)
     Column(
         modifier.semantics(mergeDescendants = true) { contentDescription = description },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -48,14 +56,13 @@ internal fun TailNode(theme: WorldTheme, modifier: Modifier = Modifier, sizeScal
         Canvas(Modifier.size(TailDiameter * sizeScale)) {
             val lipPx = 4.dp.toPx()
             val r = this.size.minDimension / 2f - lipPx / 2f
-            val pal = theme.locked
-            drawCircle(pal.lip, r, Offset(center.x, center.y + lipPx))
-            drawCircle(Brush.verticalGradient(listOf(pal.top, pal.bottom), startY = 0f, endY = this.size.height), r, center)
+            drawCircle(lip, r, Offset(center.x, center.y + lipPx))
+            drawCircle(Brush.verticalGradient(listOf(top, bottom), startY = 0f, endY = this.size.height), r, center)
             drawCircle(
                 Color.White.copy(alpha = 0.8f), r * 0.78f, center,
                 style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))),
             )
-            drawGlyph(WorldGlyph.Paw, Offset(center.x, center.y + r * 0.05f), r * 0.55f, Color.White.copy(alpha = 0.85f))
+            drawPaw(Offset(center.x, center.y + r * 0.05f), r * 0.55f, Color.White.copy(alpha = 0.85f))
         }
         Spacer(Modifier.height(TailGap))
         Text(
@@ -78,3 +85,12 @@ internal fun TailNode(theme: WorldTheme, modifier: Modifier = Modifier, sizeScal
 /** Layout footprint above the tail circle's centre / below it, for vertical placement. */
 internal val TailRadius: Dp = TailDiameter / 2
 
+
+/** Cat paw glyph centred at [c], [s] = half-width of the main pad. */
+private fun DrawScope.drawPaw(c: Offset, s: Float, color: Color) {
+    drawOval(color, Offset(c.x - s * 0.5f, c.y - s * 0.05f), Size(s, s * 0.6f))
+    drawCircle(color, s * 0.14f, Offset(c.x - 0.5f * s, c.y - 0.25f * s))
+    drawCircle(color, s * 0.14f, Offset(c.x - 0.18f * s, c.y - 0.5f * s))
+    drawCircle(color, s * 0.14f, Offset(c.x + 0.18f * s, c.y - 0.5f * s))
+    drawCircle(color, s * 0.14f, Offset(c.x + 0.5f * s, c.y - 0.25f * s))
+}

@@ -6,11 +6,40 @@ import android.content.ContextWrapper
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.navigation.compose.currentBackStackEntryAsState
+import com.tm.meow.sudoku.puzzle.domain.analytics.AttemptMode
+import com.tm.meow.sudoku.puzzle.domain.usecase.AdPlacement
+import com.tm.meow.sudoku.puzzle.ui.ads.LevelsHomeAdsViewModel
+import com.tm.meow.sudoku.puzzle.ui.components.NavDailyViewModel
+import com.tm.meow.sudoku.puzzle.ui.components.NavTab
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import com.tm.meow.sudoku.puzzle.ui.components.LocalNavBarOverlap
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -26,6 +55,7 @@ import androidx.navigation.navArgument
 import com.tm.meow.sudoku.puzzle.domain.model.Booster
 import com.tm.meow.sudoku.puzzle.domain.startup.StartFlow
 import com.tm.meow.sudoku.puzzle.domain.startup.StartStep
+import com.tm.meow.sudoku.puzzle.ui.components.NavBarActions
 import com.tm.meow.sudoku.puzzle.ui.screens.about.AboutRoute
 import com.tm.meow.sudoku.puzzle.ui.screens.game.GameRoute
 import com.tm.meow.sudoku.puzzle.ui.screens.game.GameViewModel
@@ -119,6 +149,22 @@ private fun NavHostController.popIfResumed() {
     if (currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) popBackStack()
 }
 
+/** Only act while the top entry is RESUMED (ignores a second tap during a transition). */
+private inline fun NavHostController.ifResumed(block: () -> Unit) {
+    if (currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) block()
+}
+
+/**
+ * Bottom-bar tab switch from a non-Home screen: everything above Home is dropped, then [route] is pushed on top of Home
+ * (single top). The back stack never grows past Home + one tab screen, and Back from a tab returns to Home.
+ */
+private fun NavHostController.tabTo(route: String) = ifResumed {
+    navigate(route) {
+        popUpTo(Routes.HOME) { inclusive = false }
+        launchSingleTop = true
+    }
+}
+
 private tailrec fun Context.findHostActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findHostActivity()
@@ -159,7 +205,92 @@ fun AppNavHost(
             startupRecovery.onDestinationChanged(null)
         }
     }
-    NavHost(navController = navController, startDestination = Routes.SPLASH, modifier = modifier) {
+    // Persistent bottom chrome (nav bar + ONE shared native ad). Hosted here, OUTSIDE the NavHost, so a tab switch only swaps
+    // the content above it. Shown on the top-level tabs only: Home, Sudoku entry, Settings, Store (Store without a `section`
+    // arg; Store opened from a game booster dialog is a detour and has no bar). Hidden on splash / tutorial / game / etc.
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val selectedTab: NavTab? = when (backStackEntry?.destination?.route) {
+        Routes.HOME -> NavTab.HOME
+        Routes.SUDOKU -> NavTab.SUDOKU
+        Routes.SETTINGS -> NavTab.SETTINGS
+        Routes.STREAK -> NavTab.STREAK
+        Routes.SHOP_PATTERN ->
+            if (backStackEntry?.arguments?.getString(Routes.ARG_SHOP_SECTION) == null) NavTab.STORE else null
+        else -> null
+    }
+    val chromeVisible = selectedTab != null
+    val adsViewModel: LevelsHomeAdsViewModel = hiltViewModel()
+    val navDaily: NavDailyViewModel = hiltViewModel()
+    val adSlot by adsViewModel.slot.collectAsStateWithLifecycle()
+    val streak by navDaily.streak.collectAsStateWithLifecycle()
+    // Measured nav bar height (incl. its bottom inset when there is no ad). On every chrome screen the content area is extended by this much so each
+    // screen's own background draws under the bar down to the ad's top edge; screens get the same amount via LocalNavBarOverlap.
+    var navBarPx by remember { mutableIntStateOf(0) }
+    val homeOverlapPx = if (chromeVisible) navBarPx else 0
+    val homeOverlap = with(LocalDensity.current) { homeOverlapPx.toDp() }
+    // Which game native to preload after the bar ad settles: Sudoku after the Sudoku tab, Levels after Home. Store / Settings keep the last mode.
+    var sudokuMode by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == NavTab.HOME) sudokuMode = false else if (selectedTab == NavTab.SUDOKU) sudokuMode = true
+    }
+    LaunchedEffect(sudokuMode) {
+        adsViewModel.setGamePlacement(if (sudokuMode) AdPlacement.SUDOKU_GAME else AdPlacement.LEVELS_GAME)
+    }
+    // Chrome appears (Home reached, back from game / tutorial / About): load the ad (idempotent: keeps a fresh one) + re-read the
+    // daily. Chrome disappears (game etc.): destroy the ad; a fresh one loads on return. Tab switches do NOT re-run this.
+    LaunchedEffect(chromeVisible) {
+        if (chromeVisible) {
+            navDaily.refresh()
+            adsViewModel.onScreenStart()
+        } else {
+            adsViewModel.release()
+        }
+    }
+    // App back to foreground on a tab: refresh an expired / failed ad and the daily date.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        if (chromeVisible) {
+            navDaily.refresh()
+            adsViewModel.onScreenStart()
+        }
+    }
+    // Settings opened from the Sudoku tab hides "How to Play" (Levels tutorial): remember where the tap came from.
+    var settingsFromSudoku by rememberSaveable { mutableStateOf(false) }
+    val navBarActions = NavBarActions(
+        onStore = { navController.tabTo(Routes.SHOP) },
+        onStreak = { navController.ifResumed { navController.navigate(Routes.STREAK) { launchSingleTop = true } } },
+        onHome = {
+            if (selectedTab == NavTab.SUDOKU) navDaily.onModeTab(AttemptMode.LEVELS)
+            navController.ifResumed { navController.popBackStack(Routes.HOME, inclusive = false) }
+        },
+        onSudoku = {
+            navDaily.onModeTab(AttemptMode.SUDOKU)
+            navController.tabTo(Routes.SUDOKU)
+        },
+        onSettings = {
+            settingsFromSudoku = selectedTab == NavTab.SUDOKU
+            navController.tabTo(Routes.SETTINGS)
+        },
+    )
+    Box(modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalNavBarOverlap provides homeOverlap) {
+    NavHost(
+        navController = navController,
+        startDestination = Routes.SPLASH,
+        // Chrome visible: it owns the bottom system-bar inset, so screens above must not pad for it a second time.
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .layout { measurable, constraints ->
+                // Measure taller than the slot (chrome screens only) and place at the top: the extra part draws under the chrome, which is composed after.
+                val h = constraints.maxHeight
+                val p = measurable.measure(
+                    if (homeOverlapPx > 0 && constraints.hasBoundedHeight) constraints.copy(minHeight = h + homeOverlapPx, maxHeight = h + homeOverlapPx) else constraints,
+                )
+                layout(p.width, if (homeOverlapPx > 0 && constraints.hasBoundedHeight) h else p.height) { p.place(0, 0) }
+            }
+            .then(if (chromeVisible) Modifier.consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Bottom)) else Modifier),
+    ) {
         composable(Routes.SPLASH) {
             SplashRoute(
                 onFinished = { navController.goTo(StartFlow.first(inputs), from = Routes.SPLASH) },
@@ -180,24 +311,21 @@ fun AppNavHost(
         composable(Routes.HOME) {
             HomeRoute(
                 onPlayLevel = { level -> navController.navigate(Routes.gameLevel(level)) },
-                onPlayDaily = { navController.navigate(Routes.DAILY) },
-                onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
-                onOpenStreak = { navController.navigate(Routes.STREAK) { launchSingleTop = true } },
-                onOpenShop = { navController.navigate(Routes.SHOP) { launchSingleTop = true } },
-                onOpenSudoku = { navController.navigate(Routes.SUDOKU) { launchSingleTop = true } },
+                onPlayDaily = {
+                    navController.ifResumed {
+                        navController.navigate(Routes.DAILY) { popUpTo(Routes.HOME) { inclusive = false } }
+                    }
+                },
                 onExit = { hostActivity?.finish() },
             )
         }
         composable(Routes.SUDOKU) {
             SudokuEntryRoute(
-                onBack = { navController.popIfResumed() }, // back button: pop to Levels Home
                 onOpenGame = { tierId, resume -> navController.navigate(Routes.sudokuGame(tierId, resume)) { launchSingleTop = true } },
                 // First play of a size: its tutorial first, then the game replaces the tutorial entry (back from the game = entry).
                 onOpenTutorial = { sizeId, tierId, resume ->
                     navController.navigate(Routes.sudokuTutorial(sizeId, tierId, resume)) { launchSingleTop = true }
                 },
-                onOpenShop = { navController.navigate(Routes.SHOP) { launchSingleTop = true } },
-                onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
             )
         }
         composable(
@@ -248,7 +376,7 @@ fun AppNavHost(
             )
         }
         composable(Routes.STREAK) {
-            StreakRoute(onBack = { navController.popIfResumed() })
+            StreakRoute()
         }
         composable(
             route = Routes.GAME_PATTERN,
@@ -273,10 +401,9 @@ fun AppNavHost(
         }
         composable(Routes.SETTINGS) {
             // "How to Play" (Levels tutorial) is shown only when Settings was opened from Levels Home, not from Sudoku Home.
-            val fromSudoku = remember { navController.previousBackStackEntry?.destination?.route == Routes.SUDOKU }
+            val fromSudoku = remember { settingsFromSudoku }
             SettingsRoute(
                 showHowToPlay = !fromSudoku,
-                onBack = { navController.popIfResumed() },
                 onHowToPlay = { navController.navigate(Routes.TUTORIAL) { launchSingleTop = true } },
                 onAbout = { navController.navigate(Routes.ABOUT) { launchSingleTop = true } },
             )
@@ -296,8 +423,21 @@ fun AppNavHost(
         ) { entry ->
             ShopRoute(
                 initialSection = ShopUiMapper.boosterFromArg(entry.arguments?.getString(Routes.ARG_SHOP_SECTION)),
+                showBack = entry.arguments?.getString(Routes.ARG_SHOP_SECTION) != null, // no nav bar on the detour
                 onBack = { navController.popIfResumed() },
             )
         }
+    }
+    }
+    if (selectedTab != null) {
+        AppBottomChrome(
+            selected = selectedTab,
+            streak = streak,
+            onNavBarHeight = { navBarPx = it },
+            adSlot = adSlot,
+            actions = navBarActions,
+        )
+    }
+    }
     }
 }

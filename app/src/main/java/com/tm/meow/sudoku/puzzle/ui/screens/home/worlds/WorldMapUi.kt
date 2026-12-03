@@ -21,7 +21,7 @@ data class WorldMapUi(
             loaded = true,
             currentLevel = progress.currentLevel.coerceAtLeast(1),
             starsByLevel = progress.starsByLevel,
-            visibleLevels = progress.visibleLevels,
+            visibleLevels = 300, // TEMP-UNLOCK-300: revert to `progress.visibleLevels` before release
         )
     }
 }

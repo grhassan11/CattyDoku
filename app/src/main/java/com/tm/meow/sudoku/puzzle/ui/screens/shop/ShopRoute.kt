@@ -26,11 +26,12 @@ import kotlinx.coroutines.launch
  * The only place that touches [ShopViewModel]: collects state + one-shot events, turns events into snackbar text, wires
  * the link seams (Privacy URL in [LegalLinks]; subscription management = Play subscriptions page), then
  * hands plain state and lambdas to the stateless [ShopScreen].
- * [initialSection] = pack section to land on (from a booster dialog "Get X in Store"); null = top.
+ * [initialSection] = pack section to land on (from a booster dialog "Get X in Store"); null = top. [showBack] = show the top-bar back button (only the no-nav-bar detour).
  */
 @Composable
 fun ShopRoute(
     initialSection: Booster?,
+    showBack: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ShopViewModel = hiltViewModel(),
@@ -66,6 +67,7 @@ fun ShopRoute(
         state = state,
         snackbarHostState = snackbarHostState,
         initialSection = initialSection,
+        showBack = showBack,
         onBack = onBack,
         onRestore = viewModel::onRestore,
         onBuy = viewModel::onBuy,

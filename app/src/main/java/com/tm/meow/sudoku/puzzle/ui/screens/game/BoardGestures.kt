@@ -156,8 +156,8 @@ data class BoardMetrics(val cardPaddingDp: Float, val gapDp: Float, val cellDp: 
 object BoardLayoutCalc {
     /** Visual cell floor (touch pitch incl. gap is a bit larger: the gap belongs to the hit area). */
     const val MIN_CELL_DP = 44f
-    const val MAX_CELL_DP = 96f
-    private val PADDING_STEPS = floatArrayOf(16f, 12f, 8f, 4f)
+    const val MAX_CELL_DP = 160f
+    private val PADDING_STEPS = floatArrayOf(12f, 8f, 4f)
 
     /** Outer card corner radius, dp: 24 up to 7x7, then -6 per size above 7 (8x8 = 18, 9x9 = 12). */
     fun cardCornerDp(size: Int): Float = (24f - 6f * (size - 7).coerceAtLeast(0)).coerceAtLeast(12f)
@@ -174,7 +174,7 @@ object BoardLayoutCalc {
     fun cardTopCornerDp(size: Int): Float = if (size >= 9) 0f else cardCornerDp(size)
 
     /**
-     * Size the board from [availableWidthDp]. Prefers 16dp card padding and shrinks it (down to 4dp)
+     * Size the board from [availableWidthDp]. Prefers 12dp card padding and shrinks it (down to 4dp)
      * before letting cells fall under [MIN_CELL_DP]; on very narrow widths cells may still go lower.
      */
     fun metrics(availableWidthDp: Float, size: Int): BoardMetrics {

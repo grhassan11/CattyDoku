@@ -108,7 +108,28 @@ ic_trophy / ic_store / ic_remove_ads (added 2026-11-06; replace ic_cart_store.pn
   File (app/src/main/res/)                    Source file         Used for
   drawable-nodpi/ic_store.webp                ic_store.webp       Home screen Shop button, full-colour, untinted
   drawable-nodpi/ic_trophy.webp               ic_trophy.webp      Sudoku entry stats card; tutorial complete dialog, full-colour, untinted
-  drawable-nodpi/ic_remove_ads.webp           ic_remove_ads.webp  Mapped in IconArt.RemoveAds; used by Home Remove Ads badge
+  drawable-nodpi/ic_remove_ads.webp           ic_remove_ads.webp  REMOVED 2026-12-03 (replaced by ic_remove_ads_badge.webp)
+
+ic_remove_ads_badge (added 2026-12-03)
+  Source: D:TechSoft\AIOS-3TechSoft\Projects\Catty Sudoku\Design\Icons\Cute Remove Ads Badge.png (1536x1024, black bg)
+  Status: Original / licensed (user-provided)
+  File (app/src/main/res/)                    Source file                 Used for
+  drawable-nodpi/ic_remove_ads_badge.webp     Cute Remove Ads Badge.png   Home Remove Ads badge via IconArt.RemoveAds; bg removed, cropped, 320x150 lossy WebP q90 + alpha. English text baked in.
+
+nav_streak / nav_daily_trophy (added 2026-12-03; nav_daily.webp REMOVED, replaced by nav_daily_trophy.webp)
+  Source: D:\3TechSoft\AIOS-3TechSoft\Projects\Catty Sudoku\Design\Icons\Streak.png and Daily Challenge Trophy Calendar.png (1254x1254, opaque black bg)
+  Status: Original / licensed (user-provided)
+  File (app/src/main/res/)                    Source file                           Used for
+  drawable-nodpi/nav_streak.webp              Streak.png                            Bottom nav Streak tab (AppNavBar); bg removed, tight crop + 2% margin, 256x256 lossy WebP q88 + alpha
+  drawable-nodpi/nav_daily_trophy.webp        Daily Challenge Trophy Calendar.png   Home Daily Challenge card (DailyChallengeCard); same processing, 256x256
+
+avatar_01..avatar_20 (added 2026-12-03; profile avatars)
+  Source: D:\3TechSoft\AIOS-3TechSoft\Projects\Catty Sudoku\Design\Avatars\Cute Cat Avatar Grid Collection.png (12 avatars, 1536x1024) and Eight Adorable Cat Avatar Collection.png (8 avatars, 1774x887), white page + sticker ring
+  Status: Original / licensed (user-provided)
+  File (app/src/main/res/)                    Source                                  Used for
+  drawable-nodpi/avatar_01..12.webp           Cute Cat Avatar Grid Collection.png     Profile avatar chip + picker (row-major). Disc cropped, white ring removed, circular alpha mask, 160x160 lossy WebP q85 + alpha
+  drawable-nodpi/avatar_13..20.webp           Eight Adorable Cat Avatar Collection.png  Same processing
+  drawable/ic_edit.xml                        Material 'edit' pencil path (Apache-2.0)  Profile sheet rename button, tinted
 
 ic_lock (added 2026-10-29)
   Source: user-supplied own art (Design\Icons\ic_lock.svg), single flat path -> VectorDrawable. No third-party artwork.

@@ -122,24 +122,25 @@ class SudokuEntryTest {
     }
 
     @Test
-    fun selectionPersistsInState() = vmTest { _, vm ->
+    fun playOnOpenTierSelectsItAndOpensFreshGame() = vmTest { _, vm ->
         assertEquals(SudokuTier.EASY, vm.state.value.selected)
-        vm.onSelect(SudokuTier.MEDIUM)
+        vm.onPlay(SudokuTier.MEDIUM)
         assertEquals(SudokuTier.MEDIUM, vm.state.value.selected)
+        assertEquals(SudokuEntryEvent.OpenGame(SudokuTier.MEDIUM, resume = false), vm.events.first())
     }
 
     @Test
-    fun lockedTapEmitsRequirementAndKeepsSelection() = vmTest { repo, vm ->
+    fun lockedPlayEmitsRequirementAndKeepsSelection() = vmTest { repo, vm ->
         repo.setWins(SudokuTier.MEDIUM, 1)
-        vm.onSelect(SudokuTier.HARD)
+        vm.onPlay(SudokuTier.HARD)
         val ev = vm.events.first()
         assertEquals(SudokuEntryEvent.Locked(SudokuTier.HARD, SudokuTier.MEDIUM, 2, 1), ev)
         assertEquals(SudokuTier.EASY, vm.state.value.selected)
     }
 
     @Test
-    fun newGameWithoutSaveOpensFreshGame() = vmTest { _, vm ->
-        vm.onNewGame()
+    fun playWithoutSaveOpensFreshGame() = vmTest { _, vm ->
+        vm.onPlay(SudokuTier.EASY)
         assertEquals(SudokuEntryEvent.OpenGame(SudokuTier.EASY, resume = false), vm.events.first())
     }
 
@@ -155,7 +156,7 @@ class SudokuEntryTest {
     @Test
     fun newGameOverSaveAsksThenClearsAndOpens() = vmTest { repo, vm ->
         save(repo, SudokuTier.EASY, 5_000)
-        vm.onNewGame()
+        vm.onPlay(SudokuTier.EASY)
         assertTrue(vm.state.value.confirmNewGame)
         assertTrue(repo.saves.value.containsKey(SudokuTier.EASY))
         vm.onConfirmNewGame()
@@ -167,7 +168,7 @@ class SudokuEntryTest {
     @Test
     fun dismissKeepsSave() = vmTest { repo, vm ->
         save(repo, SudokuTier.EASY, 5_000)
-        vm.onNewGame()
+        vm.onPlay(SudokuTier.EASY)
         vm.onDismissConfirm()
         assertFalse(vm.state.value.confirmNewGame)
         assertTrue(repo.saves.value.containsKey(SudokuTier.EASY))

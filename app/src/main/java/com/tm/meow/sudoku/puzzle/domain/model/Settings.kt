@@ -49,4 +49,9 @@ data class AppFlags(
      * (SyncNotificationPermission); while it stays true the user's per-toggle choices stick.
      */
     val notificationPermissionGranted: Boolean = false,
+    /**
+     * Home screen reached at least once (persisted on first Home entry). null = never stored: installs from before this
+     * flag existed, or a fresh install that has not reached Home yet. See [com.tm.meow.sudoku.puzzle.domain.startup.LaunchSessionPolicy].
+     */
+    val homeReached: Boolean? = null,
 )

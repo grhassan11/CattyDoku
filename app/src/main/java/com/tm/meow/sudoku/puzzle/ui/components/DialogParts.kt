@@ -105,7 +105,7 @@ fun PillButton(
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             style = if (style.textShadow) {
                 androidx.compose.ui.text.TextStyle(
-                    shadow = androidx.compose.ui.graphics.Shadow(Color(0x66000000), Offset(0f, 2f), 3f),
+                    shadow = androidx.compose.ui.graphics.Shadow(Color(0x80000000), Offset(0f, 2f), 3.5f),
                 )
             } else {
                 androidx.compose.ui.text.TextStyle.Default

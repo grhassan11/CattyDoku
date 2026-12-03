@@ -14,13 +14,10 @@ object HomeUiMapper {
     /** [daily] null (not resolved yet) shows the locked pill until the first emission. */
     fun map(
         level: Int?,
-        calendar: StreakCalendar?,
         daily: DailyStatus?,
         settings: Settings,
-        rewardPending: Boolean = false,
     ): HomeUiState = HomeUiState(
         levelNumber = level?.coerceAtLeast(1),
-        streak = calendar?.info?.current?.coerceAtLeast(0) ?: 0,
         daily = dailyUi(daily),
         settings = SettingsUi(
             music = settings.music,
@@ -33,8 +30,6 @@ object HomeUiMapper {
             sudokuReminders = settings.sudokuReminders,
             reduceEffects = settings.reduceEffects,
         ),
-        calendar = calendar?.let { calendarUi(it) },
-        streakRewardPending = rewardPending,
     )
 
     /**

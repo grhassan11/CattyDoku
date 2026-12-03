@@ -94,7 +94,7 @@ fun TutorialScreen(
                 .background(GameColors.ScreenBackground)
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = TOP_RESERVE_DP.dp, bottom = BOTTOM_RESERVE_DP.dp),
+                .padding(start = 12.dp, end = 12.dp, top = TOP_RESERVE_DP.dp, bottom = BOTTOM_RESERVE_DP.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

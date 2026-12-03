@@ -45,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
@@ -73,7 +72,6 @@ import com.tm.meow.sudoku.puzzle.ui.components.DownsampledIconImage
 import com.tm.meow.sudoku.puzzle.ui.components.IconArt
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.components.PillButton
-import com.tm.meow.sudoku.puzzle.ui.components.homePattern
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.CellHighlight
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.CircleButton
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.DialogBody
@@ -130,8 +128,7 @@ fun SudokuTutorialScreen(
     Box(
         modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(theme.backgroundTop, theme.backgroundBottom)))
-            .homePattern(),
+            .background(GameColors.ScreenBackground),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(

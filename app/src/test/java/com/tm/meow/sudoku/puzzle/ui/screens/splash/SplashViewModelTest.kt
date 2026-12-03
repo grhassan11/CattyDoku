@@ -10,6 +10,7 @@ import com.tm.meow.sudoku.puzzle.domain.consent.ConsentRepository
 import com.tm.meow.sudoku.puzzle.domain.consent.ConsentState
 import com.tm.meow.sudoku.puzzle.domain.model.AppFlags
 import com.tm.meow.sudoku.puzzle.domain.model.Puzzle
+import com.tm.meow.sudoku.puzzle.domain.network.ConnectivityObserver
 import com.tm.meow.sudoku.puzzle.domain.repository.PuzzleRepository
 import com.tm.meow.sudoku.puzzle.domain.startup.SplashTiming
 import com.tm.meow.sudoku.puzzle.domain.ads.AdsSdkStatus
@@ -21,10 +22,9 @@ import com.tm.meow.sudoku.puzzle.domain.usecase.LoadNativeAd
 import com.tm.meow.sudoku.puzzle.domain.usecase.PreloadGameNativeAd
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenConfig
 import com.tm.meow.sudoku.puzzle.domain.usecase.FakeAppOpenRepository
+import com.tm.meow.sudoku.puzzle.domain.usecase.FakeSplashAppOpenRepository
 import com.tm.meow.sudoku.puzzle.domain.usecase.PreloadAppOpenAd
-import com.tm.meow.sudoku.puzzle.domain.usecase.ShowAppOpenIfAllowed
 import com.tm.meow.sudoku.puzzle.domain.usecase.ShowAppOpenOnSplash
 import com.tm.meow.sudoku.puzzle.domain.usecase.FakeProgressRepository
 import com.tm.meow.sudoku.puzzle.domain.usecase.FakePuzzleRepository
@@ -33,6 +33,8 @@ import com.tm.meow.sudoku.puzzle.domain.usecase.FakeTimeProvider
 import com.tm.meow.sudoku.puzzle.domain.usecase.GatherConsentAndInitAds
 import com.tm.meow.sudoku.puzzle.domain.usecase.GetOrCreatePuzzle
 import com.tm.meow.sudoku.puzzle.domain.usecase.IsConsentFormShowing
+import com.tm.meow.sudoku.puzzle.domain.usecase.IsFirstSession
+import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveOnline
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveReturningLaunch
 import com.tm.meow.sudoku.puzzle.domain.usecase.PrefetchLevel
 import com.tm.meow.sudoku.puzzle.domain.usecase.RefreshRemoteConfig
@@ -55,6 +57,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -118,19 +121,24 @@ class SplashViewModelTest {
         consentMode: ConsentMode = ConsentMode.OK,
         adsThrow: Boolean = false,
         canRequestAds: Boolean = true,
-        val appOpen: FakeAppOpenRepository = FakeAppOpenRepository(),
-        splashAppOpenAdShow: Boolean = true,
+        /** Default: an ad is already held, so the splash ad step shows at once (no retry / wait noise in unrelated tests). */
+        val splashAds: FakeSplashAppOpenRepository = FakeSplashAppOpenRepository(ageMs = 0L),
+        config: AppRemoteConfig = AppRemoteConfig(),
+        online: Boolean = true,
     ) {
         val flags = FakeAppFlagsRepository(flags)
         val puzzles = FakePuzzleRepository().apply { rows[1] = fixturePuzzle(1) }
         val generator = RecordingGenerator()
         private val cache: PuzzleRepository = if (hangWarm) HangingPuzzleRepository else puzzles
         val consent = FakeConsent(consentMode, canRequestAds)
-        val remoteConfig = FakeRemoteConfig(AppRemoteConfig(splashAppOpenAdShow = splashAppOpenAdShow))
+        val remoteConfig = FakeRemoteConfig(config)
         val ads = FakeAds(adsThrow)
         val tracker = AdSessionTracker(FakeTimeProvider(today = 20_000L))
         private val sdk = object : AdsSdkStatus {
             override val isInitialized: StateFlow<Boolean> = MutableStateFlow(true)
+        }
+        private val connectivity = object : ConnectivityObserver {
+            override val isOnline: StateFlow<Boolean> = MutableStateFlow(online)
         }
         val nativeRepo = CountingNativeRepository()
         private val preloadNative = PreloadGameNativeAd(
@@ -138,16 +146,21 @@ class SplashViewModelTest {
             GameNativeAdCache(FakeTimeProvider(today = 20_000L), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
             this.flags,
         )
-        private val preloadAppOpen = PreloadAppOpenAd(consent, sdk, appOpen)
+        val innerAppOpen = FakeAppOpenRepository()
+        private val preloadInner = PreloadAppOpenAd(consent, sdk, innerAppOpen, connectivity = connectivity, tracker = tracker)
         private val showAppOpen = ShowAppOpenOnSplash(
-            appOpen,
-            preloadAppOpen,
-            ShowAppOpenIfAllowed(consent, sdk, appOpen, tracker, AppOpenConfig(), preloadAppOpen),
+            splashAds = splashAds,
+            consent = consent,
+            sdk = sdk,
+            tracker = tracker,
+            preloadInner = preloadInner,
+            connectivity = connectivity,
             remoteConfig = remoteConfig,
         )
 
         fun viewModel() = SplashViewModel(
             observeReturningLaunch = ObserveReturningLaunch(this.flags),
+            isFirstSession = IsFirstSession(this.flags),
             resolveStartLevel = ResolveStartLevel(FakeSavedGameRepository(), this.flags, FakeProgressRepository()),
             prefetchLevel = PrefetchLevel(
                 GetOrCreatePuzzle(cache, StartLevel(generator), dispatcher = Dispatchers.Unconfined),
@@ -155,9 +168,9 @@ class SplashViewModelTest {
             gather = GatherConsentAndInitAds(consent, ads, this.flags),
             isConsentFormShowing = IsConsentFormShowing(tracker),
             showAppOpenOnSplash = showAppOpen,
-            preloadAppOpen = preloadAppOpen,
             preloadNative = preloadNative,
             refreshRemoteConfig = RefreshRemoteConfig(remoteConfig) { consent.state.value.canRequestAds },
+            observeOnline = ObserveOnline(connectivity),
         )
     }
 
@@ -248,6 +261,20 @@ class SplashViewModelTest {
     }
 
     @Test
+    fun backgroundPausesTheSplashClock() = vmTest(Rig(AppFlags(tutorialDone = true))) { _, vm ->
+        vm.onForeground(false) // app sent to the background right away
+        vm.events.test {
+            advanceTimeBy(SplashTiming.MAX_MS * 3)
+            expectNoEvents() // nothing counted while in the background
+            vm.onForeground(true)
+            advanceTimeBy(SplashTiming.MIN_RETURNING_MS + SplashTiming.TICK_MS * 2)
+            runCurrent()
+            assertEquals(SplashEvent.Finished, awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun hungWarmUpIsAbandonedAfterItsCapOnceConsentIsDone() = vmTest(Rig(hangWarm = true)) { _, vm ->
         vm.events.test {
             advanceTimeBy(SplashTiming.WARM_CAP_MS - 1)
@@ -321,12 +348,12 @@ class SplashViewModelTest {
     @Test
     fun finishedWaitsForAppOpenDismissal() {
         val dismissed = CompletableDeferred<AdShowResult>()
-        val rig = Rig(appOpen = FakeAppOpenRepository(ageMs = 0L, showBlock = { dismissed.await() }))
+        val rig = Rig(splashAds = FakeSplashAppOpenRepository(ageMs = 0L, showBlock = { dismissed.await() }))
         vmTest(rig) { r, vm ->
             vm.events.test {
                 advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.TICK_MS * 4)
                 runCurrent()
-                assertEquals(1, r.appOpen.shows)
+                assertEquals(1, r.splashAds.shows)
                 expectNoEvents() // ad on screen: no navigation
                 dismissed.complete(AdShowResult.SHOWN)
                 runCurrent()
@@ -337,8 +364,11 @@ class SplashViewModelTest {
     }
 
     @Test
-    fun splashAppOpenFlagOffSkipsPreloadAndShowButFinishes() = vmTest(
-        Rig(appOpen = FakeAppOpenRepository(ageMs = 0L), splashAppOpenAdShow = false),
+    fun splashAppOpenFlagOffSkipsLoadAndShowButFinishes() = vmTest(
+        Rig(
+            splashAds = FakeSplashAppOpenRepository(onLoad = { repo, _ -> repo.ageMs = 0L }),
+            config = AppRemoteConfig(splashAppOpenAdShow = false),
+        ),
     ) { r, vm ->
         vm.events.test {
             advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.TICK_MS * 4)
@@ -346,13 +376,13 @@ class SplashViewModelTest {
             assertEquals(SplashEvent.Finished, awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
-        assertEquals(0, r.appOpen.preloads)
-        assertEquals(0, r.appOpen.shows)
+        assertEquals(0, r.splashAds.loads)
+        assertEquals(0, r.splashAds.shows)
     }
 
     @Test
-    fun splashAppOpenFlagOnPreloadsAndShows() = vmTest(
-        Rig(appOpen = FakeAppOpenRepository(ageMs = 0L), splashAppOpenAdShow = true),
+    fun splashAppOpenFlagOnLoadsAndShows() = vmTest(
+        Rig(splashAds = FakeSplashAppOpenRepository(onLoad = { repo, _ -> repo.ageMs = 0L })),
     ) { r, vm ->
         vm.events.test {
             advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.TICK_MS * 4)
@@ -360,13 +390,13 @@ class SplashViewModelTest {
             assertEquals(SplashEvent.Finished, awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
-        assertTrue(r.appOpen.preloads >= 1)
-        assertEquals(1, r.appOpen.shows)
+        assertEquals(1, r.splashAds.loads)
+        assertEquals(1, r.splashAds.shows)
     }
 
     @Test
-    fun appOpenShowFailureStillFinishes()= vmTest(
-        Rig(appOpen = FakeAppOpenRepository(ageMs = 0L, showBlock = { AdShowResult.FAILED })),
+    fun appOpenShowFailureStillFinishes() = vmTest(
+        Rig(splashAds = FakeSplashAppOpenRepository(ageMs = 0L, showBlock = { AdShowResult.FAILED })),
     ) { _, vm ->
         vm.events.test {
             advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.TICK_MS * 4)
@@ -378,7 +408,7 @@ class SplashViewModelTest {
 
     @Test
     fun appOpenLoadStuckFirstLaunchFinishesAtFifteenSecondsFromSplashStart() = vmTest(
-        Rig(appOpen = FakeAppOpenRepository(ageMs = null, loading = true)),
+        Rig(splashAds = FakeSplashAppOpenRepository(loading = true)),
     ) { _, vm ->
         vm.events.test {
             advanceTimeBy(SplashTiming.APP_OPEN_WAIT_FIRST_MS - 100)
@@ -392,7 +422,7 @@ class SplashViewModelTest {
 
     @Test
     fun appOpenLoadStuckReturningLaunchFinishesAtFifteenSecondsFromSplashStart() = vmTest(
-        Rig(AppFlags(tutorialDone = true), appOpen = FakeAppOpenRepository(ageMs = null, loading = true)),
+        Rig(AppFlags(tutorialDone = true), splashAds = FakeSplashAppOpenRepository(loading = true)),
     ) { _, vm ->
         vm.events.test {
             advanceTimeBy(SplashTiming.APP_OPEN_WAIT_FIRST_MS - 100)
@@ -405,16 +435,16 @@ class SplashViewModelTest {
     }
 
     @Test
-    fun firstLaunchAdLoadedMidWaitShowsImmediately() {
-        val repo = FakeAppOpenRepository(ageMs = null, loading = true)
-        vmTest(Rig(appOpen = repo)) { _, vm ->
+    fun adLoadedMidWaitIsShownAtTheNextCheck() {
+        val repo = FakeSplashAppOpenRepository(loading = true)
+        vmTest(Rig(splashAds = repo)) { _, vm ->
             vm.events.test {
                 advanceTimeBy(8_000)
                 expectNoEvents()
                 assertEquals(0, repo.shows)
                 repo.ageMs = 0L
                 repo.loading = false
-                advanceTimeBy(SplashTiming.TICK_MS * 2)
+                advanceTimeBy(SplashTiming.AD_CHECK_MS + SplashTiming.TICK_MS)
                 runCurrent()
                 assertEquals(1, repo.shows)
                 assertEquals(SplashEvent.Finished, awaitItem())
@@ -424,16 +454,20 @@ class SplashViewModelTest {
     }
 
     @Test
-    fun firstLaunchFailedLoadDoesNotBurnTheBudget() = vmTest(
-        Rig(appOpen = FakeAppOpenRepository(ageMs = null, loading = false)),
+    fun failedLoadGetsOneRetryThenFinishes() = vmTest(
+        Rig(splashAds = FakeSplashAppOpenRepository(onLoad = { repo, _ -> repo.loading = false })),
     ) { r, vm ->
         vm.events.test {
-            advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.TICK_MS * 4)
+            // gate done at MIN_FIRST_MS; retry 2 s into the wait; the no-fill is seen at the 3 s check.
+            advanceTimeBy(SplashTiming.MIN_FIRST_MS + 3_000 - 100)
+            expectNoEvents()
+            advanceTimeBy(SplashTiming.TICK_MS * 4)
             runCurrent()
             assertEquals(SplashEvent.Finished, awaitItem())
-            assertEquals(0, r.appOpen.shows)
             cancelAndIgnoreRemainingEvents()
         }
+        assertEquals(2, r.splashAds.loads)
+        assertEquals(0, r.splashAds.shows)
     }
 
     @Test
@@ -445,6 +479,71 @@ class SplashViewModelTest {
             assertEquals(2, rig.nativeRepo.loads)
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    // ---- first vs later session ----
+
+    private fun sessionTest(flags: AppFlags, expectFirst: Boolean) {
+        val repo = FakeSplashAppOpenRepository(onLoad = { r, _ -> r.ageMs = 0L })
+        vmTest(Rig(flags, splashAds = repo)) { _, vm ->
+            vm.events.test {
+                advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.TICK_MS * 4)
+                runCurrent()
+                assertEquals(SplashEvent.Finished, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals(listOf(expectFirst), repo.loadSessions)
+        }
+    }
+
+    @Test
+    fun freshInstallUsesFirstSessionUnit() = sessionTest(AppFlags(), expectFirst = true)
+
+    @Test
+    fun upgradedInstallWithProgressUsesLaterSessionUnit() = sessionTest(AppFlags(tutorialDone = true), expectFirst = false)
+
+    @Test
+    fun homeReachedUsesLaterSessionUnit() = sessionTest(AppFlags(homeReached = true), expectFirst = false)
+
+    @Test
+    fun storedHomeNotReachedStaysFirstSession() = sessionTest(AppFlags(homeReached = false, tutorialDone = true), expectFirst = true)
+
+    // ---- splash gate / offline ----
+
+    @Test
+    fun splashActiveWhileRunningAndClearedAfterFinish() {
+        val dismissed = CompletableDeferred<AdShowResult>()
+        val rig = Rig(splashAds = FakeSplashAppOpenRepository(ageMs = 0L, showBlock = { dismissed.await() }))
+        vmTest(rig) { r, vm ->
+            vm.events.test {
+                runCurrent()
+                assertTrue(r.tracker.splashActive)
+                advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.TICK_MS * 4)
+                runCurrent()
+                assertTrue("still active while the splash ad is on screen", r.tracker.splashActive)
+                assertEquals("resume ad not preloaded during the splash", 0, r.innerAppOpen.preloads)
+                dismissed.complete(AdShowResult.SHOWN)
+                runCurrent()
+                assertEquals(SplashEvent.Finished, awaitItem())
+                assertFalse(r.tracker.splashActive)
+                assertEquals(1, r.splashAds.abandons) // late splash ads can no longer show
+                assertEquals("splash end preloads the resume ad", 1, r.innerAppOpen.preloads)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
+    fun offlineShowsToastEventAndSkipsTheAdAtOnce() = vmTest(Rig(online = false)) { r, vm ->
+        vm.events.test {
+            runCurrent()
+            assertEquals(SplashEvent.Offline, awaitItem())
+            advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.TICK_MS * 2)
+            runCurrent()
+            assertEquals(SplashEvent.Finished, awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertEquals(0, r.splashAds.shows)
     }
 
     @Test

@@ -16,16 +16,25 @@ import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenContext
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenDecision
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenPolicy
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenSkipReason
+import com.tm.meow.sudoku.puzzle.domain.ads.SplashAppOpenAdRepository
 import com.tm.meow.sudoku.puzzle.domain.billing.AdsRemovedRepository
 import com.tm.meow.sudoku.puzzle.domain.billing.NoAdsRemoved
 import com.tm.meow.sudoku.puzzle.domain.config.NoopRemoteConfigRepository
 import com.tm.meow.sudoku.puzzle.domain.config.RemoteConfigRepository
 import com.tm.meow.sudoku.puzzle.domain.consent.ConsentRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
-/** Start loading the next app-open ad when SDK is up and consent allows. Idempotent, never throws. */
+/**
+ * Start loading the next RESUME app-open ad when SDK is up and consent allows. Idempotent, never throws. Skipped while the
+ * in-app splash runs ([AdSessionTracker.splashActive]): the splash has its own slot, and the resume ad would only compete with
+ * it for the network. The splash end preloads it ([ShowAppOpenOnSplash.onSplashEnd]).
+ */
 class PreloadAppOpenAd(
     private val consent: ConsentRepository,
     private val sdk: AdsSdkStatus,
@@ -33,9 +42,14 @@ class PreloadAppOpenAd(
     private val adsRemoved: AdsRemovedRepository = NoAdsRemoved,
     private val connectivity: ConnectivityObserver = AlwaysOnline,
     private val logger: AdLogger = NoopAdLogger,
+    private val tracker: AdSessionTracker? = null,
 ) {
     operator fun invoke() {
         try {
+            if (tracker?.splashActive == true) {
+                logger.log("app-open preload: skip reason=SPLASH_ACTIVE")
+                return
+            }
             // Remove Ads: never request an app-open ad.
             if (AdFreePolicy.isSuppressedByPurchase(AdFormat.APP_OPEN, adsRemoved.adsRemoved.value)) {
                 logger.log("app-open preload: skip reason=ADS_REMOVED")
@@ -98,11 +112,14 @@ class ShowAppOpenIfAllowed(
                 // One-shot: consumed on every foreground so the flag cannot stick; the splash path never consumes.
                 returnFromAdClick = !fromSplash && tracker.consumeAdClicked(),
                 suppressedScreen = tracker.appOpenSuppressedScreen,
+                splashActive = tracker.splashActive,
             )
             val decision = AppOpenPolicy.decide(ctx, config)
             logger.log("app-open gate: coldStart=$coldStart fromSplash=$fromSplash -> $decision ctx=$ctx")
             when (decision) {
                 AppOpenDecision.Show -> showNow()
+                // Splash up: the splash owns the app-open moment. No resume ad, no resume preload (splash end does it).
+                AppOpenDecision.Skip(AppOpenSkipReason.SPLASH_ACTIVE) -> false
                 is AppOpenDecision.Skip -> {
                     if (decision.reason == AppOpenSkipReason.AD_EXPIRED || decision.reason == AppOpenSkipReason.ADS_REMOVED) {
                         repository.discard() // expired, or no longer allowed (Remove Ads bought while one was held)
@@ -134,84 +151,271 @@ class ShowAppOpenIfAllowed(
     }
 }
 
+/** Why the splash app-open step ended. Every value means "continue to the next screen". [label] = analytics value. */
+enum class SplashAdOutcome(val label: String) {
+    /** The ad was displayed and closed (or its lost close callback was recovered). */
+    SHOWN("shown"),
+
+    /** A loaded ad could not be shown (policy gate at show time, expired, SDK show failure, start watchdog). */
+    SHOW_FAILED("show_failed"),
+
+    /** Remove Ads owned. */
+    ADS_REMOVED("ads_removed"),
+
+    /** Remote Config: master `splash_app_open_ad_show` or this launch type's flag is off. */
+    FLAG_OFF("flag_off"),
+
+    /** Offline / no consent / SDK not ready: no request possible. Skipped at once. */
+    UNAVAILABLE("unavailable"),
+
+    /** The load and its single retry both came back without an ad. */
+    NO_FILL("no_fill"),
+
+    /** Wait budget used up with no ad. */
+    TIMED_OUT("timed_out"),
+
+    /**
+     * Another full-screen ad was already shown since this splash started (e.g. the resume ad on a warm relaunch, decided before
+     * the splash gate was set). Never two full-screen ads in one splash.
+     */
+    ALREADY_SHOWN("already_shown"),
+
+    /** Unexpected failure (caught). */
+    ERROR("error"),
+}
+
 /**
- * Splash app-open: called once after the other splash work is done (so the wait is not part of SplashTiming.MAX_MS).
- * Starts / joins the app-open load, waits up to `waitMs` (per call; default [loadWaitTimeoutMs] = [SplashTiming.APP_OPEN_WAIT_MS], 5 s = floor;
- * the splash passes the remainder of [SplashTiming.APP_OPEN_WAIT_FIRST_MS], 15 s, for first and returning launches alike) for it to finish, then shows through [ShowAppOpenIfAllowed] with the cold-start
- * skip lifted. The wait returns immediately when an ad is ready, or at once when gated (Remove Ads / offline / no consent / SDK off: no load can start). A failed / no-fill load is retried (1 s back-off) until the budget runs out: the timeout is the only reason an eligible launch ends without the ad. Suspends until the ad is dismissed / failed, bounded by [SHOW_GUARD_MS] so navigation can never hang.
- * A shown ad goes through the normal path: [AdSessionTracker.recordAppOpenShown] sets last-shown (shared cool-down).
- * Returns true when an ad was shown. Never throws; every failure / skip = false = continue without ad.
+ * Splash app-open, own ad slot ([SplashAppOpenAdRepository], first-session / later-session units), separate from the resume ad.
+ *
+ *  - [onSplashStart] / [onSplashEnd] bracket the splash: while active, the resume app-open never shows and is not preloaded
+ *    ([AdSessionTracker.splashActive]). The end abandons the splash slot (a late load is destroyed, never shown) and preloads the
+ *    resume ad.
+ *  - [preload] starts the splash load once consent + SDK init are done. Gated: Remove Ads, RC flag (master AND launch type),
+ *    offline, consent, SDK. ONE retry [SplashTiming.AD_RETRY_DELAY_MS] after a failed load, no more.
+ *  - [invoke] waits up to `waitMs` of FOREGROUND time (Catty budget: rest of 15 s from splash start). Checks at once, then every
+ *    [SplashTiming.AD_CHECK_MS]: Remove Ads / flag off / consent or SDK gone = leave; ad loaded = show now; load + retry failed =
+ *    leave; budget used = leave. Offline at start = leave at once. While `foreground` is false (app in background) the wait and the
+ *    checks pause; the next check comes one full period after the return.
+ *  - Show goes through [AppOpenPolicy] (fromSplash lifts only the cold-start skip). Lost close callback: a background -> foreground
+ *    round trip of the app with no dismiss within [SplashTiming.CLOSE_RECOVERY_MS] counts as closed (slot abandoned, show released).
+ *    The repository keeps its own short start watchdog. No long show guard.
+ * Never throws (except cancellation).
  */
 class ShowAppOpenOnSplash(
-    private val repository: AppOpenAdRepository,
-    private val preload: PreloadAppOpenAd,
-    private val show: ShowAppOpenIfAllowed,
-    private val loadWaitTimeoutMs: Long = DEFAULT_LOAD_WAIT_MS,
-    private val logger: AdLogger = NoopAdLogger,
+    private val splashAds: SplashAppOpenAdRepository,
+    private val consent: ConsentRepository,
+    private val sdk: AdsSdkStatus,
+    private val tracker: AdSessionTracker,
+    private val config: AppOpenConfig = AppOpenConfig(),
+    private val preloadInner: PreloadAppOpenAd? = null,
+    private val adsRemoved: AdsRemovedRepository = NoAdsRemoved,
+    private val connectivity: ConnectivityObserver = AlwaysOnline,
     private val remoteConfig: RemoteConfigRepository = NoopRemoteConfigRepository,
+    private val logger: AdLogger = NoopAdLogger,
 ) {
+    /** Loads requested from the splash slot this splash (1 = first load, 2 = the single retry). */
+    @Volatile private var attempts = 0
+
+    /** Monotonic time of [onSplashStart]; MAX = never started (direct use, tests): the "already shown" guard is off. */
+    @Volatile private var splashStartMs = Long.MAX_VALUE
+
+    /** Splash is up: blocks the resume app-open (show + preload). Call first thing in the splash. */
+    fun onSplashStart() {
+        attempts = 0
+        splashStartMs = tracker.now()
+        tracker.splashActive = true
+    }
+
+    /** A full-screen ad (any format) was shown after this splash started. */
+    private fun fullScreenAdShownThisSplash(): Boolean {
+        val last = tracker.lastAdShownMs ?: return false
+        return last >= splashStartMs
+    }
+
     /**
-     * Remote Config kill switch `splash_app_open_ad_show`. Synchronous read of the latest activated snapshot (cached /
-     * default value); never awaits a fetch. Fails open (true) on any error. Splash only; lifecycle app-open ignores it.
+     * Splash is over (normal end, error or cancellation; call from `finally`): abandon the splash slot so a late ad is destroyed,
+     * clear the gate, then preload the resume ad. Never throws.
      */
-    fun isEnabled(): Boolean = try {
-        remoteConfig.current().splashAppOpenAdShow
+    fun onSplashEnd() {
+        try {
+            splashAds.abandon()
+        } catch (t: Throwable) {
+            logger.log("splash-app-open: abandon threw $t")
+        }
+        tracker.splashActive = false
+        try {
+            preloadInner?.invoke()
+        } catch (t: Throwable) {
+            // best effort
+        }
+    }
+
+    /**
+     * Remote Config: master `splash_app_open_ad_show` AND this launch type's flag. Synchronous read of the latest activated snapshot
+     * (cached / default); never awaits a fetch. Fails open (true) on any error. Splash only; the resume app-open ignores it.
+     */
+    fun isEnabled(firstSession: Boolean): Boolean = try {
+        remoteConfig.current().splashAppOpenEnabled(firstSession)
     } catch (t: Throwable) {
         true
     }
 
-    /** [waitMs]: max load wait for this call (first launch passes up to 15 s); defaults to the constructor value. */
-    suspend operator fun invoke(waitMs: Long = loadWaitTimeoutMs): Boolean {
-        return try {
-            if (!isEnabled()) {
-                logger.log("splash-app-open: skip reason=RC_DISABLED")
-                return false
+    /** Start the splash ad load (consent + SDK init done). Idempotent, gated, never throws. */
+    fun preload(firstSession: Boolean) {
+        try {
+            val blocked = requestBlocker(firstSession)
+            if (blocked != null) {
+                logger.log("splash-app-open preload: skip reason=$blocked")
+                return
             }
-            logger.log("splash-app-open: start ready=${repository.readyAdAgeMs() != null} loading=${repository.isLoading()}")
-            preload() // idempotent: joins an in-flight lifecycle-observer preload; no-op when gated
-            val waitOk = withTimeoutOrNull(waitMs) {
-                // Gated (Remove Ads / offline / no consent / SDK off): no load started, nothing to wait for.
-                if (repository.readyAdAgeMs() == null && !repository.isLoading()) return@withTimeoutOrNull true
-                // Otherwise keep going until an ad is ready: a failed / no-fill load is retried after a short back-off, so the
-                // only way to leave without an ad is the [waitMs] timeout (or a gate that stops the retry).
-                while (repository.readyAdAgeMs() == null) {
-                    if (repository.isLoading()) {
-                        delay(POLL_MS)
-                    } else {
-                        delay(RETRY_BACKOFF_MS)
-                        if (repository.readyAdAgeMs() != null) break
-                        preload()
-                        if (repository.readyAdAgeMs() == null && !repository.isLoading()) break // gated now: stop retrying
-                    }
-                }
-                true
-            }
-            logger.log(
-                "splash-app-open: wait done timedOut=${waitOk == null} ready=${repository.readyAdAgeMs() != null} " +
-                    "loading=${repository.isLoading()}",
-            )
-            // null = guard hit (dismiss never reported): give up waiting and move on
-            val shown = withTimeoutOrNull(SHOW_GUARD_MS) { show(coldStart = true, fromSplash = true) }
-            logger.log("splash-app-open: end shown=$shown" + if (shown == null) " (show guard hit)" else "")
-            shown ?: false
-        } catch (e: CancellationException) {
-            throw e
+            requestLoad(firstSession)
         } catch (t: Throwable) {
-            logger.log("splash-app-open: skip reason=EXCEPTION $t")
-            false
+            logger.log("splash-app-open preload: threw $t")
+        }
+    }
+
+    /** [waitMs]: foreground-time budget for this wait. [foreground]: splash screen started; false pauses the wait. */
+    suspend operator fun invoke(
+        waitMs: Long,
+        firstSession: Boolean,
+        foreground: StateFlow<Boolean> = ALWAYS_FOREGROUND,
+    ): SplashAdOutcome = try {
+        runWait(waitMs, firstSession, foreground)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        logger.log("splash-app-open: skip reason=EXCEPTION $t")
+        SplashAdOutcome.ERROR
+    }
+
+    private suspend fun runWait(waitMs: Long, firstSession: Boolean, foreground: StateFlow<Boolean>): SplashAdOutcome {
+        requestBlocker(firstSession)?.let { blocked ->
+            logger.log("splash-app-open: skip reason=$blocked")
+            return blocked
+        }
+        if (attempts == 0) requestLoad(firstSession)
+        logger.log("splash-app-open: wait start budget=${waitMs}ms first=$firstSession attempts=$attempts")
+        var waitedMs = 0L
+        var idleMs = 0L
+        while (true) {
+            // Never decide / show while the app is in the background (a show would fail without a resumed Activity).
+            if (!foreground.value) foreground.first { it }
+            leaveOutcome(firstSession, waitedMs, waitMs)?.let { return it }
+            if (splashAds.readyAdAgeMs() != null) return showNow(foreground)
+            // One check period of foreground time, in sub-ticks (background pause, retry timing). Cut short at the budget, so the
+            // timeout check lands exactly on it.
+            var sliceMs = 0L
+            while (sliceMs < SplashTiming.AD_CHECK_MS && waitedMs < waitMs) {
+                if (!foreground.value) {
+                    foreground.first { it } // paused in the background: time already waited is kept
+                    sliceMs = 0L // back: next check one full period later
+                }
+                delay(SplashTiming.AD_SUB_TICK_MS)
+                if (!foreground.value) continue // went to the background during this slice: not counted
+                sliceMs += SplashTiming.AD_SUB_TICK_MS
+                waitedMs += SplashTiming.AD_SUB_TICK_MS
+                val idle = splashAds.readyAdAgeMs() == null && !splashAds.isLoading()
+                idleMs = if (idle) idleMs + SplashTiming.AD_SUB_TICK_MS else 0L
+                if (idle && attempts < MAX_ATTEMPTS && idleMs >= SplashTiming.AD_RETRY_DELAY_MS) {
+                    requestBlocker(firstSession)?.let { blocked ->
+                        logger.log("splash-app-open: retry blocked reason=$blocked")
+                        return blocked
+                    }
+                    logger.log("splash-app-open: retry after failed load")
+                    requestLoad(firstSession)
+                    idleMs = 0L
+                }
+            }
+        }
+    }
+
+    /** Leave-now outcome at a check, or null to keep waiting / show. */
+    private fun leaveOutcome(firstSession: Boolean, waitedMs: Long, waitMs: Long): SplashAdOutcome? = when {
+        fullScreenAdShownThisSplash() -> SplashAdOutcome.ALREADY_SHOWN
+        AdFreePolicy.isSuppressedByPurchase(AdFormat.APP_OPEN, adsRemoved.adsRemoved.value) -> SplashAdOutcome.ADS_REMOVED
+        !isEnabled(firstSession) -> SplashAdOutcome.FLAG_OFF
+        !consent.state.value.canRequestAds || !sdk.isInitialized.value -> SplashAdOutcome.UNAVAILABLE
+        splashAds.readyAdAgeMs() != null -> null // show it now
+        attempts >= MAX_ATTEMPTS && !splashAds.isLoading() -> SplashAdOutcome.NO_FILL
+        waitedMs >= waitMs -> SplashAdOutcome.TIMED_OUT
+        else -> null
+    }
+
+    /** Why no request may go out now, or null. */
+    private fun requestBlocker(firstSession: Boolean): SplashAdOutcome? = when {
+        AdFreePolicy.isSuppressedByPurchase(AdFormat.APP_OPEN, adsRemoved.adsRemoved.value) -> SplashAdOutcome.ADS_REMOVED
+        !isEnabled(firstSession) -> SplashAdOutcome.FLAG_OFF
+        !connectivity.isOnline.value -> SplashAdOutcome.UNAVAILABLE
+        !consent.state.value.canRequestAds -> SplashAdOutcome.UNAVAILABLE
+        !sdk.isInitialized.value -> SplashAdOutcome.UNAVAILABLE
+        else -> null
+    }
+
+    /** One load on the splash slot, counted. No-op (not counted) while one is in flight or an ad is held. */
+    private fun requestLoad(firstSession: Boolean) {
+        if (splashAds.isLoading() || splashAds.readyAdAgeMs() != null) return
+        if (attempts >= MAX_ATTEMPTS) return
+        attempts += 1
+        splashAds.load(firstSession)
+    }
+
+    private suspend fun showNow(foreground: StateFlow<Boolean>): SplashAdOutcome {
+        if (fullScreenAdShownThisSplash()) return SplashAdOutcome.ALREADY_SHOWN
+        val ctx = AppOpenContext(
+            coldStart = true,
+            fromSplash = true,
+            canRequestAds = consent.state.value.canRequestAds,
+            sdkInitialized = sdk.isInitialized.value,
+            fullScreenAdShowing = tracker.fullScreenAdShowing,
+            consentFormShowing = tracker.consentFormShowing,
+            adAgeMs = splashAds.readyAdAgeMs(),
+            adsRemoved = adsRemoved.adsRemoved.value,
+            online = connectivity.isOnline.value,
+        )
+        val decision = AppOpenPolicy.decide(ctx, config)
+        logger.log("splash-app-open gate -> $decision ctx=$ctx")
+        if (decision is AppOpenDecision.Skip) {
+            return when (decision.reason) {
+                AppOpenSkipReason.ADS_REMOVED -> SplashAdOutcome.ADS_REMOVED
+                AppOpenSkipReason.OFFLINE, AppOpenSkipReason.NO_CONSENT, AppOpenSkipReason.SDK_NOT_READY -> SplashAdOutcome.UNAVAILABLE
+                else -> SplashAdOutcome.SHOW_FAILED
+            }
+        }
+        tracker.fullScreenAdShowing = true
+        val result = try {
+            showWithRecovery(foreground)
+        } finally {
+            tracker.fullScreenAdShowing = false
+        }
+        logger.log("splash-app-open show result=$result")
+        if (result == AdShowResult.SHOWN) tracker.recordAppOpenShown()
+        return if (result == AdShowResult.SHOWN) SplashAdOutcome.SHOWN else SplashAdOutcome.SHOW_FAILED
+    }
+
+    /**
+     * Shows the held ad. The ad activity covers ours (foreground false); our return (foreground true) with no dismiss within
+     * [SplashTiming.CLOSE_RECOVERY_MS] = the close callback was lost: abandon releases [SplashAppOpenAdRepository.show].
+     */
+    private suspend fun showWithRecovery(foreground: StateFlow<Boolean>): AdShowResult = coroutineScope {
+        val recovery = launch {
+            foreground.first { !it }
+            foreground.first { it }
+            delay(SplashTiming.CLOSE_RECOVERY_MS)
+            logger.log("splash-app-open: close callback lost, recovered")
+            splashAds.abandon()
+        }
+        try {
+            splashAds.show()
+        } finally {
+            recovery.cancel()
         }
     }
 
     companion object {
-        const val POLL_MS = 50L
+        /** First load + exactly one retry. */
+        const val MAX_ATTEMPTS = 2
 
-        /** Pause before re-requesting after a failed / no-fill load, so a no-fill never hammers the ad server. */
-        const val RETRY_BACKOFF_MS = 1_000L
-
-        /** Splash-specific wait (5 s); deliberately NOT AdPolicyConfig.loadWaitTimeoutMs (3 s, interstitial). */
-        const val DEFAULT_LOAD_WAIT_MS = SplashTiming.APP_OPEN_WAIT_MS
-
-        /** Upper bound for the whole show (SDK start watchdog is 8 s; video ads run up to ~30 s). */
-        const val SHOW_GUARD_MS = 60_000L
+        /** Default for callers without a lifecycle signal (always counted as foreground). */
+        val ALWAYS_FOREGROUND: StateFlow<Boolean> = MutableStateFlow(true)
     }
 }

@@ -39,6 +39,12 @@ object RemoteConfigKeys {
     /** Kill switch for the splash app-open ad (preload + show). Lifecycle app-open is unaffected. */
     const val SPLASH_APP_OPEN_AD_SHOW = "splash_app_open_ad_show"
 
+    /** Splash app-open on a FIRST-session launch (Home never reached yet). ANDed with [SPLASH_APP_OPEN_AD_SHOW]. */
+    const val SPLASH_FIRST_SESSION_APP_OPEN_AD_SHOW = "splash_first_session_app_open_ad_show"
+
+    /** Splash app-open on every LATER-session launch (Home reached before). ANDed with [SPLASH_APP_OPEN_AD_SHOW]. */
+    const val SPLASH_LATER_SESSION_APP_OPEN_AD_SHOW = "splash_later_session_app_open_ad_show"
+
     /** Levels 1..N get one forced 1-cell region (single colored block). 0 = off. Applies to levels not yet generated. */
     const val LEVELS_SINGLE_COLORED_BLOCK = "levels_single_colored_block"
 }
@@ -88,9 +94,17 @@ data class AppRemoteConfig(
     val dailyReminderEnabled: Boolean = true,
     /** Splash app-open ad on/off. false = no splash preload, no splash show (lifecycle app-open unchanged). */
     val splashAppOpenAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
+    /** First-session splash app-open (first-session unit). Effective only while [splashAppOpenAdShow] is on. */
+    val splashFirstSessionAppOpenAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
+    /** Later-sessions splash app-open (later-session unit). Effective only while [splashAppOpenAdShow] is on. */
+    val splashLaterSessionAppOpenAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
     /** Levels 1..N get the single colored block (forced 1-cell region), 0..500, 0 = off. Cached levels never change. */
     val levelsSingleColoredBlock: Int = DifficultyCurve.SINGLE_BLOCK_THROUGH_LEVEL,
 ) {
+    /** Splash app-open allowed for this launch type: master kill switch AND the launch-type flag. */
+    fun splashAppOpenEnabled(firstSession: Boolean): Boolean =
+        splashAppOpenAdShow && if (firstSession) splashFirstSessionAppOpenAdShow else splashLaterSessionAppOpenAdShow
+
     fun toAdPolicyConfig(): AdPolicyConfig = AdPolicyConfig(
         adFreeThroughLevel = adFreeThroughLevel,
         levelsInterstitialFrequency = levelsGameCompletedInterstitialAdFrequency,
@@ -184,6 +198,12 @@ object RemoteConfigParser {
             streakReminderEnabled = bool(read(RemoteConfigKeys.STREAK_REMINDER_ENABLED), d.streakReminderEnabled),
             dailyReminderEnabled = bool(read(RemoteConfigKeys.DAILY_REMINDER_ENABLED), d.dailyReminderEnabled),
             splashAppOpenAdShow = bool(read(RemoteConfigKeys.SPLASH_APP_OPEN_AD_SHOW), d.splashAppOpenAdShow),
+            splashFirstSessionAppOpenAdShow = bool(
+                read(RemoteConfigKeys.SPLASH_FIRST_SESSION_APP_OPEN_AD_SHOW), d.splashFirstSessionAppOpenAdShow,
+            ),
+            splashLaterSessionAppOpenAdShow = bool(
+                read(RemoteConfigKeys.SPLASH_LATER_SESSION_APP_OPEN_AD_SHOW), d.splashLaterSessionAppOpenAdShow,
+            ),
             levelsSingleColoredBlock = int(
                 read(RemoteConfigKeys.LEVELS_SINGLE_COLORED_BLOCK), d.levelsSingleColoredBlock,
                 AppRemoteConfig.SINGLE_COLORED_BLOCK_RANGE,
@@ -219,6 +239,8 @@ object RemoteConfigParser {
             RemoteConfigKeys.STREAK_REMINDER_ENABLED to d.streakReminderEnabled.toString(),
             RemoteConfigKeys.DAILY_REMINDER_ENABLED to d.dailyReminderEnabled.toString(),
             RemoteConfigKeys.SPLASH_APP_OPEN_AD_SHOW to d.splashAppOpenAdShow.toString(),
+            RemoteConfigKeys.SPLASH_FIRST_SESSION_APP_OPEN_AD_SHOW to d.splashFirstSessionAppOpenAdShow.toString(),
+            RemoteConfigKeys.SPLASH_LATER_SESSION_APP_OPEN_AD_SHOW to d.splashLaterSessionAppOpenAdShow.toString(),
             RemoteConfigKeys.LEVELS_SINGLE_COLORED_BLOCK to d.levelsSingleColoredBlock.toString(),
         )
     }

@@ -3,6 +3,7 @@
     <string name="app_name">Catty Sudoku</string>
 
     <string name="splash_loading">Загрузка</string>
+    <string name="splash_internet_off">Нет подключения к интернету</string>
     <string name="splash_tagline">У каждого кота есть уютное местечко. Найди его.</string>
 
     <string name="home_daily_challenge">Ежедневный вызов</string>
@@ -75,7 +76,6 @@
     <string name="streak_title">Ежедневная серия</string>
     <string name="streak_current_label">Текущая серия</string>
     <string name="streak_best_chip">Лучшая серия: %1$d</string>
-    <string name="streak_close">Закрыть</string>
     <string name="streak_last_30">Последние 30 дней</string>
     <string name="streak_daily_total">Пройдено ежедневных вызовов: %1$d</string>
     <string name="streak_legend_played">Играл</string>
@@ -139,7 +139,6 @@
     <string name="home_remove_ads">Убрать рекламу</string>
     <string name="home_world_name_description">Мир: %1$s</string>
     <string name="home_jump_to_current">Перейти к текущему уровню</string>
-    <string name="home_tab_classic">Уровни</string>
     <string name="home_tab_sudoku">Судоку</string>
     <string name="booster_mouse">Мышь, осталось %1$d</string>
     <string name="booster_no_mouse">Мышей не осталось</string>
@@ -254,15 +253,15 @@
 
     <string-array name="region_color_names">
         <item>розовый</item>
-        <item>синий</item>
+        <item>голубой</item>
         <item>жёлтый</item>
         <item>зелёный</item>
         <item>бирюзовый</item>
-        <item>коричневый</item>
-        <item>фиолетовый</item>
-        <item>индиго</item>
         <item>оранжевый</item>
-        <item>серый</item>
+        <item>фиолетовый</item>
+        <item>синий</item>
+        <item>фуксия</item>
+        <item>лаймовый</item>
     </string-array>
 
     <string name="game_loading">Подготовка уровня…</string>
@@ -472,7 +471,6 @@
     <string name="sudoku_stat_wins">Победы</string>
     <string name="sudoku_continue">Продолжить</string>
     <string name="sudoku_continue_detail">%1$s - %2$s</string>
-    <string name="sudoku_new_game">Новая игра</string>
     <string name="sudoku_new_game_confirm_title">Начать новую игру?</string>
     <string name="sudoku_new_game_confirm_body">Сохранённая игра (%1$s) будет удалена.</string>
     <string name="sudoku_new_game_confirm_yes">Новая игра</string>
@@ -571,4 +569,15 @@
     <string name="praise_clear">Готово!</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">Комбо x%1$d</string>
+    <string name="home_nav_home">Главная</string>
+
+    <!-- Player profile (avatar + username) -->
+    <string name="profile_title">Выберите аватар</string>
+    <string name="profile_edit_name">Изменить имя</string>
+    <string name="profile_username_label">Имя пользователя</string>
+    <string name="profile_save">Сохранить</string>
+    <string name="profile_cancel">Отмена</string>
+    <string name="profile_open_description">Профиль: %1$s. Сменить аватар или имя</string>
+    <string name="profile_avatar_option">Аватар %1$d</string>
+    <string name="profile_avatar_current">Текущий аватар</string>
 </resources>

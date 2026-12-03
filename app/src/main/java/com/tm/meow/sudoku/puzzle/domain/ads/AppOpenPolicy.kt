@@ -39,6 +39,9 @@ enum class AppOpenSkipReason {
 
     /** Foreground happened while a no-app-open screen (Settings) is current. Ad stays loaded for the next foreground. */
     SUPPRESSED_SCREEN,
+
+    /** The in-app splash is running: only the splash's own app-open may show (resume ad skipped, not preloaded). */
+    SPLASH_ACTIVE,
 }
 
 sealed interface AppOpenDecision {
@@ -67,6 +70,8 @@ data class AppOpenContext(
     val suppressedScreen: Boolean = false,
     /** This foreground is the return from an app-initiated external launch (email, privacy link, store): lifts [suppressedScreen]. */
     val returnFromExternalLaunch: Boolean = false,
+    /** The in-app splash is running. Blocks every non-splash app-open ([fromSplash] = the splash's own show, not blocked). */
+    val splashActive: Boolean = false,
 )
 
 /** Pure show/skip decision. */
@@ -76,6 +81,7 @@ object AppOpenPolicy {
         fun skip(r: AppOpenSkipReason) = AppOpenDecision.Skip(r)
 
         if (AdFreePolicy.isSuppressedByPurchase(AdFormat.APP_OPEN, ctx.adsRemoved)) return skip(AppOpenSkipReason.ADS_REMOVED)
+        if (ctx.splashActive && !ctx.fromSplash) return skip(AppOpenSkipReason.SPLASH_ACTIVE)
         if (ctx.coldStart && !ctx.fromSplash) return skip(AppOpenSkipReason.COLD_START)
         if (ctx.returnFromAdClick) return skip(AppOpenSkipReason.AD_CLICK_RETURN)
         if (ctx.suppressedScreen && !ctx.returnFromExternalLaunch) return skip(AppOpenSkipReason.SUPPRESSED_SCREEN)

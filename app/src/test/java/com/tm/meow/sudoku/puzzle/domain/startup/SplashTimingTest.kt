@@ -47,4 +47,19 @@ class SplashTimingTest {
         assertTrue(SplashTiming.MIN_FIRST_MS < SplashTiming.WARM_CAP_MS)
         assertTrue(SplashTiming.WARM_CAP_MS < SplashTiming.MAX_MS)
     }
+
+    @Test
+    fun backgroundOrConsentFormTicksAreNotCounted() {
+        assertTrue(SplashTiming.countedTickMs(foregroundAfterTick = true, consentFormShowing = false) == SplashTiming.TICK_MS)
+        assertTrue(SplashTiming.countedTickMs(foregroundAfterTick = false, consentFormShowing = false) == 0L)
+        assertTrue(SplashTiming.countedTickMs(foregroundAfterTick = true, consentFormShowing = true) == 0L)
+    }
+
+    @Test
+    fun adWaitConstantsMatchTheSpec() {
+        assertTrue(SplashTiming.AD_CHECK_MS == 1_000L)
+        assertTrue(SplashTiming.AD_RETRY_DELAY_MS == 2_000L)
+        assertTrue(SplashTiming.CLOSE_RECOVERY_MS == 1_000L)
+        assertTrue(SplashTiming.AD_CHECK_MS % SplashTiming.AD_SUB_TICK_MS == 0L)
+    }
 }

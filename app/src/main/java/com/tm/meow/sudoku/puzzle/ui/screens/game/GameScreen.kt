@@ -319,7 +319,7 @@ private fun GameContent(
                 .weight(1f)
                 .align(Alignment.CenterHorizontally)
                 .contentMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(8.dp))

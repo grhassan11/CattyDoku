@@ -3,6 +3,7 @@
     <string name="app_name">Catty Sudoku</string>
 
     <string name="splash_loading">Carregando</string>
+    <string name="splash_internet_off">Sem conexão com a internet</string>
     <string name="splash_tagline">Todo gato tem um cantinho aconchegante. Vá encontrá-lo.</string>
 
     <string name="home_daily_challenge">Desafio Diário</string>
@@ -75,7 +76,6 @@
     <string name="streak_title">Sequência Diária</string>
     <string name="streak_current_label">Sequência Atual</string>
     <string name="streak_best_chip">Melhor Sequência: %1$d</string>
-    <string name="streak_close">Fechar</string>
     <string name="streak_last_30">Últimos 30 dias</string>
     <string name="streak_daily_total">Desafios Diários concluídos: %1$d</string>
     <string name="streak_legend_played">Jogou</string>
@@ -136,7 +136,6 @@
     <string name="home_remove_ads">Remover anúncios</string>
     <string name="home_world_name_description">Mundo: %1$s</string>
     <string name="home_jump_to_current">Ir para o nível atual</string>
-    <string name="home_tab_classic">Níveis</string>
     <string name="home_tab_sudoku">Sudoku</string>
     <string name="booster_mouse">Rato, %1$d restante(s)</string>
     <string name="booster_no_mouse">Sem ratos restantes</string>
@@ -250,15 +249,15 @@
 
     <string-array name="region_color_names">
         <item>rosa</item>
-        <item>azul</item>
+        <item>azul-celeste</item>
         <item>amarelo</item>
         <item>verde</item>
         <item>azul-petróleo</item>
-        <item>marrom</item>
-        <item>roxo</item>
-        <item>anil</item>
         <item>laranja</item>
-        <item>cinza</item>
+        <item>violeta</item>
+        <item>azul</item>
+        <item>fúcsia</item>
+        <item>lima</item>
     </string-array>
 
     <string name="game_loading">Preparando o nível…</string>
@@ -468,7 +467,6 @@
     <string name="sudoku_stat_wins">Vitórias</string>
     <string name="sudoku_continue">Continuar</string>
     <string name="sudoku_continue_detail">%1$s - %2$s</string>
-    <string name="sudoku_new_game">Novo Jogo</string>
     <string name="sudoku_new_game_confirm_title">Começar um novo jogo?</string>
     <string name="sudoku_new_game_confirm_body">Seu jogo %1$s salvo será descartado.</string>
     <string name="sudoku_new_game_confirm_yes">Novo Jogo</string>
@@ -565,4 +563,15 @@
     <string name="praise_clear">Limpo!</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">Combo x%1$d</string>
+    <string name="home_nav_home">Início</string>
+
+    <!-- Player profile (avatar + username) -->
+    <string name="profile_title">Escolher avatar</string>
+    <string name="profile_edit_name">Editar nome</string>
+    <string name="profile_username_label">Nome de usuário</string>
+    <string name="profile_save">Salvar</string>
+    <string name="profile_cancel">Cancelar</string>
+    <string name="profile_open_description">Perfil: %1$s. Alterar avatar ou nome</string>
+    <string name="profile_avatar_option">Avatar %1$d</string>
+    <string name="profile_avatar_current">Avatar atual</string>
 </resources>

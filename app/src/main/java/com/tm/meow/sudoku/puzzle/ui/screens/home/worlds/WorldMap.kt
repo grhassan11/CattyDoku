@@ -55,14 +55,14 @@ private val ItemW = 114.dp
 private val TrailWidth = 22.dp // road edge (outline)
 private val CoreWidth = 14.dp // road body
 
-/** Design reference: screen width the map was drawn for, and the band height its nodes + PLAY tag + stars need (NodeAbove + NodeBelow). */
+/** Design reference: screen width the map was drawn for, and the band height its nodes + PLAY tag / stars / lock + number pill need (NodeAbove + NodeBelow). */
 private const val RefWidthDp = 360f
-private const val RefBandDp = 182f
+private const val RefBandDp = 154f
 private const val MinMapScale = 0.7f
 
 /**
  * One scale for the whole map (item pitch, nodes, stars, road width, vertical extents) so trail and nodes always stay in
- * sync: min(width / 360, band / 182), clamped to 0.7..1. Normal phones (>= 360dp wide, band >= 182dp) get exactly 1.
+ * sync: min(width / 360, band / 154), clamped to 0.7..1. Normal phones (>= 360dp wide, band >= 182dp) get exactly 1.
  */
 internal fun mapScale(widthDp: Float, bandDp: Float): Float =
     min(widthDp / RefWidthDp, bandDp / RefBandDp).coerceIn(MinMapScale, 1f)
@@ -73,9 +73,12 @@ private val Slack = 20.dp
 /** Gap kept between the trail band and the controls above / below it. */
 private val EdgeGap = 4.dp
 
-/** Room a node needs above / below its centre (PLAY tag above; stars tray below). */
-private const val NodeAbove = 104f
-private const val NodeBelow = 78f
+/**
+ * Room a node needs above / below its art centre: above = half the biggest art (~48) + bob + the PLAY tag / stars arc /
+ * lock (~37); below = half the art + bob + the number pill's overhang (~9).
+ */
+private const val NodeAbove = 92f
+private const val NodeBelow = 62f
 
 private const val AdvanceDelayMs = 350L
 
@@ -130,7 +133,7 @@ private fun crossfadeT(p: Float, m: Int): Float = ((p + 1.5f - WorldRules.LEVELS
 
 /**
  * Home map: ONE continuous horizontal journey. A full-bleed backdrop fixed to the screen (crossfades between world
- * themes and runs parallax layers with the scroll), a wavy trail and the level nodes in a lazy row. The trail band sits
+ * themes and pans across each world's bitmap with the scroll), a wavy trail and the level nodes in a lazy row. The trail band sits
  * at [bandTop] / [bandHeight] (map-relative, between the controls); the backdrop itself runs edge to edge.
  * Stateless apart from view scroll state: progress in, [onNodeClick] out (done / current node tapped = open its detail sheet).
  */
@@ -238,11 +241,12 @@ private fun LoadedWorldMap(
         val s = stage % 3
         val baseWorld = if (s == 2) m else (m - 1).coerceAtLeast(0)
 
-        ThemedBackdrop(baseWorld, scrollX, Modifier.fillMaxSize())
+        ThemedBackdrop(baseWorld, scrollX, itemPx, Modifier.fillMaxSize())
         if (s == 1) {
             ThemedBackdrop(
                 world = m,
                 scrollX = scrollX,
+                itemPx = itemPx,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = crossfadeT(scrollX() / itemPx, m) },
             )
         }
@@ -282,9 +286,11 @@ private fun LoadedWorldMap(
 }
 
 @Composable
-private fun ThemedBackdrop(world: Int, scrollX: () -> Float, modifier: Modifier = Modifier) {
+private fun ThemedBackdrop(world: Int, scrollX: () -> Float, itemPx: Float, modifier: Modifier = Modifier) {
     val theme = remember(world) { WorldThemes.forThemeIndex(world) }
-    WorldBackdrop(theme.background, theme.calm, scrollX, modifier)
+    // Pan = progress through this world's nodes; read in the draw phase only.
+    val pan = remember(world, scrollX, itemPx) { { worldPanFraction(scrollX() / itemPx, world) } }
+    WorldBackdrop(theme, pan, modifier)
 }
 
 /** One lazy item = one node column: the node (or tail) at the wave height for its absolute index. */
@@ -323,7 +329,7 @@ private fun TrailItem(
             theme = theme,
             boss = boss,
             onClick = { onNodeClick(level) },
-            modifier = Modifier.align(Alignment.TopCenter).offset(y = centerY - nodeCellHeight(boss, scale) / 2),
+            modifier = Modifier.align(Alignment.TopCenter).offset(y = centerY - nodeCellHeight(scale) / 2),
             sizeScale = scale,
         )
     }

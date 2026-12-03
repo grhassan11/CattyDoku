@@ -38,19 +38,40 @@ import androidx.compose.ui.unit.dp
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
 /** Rewarded-ad red (Red button face + Sudoku hint ad badge). */
-internal val AdBadgeRed = Color(0xFFE53935)
+internal val AdBadgeRed = Color(0xFFF03030)
+
+/**
+ * Button-only face / lip colours (vivid: HSV saturation ~90-100%, value kept at or below original). The shared [GameColors] Cta* tokens are
+ * left as they were: they are also used for text, dots, borders and selection fills where the lift is not wanted.
+ */
+private object ButtonColors {
+    val OrangeFace = Color(0xFFFF9500)
+    val OrangeLip = Color(0xFFC96F00)
+    val GreenFace = Color(0xFF3FCB3F)
+    val GreenLip = Color(0xFF24962A)
+    val TealFace = Color(0xFF00C9B7)
+    val TealLip = Color(0xFF009487)
+    val BlueFace = Color(0xFF2EA8F5)
+    val BlueLip = Color(0xFF1C78BE)
+    val PinkFace = Color(0xFFFF4D8D)
+    val PinkLip = Color(0xFFD12A67)
+    val RedFace = Color(0xFFF03030)
+    val RedLip = Color(0xFFB01212)
+    val CreamFace = Color(0xFFFFEFD2)
+    val CreamLip = Color(0xFFE2D2C0)
+}
 
 /** Colour set for a 3D button: [face] on top of a darker [lip]; [content] = text/icon colour. */
 enum class ButtonStyle(val face: Color, val lip: Color, val content: Color, val textShadow: Boolean) {
-    Primary(GameColors.CtaOrangeFace, GameColors.CtaOrangeLip, Color.White, true),
-    Secondary(GameColors.CtaCreamFace, GameColors.CtaCreamLip, GameColors.Title, false),
+    Primary(ButtonColors.OrangeFace, ButtonColors.OrangeLip, Color.White, true),
+    Secondary(ButtonColors.CreamFace, ButtonColors.CreamLip, GameColors.Title, false),
     Locked(GameColors.CtaGreyFace, GameColors.CtaGreyLip, Color.White, true),
-    Green(GameColors.CtaGreenFace, GameColors.CtaGreenLip, Color.White, true),
-    Blue(GameColors.CtaBlueFace, GameColors.CtaBlueLip, Color.White, true),
-    Pink(GameColors.DailyPink, GameColors.DailyPinkDark, Color.White, true),
-    Teal(GameColors.CtaTealFace, GameColors.CtaTealLip, Color.White, true),
+    Green(ButtonColors.GreenFace, ButtonColors.GreenLip, Color.White, true),
+    Blue(ButtonColors.BlueFace, ButtonColors.BlueLip, Color.White, true),
+    Pink(ButtonColors.PinkFace, ButtonColors.PinkLip, Color.White, true),
+    Teal(ButtonColors.TealFace, ButtonColors.TealLip, Color.White, true),
     /** Rewarded-ad CTA red (matches the Sudoku hint ad badge). */
-    Red(AdBadgeRed, Color(0xFFB71C1C), Color.White, true),
+    Red(ButtonColors.RedFace, ButtonColors.RedLip, Color.White, true),
 }
 
 /** Pure press math, unit-testable. [progress] 0 = rest, 1 = fully pressed. */
@@ -73,7 +94,7 @@ val Button3DHeight: Dp = FaceMinHeight + LipHeight
 /**
  * Pill button with a darker lip under a lighter face. Pressed: face travels down over the lip,
  * shadow shrinks, face darkens slightly. Layout never shifts (lip space is always reserved).
- * Clickable stays live when [markDisabled] (semantics-only) so callers can show "Coming soon".
+ * Clickable stays live when [markDisabled] (semantics-only) so callers can show "Coming soon"; [enabled] = false removes the click entirely.
  */
 @Composable
 fun Button3D(
@@ -87,6 +108,7 @@ fun Button3D(
     lipHeight: Dp = LipHeight,
     role: Role = Role.Button,
     selected: Boolean? = null,
+    enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -143,10 +165,11 @@ fun Button3D(
             }
             .semantics(mergeDescendants = true) {
                 if (contentDescription != null) this.contentDescription = contentDescription
-                if (markDisabled) disabled()
+                if (markDisabled || !enabled) disabled()
                 if (selected != null) this.selected = selected
             }
-            .clickable(interactionSource = source, indication = null, role = role, onClick = tapClick)
+            // enabled = false: no click at all (no ripple, no press travel, not focusable); markDisabled keeps the click live.
+            .then(if (enabled) Modifier.clickable(interactionSource = source, indication = null, role = role, onClick = tapClick) else Modifier)
             .padding(start = horizontalPadding, end = horizontalPadding, bottom = lipHeight)
             .graphicsLayer { translationY = Button3DMath.faceOffset(progress, lipHeight.toPx()) },
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),

@@ -21,7 +21,6 @@ import com.tm.meow.sudoku.puzzle.ui.screens.game.SfxKind
  */
 @Composable
 fun StreakRoute(
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: StreakViewModel = hiltViewModel(),
 ) {
@@ -46,7 +45,6 @@ fun StreakRoute(
             calendar = calendar,
             rewards = rewards,
             onClaim = viewModel::claim,
-            onBack = onBack,
             modifier = Modifier.fillMaxSize(),
         )
         claimed?.let { StreakRewardDialog(reward = it, onDismiss = { claimed = null }) }

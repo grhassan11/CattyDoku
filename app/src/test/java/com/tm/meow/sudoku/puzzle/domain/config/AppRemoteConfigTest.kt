@@ -291,6 +291,28 @@ class AppRemoteConfigTest {
     }
 
     @Test
+    fun splashSessionFlagsDefaultOnKeysStableAndAndedWithMaster() {
+        assertEquals("splash_first_session_app_open_ad_show", RemoteConfigKeys.SPLASH_FIRST_SESSION_APP_OPEN_AD_SHOW)
+        assertEquals("splash_later_session_app_open_ad_show", RemoteConfigKeys.SPLASH_LATER_SESSION_APP_OPEN_AD_SHOW)
+        assertEquals("true", RemoteConfigParser.defaults()[RemoteConfigKeys.SPLASH_FIRST_SESSION_APP_OPEN_AD_SHOW])
+        assertEquals("true", RemoteConfigParser.defaults()[RemoteConfigKeys.SPLASH_LATER_SESSION_APP_OPEN_AD_SHOW])
+        val d = AppRemoteConfig()
+        assertTrue(d.splashAppOpenEnabled(firstSession = true))
+        assertTrue(d.splashAppOpenEnabled(firstSession = false))
+        val firstOff = parse(RemoteConfigKeys.SPLASH_FIRST_SESSION_APP_OPEN_AD_SHOW to "false")
+        assertFalse(firstOff.splashAppOpenEnabled(firstSession = true))
+        assertTrue(firstOff.splashAppOpenEnabled(firstSession = false))
+        val laterOff = parse(RemoteConfigKeys.SPLASH_LATER_SESSION_APP_OPEN_AD_SHOW to "false")
+        assertTrue(laterOff.splashAppOpenEnabled(firstSession = true))
+        assertFalse(laterOff.splashAppOpenEnabled(firstSession = false))
+        val masterOff = parse(RemoteConfigKeys.SPLASH_APP_OPEN_AD_SHOW to "false")
+        assertFalse(masterOff.splashAppOpenEnabled(firstSession = true))
+        assertFalse(masterOff.splashAppOpenEnabled(firstSession = false))
+        assertTrue(parse(RemoteConfigKeys.SPLASH_FIRST_SESSION_APP_OPEN_AD_SHOW to "garbage").splashFirstSessionAppOpenAdShow)
+        assertEquals(AdPolicyConfig(), firstOff.toAdPolicyConfig())
+    }
+
+    @Test
     fun streakRewardsKillSwitchOnlyAffectsItself() {
         val c = parse(RemoteConfigKeys.STREAK_REWARDS_ENABLED to "false")
         assertFalse(c.streakRewardsEnabled)

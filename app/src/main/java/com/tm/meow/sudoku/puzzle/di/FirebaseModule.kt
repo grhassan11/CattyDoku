@@ -24,6 +24,7 @@ import com.tm.meow.sudoku.puzzle.domain.crash.CrashReporter
 import com.tm.meow.sudoku.puzzle.domain.crash.NoopCrashReporter
 import com.tm.meow.sudoku.puzzle.domain.usecase.ApplyTelemetryConsent
 import com.tm.meow.sudoku.puzzle.domain.usecase.RefreshRemoteConfig
+import com.tm.meow.sudoku.puzzle.domain.usecase.SplashTelemetry
 import com.tm.meow.sudoku.puzzle.firebase.FirebaseAnalyticsLogger
 import com.tm.meow.sudoku.puzzle.firebase.FirebaseAvailability
 import com.tm.meow.sudoku.puzzle.firebase.FirebaseCrashReporter
@@ -85,6 +86,10 @@ object FirebaseModule {
     } catch (t: Throwable) {
         NoopRemoteConfigRepository
     }
+
+    @Provides
+    fun provideSplashTelemetry(analytics: AnalyticsLogger, crash: CrashReporter): SplashTelemetry =
+        SplashTelemetry(analytics, crash)
 
     @Provides
     fun provideApplyTelemetryConsent(analytics: AnalyticsLogger, crash: CrashReporter): ApplyTelemetryConsent =

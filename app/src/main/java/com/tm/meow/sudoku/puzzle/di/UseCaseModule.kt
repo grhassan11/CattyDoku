@@ -13,6 +13,7 @@ import com.tm.meow.sudoku.puzzle.domain.repository.InventoryRepository
 import com.tm.meow.sudoku.puzzle.domain.repository.ProgressRepository
 import com.tm.meow.sudoku.puzzle.domain.repository.PuzzleRepository
 import com.tm.meow.sudoku.puzzle.domain.repository.SavedGameRepository
+import com.tm.meow.sudoku.puzzle.domain.repository.ProfileRepository
 import com.tm.meow.sudoku.puzzle.domain.repository.SettingsRepository
 import com.tm.meow.sudoku.puzzle.domain.config.RemoteConfigRepository
 import com.tm.meow.sudoku.puzzle.domain.repository.StreakRepository
@@ -22,6 +23,8 @@ import com.tm.meow.sudoku.puzzle.domain.usecase.AnalyseBoard
 import com.tm.meow.sudoku.puzzle.domain.usecase.ApplyDragX
 import com.tm.meow.sudoku.puzzle.domain.usecase.CompleteLevel
 import com.tm.meow.sudoku.puzzle.domain.usecase.CompleteTutorial
+import com.tm.meow.sudoku.puzzle.domain.usecase.SetAvatar
+import com.tm.meow.sudoku.puzzle.domain.usecase.SetUsername
 import com.tm.meow.sudoku.puzzle.domain.usecase.ComputeScore
 import com.tm.meow.sudoku.puzzle.domain.usecase.ConsumeBooster
 import com.tm.meow.sudoku.puzzle.domain.usecase.DailyGenerator
@@ -41,6 +44,7 @@ import com.tm.meow.sudoku.puzzle.domain.usecase.GetOrCreatePuzzle
 import com.tm.meow.sudoku.puzzle.domain.usecase.LevelGenerator
 import com.tm.meow.sudoku.puzzle.domain.usecase.MarkLevelPlayed
 import com.tm.meow.sudoku.puzzle.domain.usecase.ClaimStreakReward
+import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveProfile
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveStreak
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveStreakRewards
 import com.tm.meow.sudoku.puzzle.domain.usecase.ApplyNotificationPermission
@@ -48,6 +52,7 @@ import com.tm.meow.sudoku.puzzle.domain.usecase.MarkNotificationPromptAsked
 import com.tm.meow.sudoku.puzzle.domain.usecase.SyncNotificationPermission
 import com.tm.meow.sudoku.puzzle.domain.notification.NotificationStatus
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveReturningLaunch
+import com.tm.meow.sudoku.puzzle.domain.usecase.IsFirstSession
 import com.tm.meow.sudoku.puzzle.domain.usecase.ShouldAskNotificationPermission
 import com.tm.meow.sudoku.puzzle.domain.ads.AdSessionTracker
 import com.tm.meow.sudoku.puzzle.domain.usecase.ReadStartInputs
@@ -324,6 +329,9 @@ object UseCaseModule {
     fun provideObserveReturningLaunch(flags: AppFlagsRepository): ObserveReturningLaunch = ObserveReturningLaunch(flags)
 
     @Provides
+    fun provideIsFirstSession(flags: AppFlagsRepository): IsFirstSession = IsFirstSession(flags)
+
+    @Provides
     fun provideShouldAskNotificationPermission(
         flags: AppFlagsRepository,
         sdk: SdkLevelProvider,
@@ -333,4 +341,14 @@ object UseCaseModule {
     @Provides
     fun provideMarkNotificationPromptAsked(flags: AppFlagsRepository): MarkNotificationPromptAsked =
         MarkNotificationPromptAsked(flags)
+
+    // ---- player profile ----
+    @Provides
+    fun provideObserveProfile(repo: ProfileRepository): ObserveProfile = ObserveProfile(repo)
+
+    @Provides
+    fun provideSetAvatar(repo: ProfileRepository): SetAvatar = SetAvatar(repo)
+
+    @Provides
+    fun provideSetUsername(repo: ProfileRepository): SetUsername = SetUsername(repo)
 }

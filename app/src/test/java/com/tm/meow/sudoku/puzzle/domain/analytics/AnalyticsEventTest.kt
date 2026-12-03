@@ -16,6 +16,8 @@ class AnalyticsEventTest {
     private val stats = AttemptStats(durationSec = 60, livesLost = 1, hintsUsed = 0, boostersUsed = 1, score = 400)
 
     private val all: List<AnalyticsEvent> = listOf(
+        AnalyticsEvent.SplashOffline,
+        AnalyticsEvent.SplashAdResult(outcome = "timed_out", firstSession = true),
         AnalyticsEvent.TutorialBegin,
         AnalyticsEvent.TutorialStep(2),
         AnalyticsEvent.TutorialComplete(skipped = true),

@@ -26,8 +26,8 @@ import kotlinx.coroutines.launch
  *
  * Lifecycle: [onScreenStart] loads when no ad is held; an ad older than [MAX_AD_AGE_MS] (native ads expire after 1 h)
  * is replaced; a failed load is retried at most every [RETRY_AFTER_FAIL_MS]. [release] destroys the ad when Home leaves
- * composition (and in [onCleared]); the next [onScreenStart] loads a fresh one, so a destroyed ad is never re-bound.
- * One concrete subclass per placement (own remote switch, own Hilt instance). Also marks the start flow complete: reaching Home is what unlocks app-open ads.
+ * the bottom chrome (and in [onCleared]); the next [onScreenStart] loads a fresh one, so a destroyed ad is never re-bound.
+ * One concrete subclass (Levels Home placement), activity-scoped, hosted by the persistent bottom chrome. Also marks the start flow complete: reaching Home is what unlocks app-open ads.
  */
 abstract class HomeAdsViewModel(
     private val placement: AdPlacement,
@@ -36,7 +36,7 @@ abstract class HomeAdsViewModel(
     private val time: TimeProvider,
     observeAdsRemoved: ObserveAdsRemoved,
     private val preloadGameNative: PreloadGameNativeAd,
-    private val gamePlacement: AdPlacement,
+    private var gamePlacement: AdPlacement,
     private val takeNativeAd: TakeGameNativeAd,
 ) : ViewModel() {
 
@@ -48,6 +48,7 @@ abstract class HomeAdsViewModel(
     private var loadedAtMs = 0L
     private var lastFailAtMs: Long? = null
     private var screenStarted = false
+    private var homeReachedSaved = false
 
     // Declared after the fields it touches: Main.immediate runs the first collection inline.
     init {
@@ -72,9 +73,25 @@ abstract class HomeAdsViewModel(
         }
     }
 
+    /**
+     * Which game native to preload once the bar native has settled (Levels game vs Sudoku game). Called by the host when the
+     * current tab changes; if the slot has already settled it preloads right away (idempotent, cache de-dupes), otherwise
+     * the load completion preloads the new choice.
+     */
+    fun setGamePlacement(placement: AdPlacement) {
+        if (gamePlacement == placement) return
+        gamePlacement = placement
+        if (screenStarted && loadJob?.isActive != true) preloadGameNative(placement)
+    }
+
     fun onScreenStart() {
         screenStarted = true
         markStartFlowComplete()
+        if (!homeReachedSaved) {
+            homeReachedSaved = true
+            // Persisted once: later launches are "later sessions" for the splash app-open ad. Idempotent, never throws.
+            viewModelScope.launch { markStartFlowComplete.persistHomeReached() }
+        }
         val now = time.monotonicMillis()
         if (_slot.value is NativeAdSlotState.Loaded) {
             if (now - loadedAtMs < MAX_AD_AGE_MS) {
@@ -171,7 +188,10 @@ abstract class HomeAdsViewModel(
     }
 }
 
-/** Levels Home bottom native ad (`level_home_native_ad_show`). */
+/**
+ * The ONE persistent bottom native ad shared by every top-level tab (Store / Home / Sudoku / Settings), hosted by AppNavHost.
+ * Remote switch: `level_home_native_ad_show` (the separate `sudoku_home_native_ad_show` no longer gates a slot).
+ */
 @HiltViewModel
 class LevelsHomeAdsViewModel @Inject constructor(
     loadNativeAd: LoadNativeAd,
@@ -183,18 +203,4 @@ class LevelsHomeAdsViewModel @Inject constructor(
 ) : HomeAdsViewModel(
     AdPlacement.LEVELS_HOME, loadNativeAd, markStartFlowComplete, time, observeAdsRemoved,
     preloadGameNative, AdPlacement.LEVELS_GAME, takeNativeAd,
-)
-
-/** Sudoku entry bottom native ad (`sudoku_home_native_ad_show`). */
-@HiltViewModel
-class SudokuHomeAdsViewModel @Inject constructor(
-    loadNativeAd: LoadNativeAd,
-    markStartFlowComplete: MarkStartFlowComplete,
-    time: TimeProvider,
-    observeAdsRemoved: ObserveAdsRemoved,
-    preloadGameNative: PreloadGameNativeAd,
-    takeNativeAd: TakeGameNativeAd,
-) : HomeAdsViewModel(
-    AdPlacement.SUDOKU_HOME, loadNativeAd, markStartFlowComplete, time, observeAdsRemoved,
-    preloadGameNative, AdPlacement.SUDOKU_GAME, takeNativeAd,
 )

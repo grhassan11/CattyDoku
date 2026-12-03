@@ -28,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,7 +44,6 @@ import com.tm.meow.sudoku.puzzle.domain.model.Booster
 import com.tm.meow.sudoku.puzzle.domain.model.PieceSkin
 import com.tm.meow.sudoku.puzzle.ui.ads.GameNativeAdSlot
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
-import com.tm.meow.sudoku.puzzle.ui.components.homePattern
 import com.tm.meow.sudoku.puzzle.ui.screens.game.BoosterAdDialog
 import com.tm.meow.sudoku.puzzle.ui.screens.game.rememberAnimationsEnabled
 import com.tm.meow.sudoku.puzzle.ui.screens.game.rememberBoardIntro
@@ -116,8 +114,7 @@ fun SudokuGameScreen(
     Box(
         modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(theme.backgroundTop, theme.backgroundBottom)))
-            .homePattern(),
+            .background(GameColors.ScreenBackground),
         contentAlignment = Alignment.TopCenter,
     ) {
         // Outer column owns the insets: native slot (full width) sits at the bottom, ABOVE the navigation bar.

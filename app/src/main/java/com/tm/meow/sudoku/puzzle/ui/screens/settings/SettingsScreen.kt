@@ -51,7 +51,7 @@ import com.tm.meow.sudoku.puzzle.ui.components.MusicNotePlaceholder
 import com.tm.meow.sudoku.puzzle.ui.components.LocalAudioController
 import com.tm.meow.sudoku.puzzle.ui.screens.game.SettingToggle
 import com.tm.meow.sudoku.puzzle.ui.screens.game.SettingsUi
-import com.tm.meow.sudoku.puzzle.ui.components.homeBackground
+import com.tm.meow.sudoku.puzzle.ui.components.LocalNavBarOverlap
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
 private val CardShape = RoundedCornerShape(20.dp)
@@ -64,7 +64,6 @@ private val CardShape = RoundedCornerShape(20.dp)
 fun SettingsScreen(
     settings: SettingsUi,
     snackbarHostState: SnackbarHostState,
-    onBack: () -> Unit,
     onSettingChanged: (SettingToggle, Boolean) -> Unit,
     onFeedback: () -> Unit,
     onPrivacyPolicy: () -> Unit,
@@ -77,16 +76,18 @@ fun SettingsScreen(
     onPrivacyOptions: (() -> Unit)? = null,
     showHowToPlay: Boolean = true,
 ) {
-    Box(modifier.fillMaxSize().homeBackground()) {
+    // Nav bar overlaps the bottom of this screen (background runs under it): pad the scroll content so the last row clears it.
+    val navBarOverlap = LocalNavBarOverlap.current
+    Box(modifier.fillMaxSize().background(GameColors.ScreenBackground)) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            SettingsTopBar(onBack)
+            SettingsTopBar()
             Column(
                 Modifier
                     .weight(1f)
                     .align(Alignment.CenterHorizontally)
                     .contentMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + navBarOverlap),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 SoundAndGameplayGroups(
@@ -146,7 +147,10 @@ fun SettingsScreen(
         }
         SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(16.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .systemBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
         )
     }
 }
@@ -212,23 +216,8 @@ internal fun SoundAndGameplayGroups(
 }
 
 @Composable
-private fun SettingsTopBar(onBack: () -> Unit) {
-    val backDescription = stringResource(R.string.settings_back)
-    Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp)) {
-        Surface(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .size(48.dp)
-                .semantics { contentDescription = backDescription },
-            shape = CircleShape,
-            color = GameColors.Card,
-            shadowElevation = 2.dp,
-            onClick = onBack,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                IconImage(R.drawable.ic_back, size = 24.dp, tint = GameColors.Body)
-            }
-        }
+private fun SettingsTopBar() {
+    Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp)) {
         Text(
             text = stringResource(R.string.settings_title),
             modifier = Modifier.align(Alignment.Center).semantics { heading() },

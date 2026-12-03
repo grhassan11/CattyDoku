@@ -11,6 +11,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,36 +19,37 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -57,46 +59,87 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
-import com.tm.meow.sudoku.puzzle.domain.model.BossNodeShapes
 import com.tm.meow.sudoku.puzzle.ui.components.IconArt
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.components.ShadowedIcon
 import com.tm.meow.sudoku.puzzle.ui.components.rememberTapClick
+import com.tm.meow.sudoku.puzzle.ui.screens.game.rememberAnimationsEnabled
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
 
-// Node sizes: base 72 -> 92dp (+28%); cell and star tray scaled with it (cell 96x112 -> 122x142, stars 14 -> 18dp).
-private val NodeBase = 92.dp
+// Node art: regular width 84dp (art aspect ~1.1-1.2 wide, so ~73dp tall). Current 1.2x, boss 1.15x, current boss 1.3x.
+private val NodeBaseW = 84.dp
 private const val CurrentScale = 1.2f
-private const val RegularScale = 0.85f
-private const val BossScale = 1.05f
-private val LipRoom = 8.dp
-internal val NodeCellWidth = 122.dp
-internal val NodeCellHeight = 142.dp
-private val StarSize = 18.dp
-private val StarTrayOffset = 30.dp // was 20dp; +10dp gap between pad and stars tray (offset only, node/road unaffected)
+private const val BossScale = 1.15f
+private const val BossCurrentScale = 1.3f
+
+/** Layout footprint of one node cell (art centre = cell centre = the trail point). Width <= the 114dp lazy item. */
+internal val NodeCellWidth = 112.dp
+internal val NodeCellHeight = 96.dp
+
+// Number pill: cream plate, world-accent (darkened) outline + bold number, overlapping the art's bottom edge.
+private val PillHeight = 26.dp
+private val PillMinWidth = 36.dp
+private val PillHang = 9.dp // how far the pill's bottom edge sits below the art's bottom edge
+private val PillOutline = 2.5.dp
+private val PillFill = Color(0xFFFFF3E0)
+// TEMP-UNLOCK-300: revert before release (delete this const + the 2 usages below)
+private const val TEMP_UNLOCK_300 = true
+private val PillFillLocked =Color(0xFFE2DCD6)
+private val PillInkLocked = Color(0xFF7D7289)
+
+// Stars arc above won nodes: centre star highest, outer two 7dp lower and tilted +-15deg.
+private val StarSize = 24.dp
+private val StarDrop = 7.dp
+private val StarGap = 2.dp
+private const val StarTilt = 15f
+
+// Locked: lock icon above the node, art desaturated + darkened.
+private val LockSize = 28.dp
+private val LockGap = 3.dp
+private val LockedLockShadow = Color(0xFF2E2823)
+private val LockedFilter: ColorFilter = ColorFilter.colorMatrix(
+    ColorMatrix().apply { setToSaturation(0f) }.also { m ->
+        m *= ColorMatrix(
+            floatArrayOf(
+                0.72f, 0f, 0f, 0f, 0f,
+                0f, 0.72f, 0f, 0f, 0f,
+                0f, 0f, 0.72f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        )
+    },
+)
+
+private val BossGlow = Color(0xFFFFC857)
 private val PlayTagGap = 6.dp
 private val DarkInk = Color(0xFF3B2A1A)
 
-// Locked (future) pads: fully opaque, world-independent warm slate so they read on every backdrop.
-private val LockedPalette = NodePalette(Color(0xFF8E857C), Color(0xFF726A63), Color(0xFF4A433D))
-private val LockedOutline = Color(0xFFE2DBD2)
-private val LockedLockShadow = Color(0xFF2E2823)
-
-/** Node cell size (layout footprint) for a node of this kind. */
-internal fun nodeCellHeight(boss: Boolean, sizeScale: Float = 1f): Dp =
-    NodeCellHeight * (if (boss) BossScale else RegularScale) * sizeScale
+/** Node cell height (layout footprint) at [sizeScale]. */
+internal fun nodeCellHeight(sizeScale: Float = 1f): Dp = NodeCellHeight * sizeScale
 
 /**
- * Level node: a single 3D cat paw pad (bean with two small top bumps, built from [padPath]) with the level number centred on it. Done: stars tray underneath, tappable via [onClick] (opens the level
- * sheet). Current: pulsing glow, bob, thicker ring, floating PLAY tag above, tappable via [onClick]. Locked (future):
- * flat, dimmed, lock icon, no stars, inert. [boss] = level 10 of a world: 1.05x, body = one of 5 shapes picked per level (see BossNodeShapes). Content description per
- * state; the tappable node is always >= 48dp. [sizeScale] (0.7..1, from [mapScale]) shrinks the node, its cell, stars tray and PLAY-tag gap together on narrow / short screens; 1 = design size.
+ * Zero-size anchor: the child is measured freely and placed centred on the anchor with its bottom edge [dy] below the
+ * anchor point (negative = above). Pair with `align(TopCenter)` (above the art) or `align(BottomCenter)` (pill).
+ * Never affects the parent's layout.
+ */
+private fun Modifier.bottomAt(dy: Dp): Modifier = layout { measurable, constraints ->
+    val p = measurable.measure(
+        constraints.copy(minWidth = 0, minHeight = 0, maxWidth = Constraints.Infinity, maxHeight = Constraints.Infinity),
+    )
+    layout(0, 0) { p.place(-p.width / 2, dy.roundToPx() - p.height) }
+}
+
+/**
+ * Level node: the world's node art ([WorldTheme.nodeRes]) with the level number in a cream pill overlapping its bottom
+ * edge. Done: full colour, 3 stars in a slight arc above (earned gold, rest grey), tappable via [onClick] (opens the
+ * level sheet). Current: 1.2x, pulsing glow, bob, floating PLAY tag above, tappable. Locked (future): art
+ * desaturated + dimmed, muted pill, lock icon above, inert. [boss] = level 10 of a world: 1.15x with a warm halo.
+ * Content description per state; the tappable art is always >= 48dp. [sizeScale] (0.7..1, from [mapScale]) shrinks art,
+ * pill, stars and gaps together on narrow / short screens; 1 = design size. Art centre = cell centre (sits on the trail).
  */
 @Composable
 fun LevelNode(
@@ -110,11 +153,19 @@ fun LevelNode(
     sizeScale: Float = 1f,
 ) {
     val current = state == NodeState.Current
-    val locked = state == NodeState.Locked
-    val scale = if (boss) BossScale else RegularScale
-    val nodeSize = (if (current) NodeBase * CurrentScale else NodeBase) * scale * sizeScale
-    val lipDp = if (locked) 4.dp else 6.dp
-    val pal = if (locked) LockedPalette else theme.palFor(state)
+    val locked = state == NodeState.Locked && !TEMP_UNLOCK_300 // TEMP-UNLOCK-300: revert before release
+    val animate = rememberAnimationsEnabled(null)
+    val factor = when {
+        boss && current -> BossCurrentScale
+        current -> CurrentScale
+        boss -> BossScale
+        else -> 1f
+    }
+    val bitmap = ImageBitmap.imageResource(theme.nodeRes)
+    val painter = remember(bitmap) { BitmapPainter(bitmap, filterQuality = FilterQuality.High) }
+    val ratio = if (bitmap.height > 0) bitmap.width.toFloat() / bitmap.height else 1.15f
+    val artW = NodeBaseW * sizeScale * factor
+    val artH = artW / ratio
     val description = when (state) {
         NodeState.Done -> stringResource(R.string.world_node_done, level, stars)
         NodeState.Current -> stringResource(R.string.world_node_current, level)
@@ -128,7 +179,7 @@ fun LevelNode(
         animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessHigh),
         label = "nodePress",
     )
-    val bobAnim = if (current) {
+    val bobAnim = if (current && animate) {
         rememberInfiniteTransition(label = "nodeBob").animateFloat(
             initialValue = -1f,
             targetValue = 1f,
@@ -138,103 +189,71 @@ fun LevelNode(
     } else {
         null
     }
-    val pressShift = Modifier.graphicsLayer {
-        translationY = press.value * (lipDp.toPx() - 1.5.dp.toPx()).coerceAtLeast(0f)
-    }
-    // Light faces (some world palettes) get dark ink, dark faces white ink with a soft shadow.
-    val lightFace = lerp(pal.top, pal.bottom, 0.5f).luminance() > 0.55f
-    val pad = remember { Path() } // rebuilt in drawPad when the size changes
-    // Boss body: one of 8 shapes, stable per level (null = regular paw pad).
-    val bossShape = if (boss) BossNodeShapes.indexFor(level) else -1
 
-    Box(modifier.size(width = NodeCellWidth * scale * sizeScale, height = NodeCellHeight * scale * sizeScale), contentAlignment = Alignment.Center) {
-        if (current) GlowRing(nodeSize * 1.45f, theme.accent)
+    Box(
+        modifier.size(width = NodeCellWidth * sizeScale, height = NodeCellHeight * sizeScale),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (boss && !locked) BossHalo(artW * 1.35f)
+        if (current) GlowRing(artW * 1.2f, theme.accent, animate)
         Box(
             Modifier
-                .size(nodeSize)
+                .requiredSize(artW, artH)
                 .graphicsLayer {
-                    translationY = (bobAnim?.value ?: 0f) * 3.dp.toPx()
+                    translationY = ((bobAnim?.value ?: 0f) * 3.dp.toPx()) + press.value * 3.dp.toPx()
+                    val sc = 1f - 0.05f * press.value
+                    scaleX = sc
+                    scaleY = sc
                 }
-                .semantics(mergeDescendants = true) { contentDescription = description }
+                .semantics(mergeDescendants = true) { contentDescription = description },
         ) {
-            // Tap target = the pad outline (not the empty corners of the square). Sibling, so the clip never cuts stars.
+            Image(
+                painter = painter,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+                colorFilter = if (locked) LockedFilter else null,
+            )
+            // Tap target = the whole art box (>= 48dp). Sibling of the pill; the pill has no pointer handlers.
             if (!locked) {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .then(if (boss) Modifier else Modifier.clip(PadShape))
                         .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = tap),
                 )
             }
-            Canvas(Modifier.fillMaxSize()) {
-                val lip = lipDp.toPx()
-                val faceH = this.size.height - LipRoom.toPx()
-                val travel = press.value * (lip - 1.5.dp.toPx()).coerceAtLeast(0f)
-                val w = this.size.width
-                val a = 0.18f * (1f - 0.5f * press.value)
-                for (i in 2 downTo 0) {
-                    val g = i * 2.dp.toPx()
-                    drawOval(
-                        Color.Black.copy(alpha = a / (i + 1)),
-                        Offset(w * 0.12f - g, faceH + lip - 5.dp.toPx() - g / 2f),
-                        Size(w * 0.76f + 2f * g, 8.dp.toPx() + g),
-                    )
-                }
-                if (boss) {
-                    drawBossShape(bossShape, state, BossMetrics(travel, lip, faceH, pal))
-                } else {
-                    drawPad(pad, travel, lip, faceH, pal, outline = (if (current) 4.dp else 2.5.dp).toPx(), locked = locked)
-                }
-            }
-            val labelOffset = if (boss) nodeSize * bossNumberYFraction(bossShape) - LipRoom / 2 // face centre + per-shape tweak
-            else nodeSize * 0.12f - 5.dp // centre of the pad body
-            if (locked) {
-                // Solid dark copy 1.5dp lower = contrast shadow, then the white lock on top.
-                IconImage(
-                    R.drawable.ic_lock,
-                    size = nodeSize * 0.4f,
-                    tint = LockedLockShadow,
-                    modifier = Modifier.align(Alignment.Center).offset(y = labelOffset + 1.5.dp),
-                )
-                IconImage(
-                    R.drawable.ic_lock,
-                    size = nodeSize * 0.4f,
-                    tint = Color.White,
-                    modifier = Modifier.align(Alignment.Center).offset(y = labelOffset),
-                )
-            } else {
-                Text(
-                    text = level.toString(),
-                    color = if (lightFace) DarkInk else Color.White,
-                    fontFamily = FredokaFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = (nodeSize.value * 0.32f).sp,
-                    maxLines = 1,
-                    style = TextStyle(
-                        shadow = if (lightFace) null else Shadow(Color(0x99402010), Offset(0f, 4f), 2f),
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .offset(y = labelOffset)
-                        .then(pressShift)
-                        .clearAndSetSemantics { },
-                )
-            }
-            if (state == NodeState.Done) {
-                NodeStars(
+            NumberPill(
+                level = level,
+                locked = locked,
+                theme = theme,
+                sizeScale = sizeScale,
+                modifier = Modifier.align(Alignment.BottomCenter).bottomAt(PillHang * sizeScale),
+            )
+            when (state) {
+                NodeState.Done -> NodeStars(
                     earned = stars,
-                    plate = theme.starPlate,
                     starSize = StarSize * sizeScale,
-                    modifier = Modifier.align(Alignment.BottomCenter).offset(y = StarTrayOffset * sizeScale),
+                    drop = StarDrop * sizeScale,
+                    modifier = Modifier.align(Alignment.TopCenter).bottomAt(-StarGap * sizeScale),
                 )
+                NodeState.Locked -> if (locked) { // TEMP-UNLOCK-300: was `{`; revert before release
+                    val lock = LockSize * sizeScale
+                    Box(
+                        Modifier.align(Alignment.TopCenter).bottomAt(-LockGap * sizeScale).size(lock + 2.dp),
+                    ) {
+                        IconImage(R.drawable.ic_lock, size = lock, tint = LockedLockShadow, modifier = Modifier.offset(y = 1.5.dp))
+                        IconImage(R.drawable.ic_lock, size = lock, tint = Color.White)
+                    }
+                }
+                NodeState.Current -> Unit
             }
         }
         if (current) {
             // Floating PLAY tag, hovering above the node.
-            val lift = nodeSize / 2 + PlayTagGap * sizeScale
+            val lift = artH / 2 + PlayTagGap * sizeScale
             PlayTag(
                 accent = theme.accent,
+                animate = animate,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .layout { measurable, constraints ->
@@ -250,18 +269,56 @@ fun LevelNode(
 }
 
 /**
- * Small rounded "PLAY" pill with a pointer triangle underneath, in the world accent. Bobs forever via a
- * graphicsLayer lambda reading the animated value (no recomposition per frame). Decorative: the node description
- * already says "current level".
+ * Cream rounded plate with a dark-purple outline and the level number (Fredoka bold, dark purple). Fixed height,
+ * min width, grows for 3+ digits. Muted when [locked]. Decorative: the node description already carries the number.
  */
 @Composable
-private fun PlayTag(accent: Color, modifier: Modifier = Modifier) {
-    val bob = rememberInfiniteTransition(label = "playTagBob").animateFloat(
-        initialValue = -1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(750, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "tagBob",
-    )
+private fun NumberPill(level: Int, locked: Boolean, theme: WorldTheme, sizeScale: Float, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(50)
+    // Unlocked: stroke + digits = the world accent, darkened (WorldTheme.numberInk). Locked keeps its muted grey (no world colour on locked nodes).
+    val ink = if (locked) PillInkLocked else remember(theme) { theme.numberInk(PillFill) }
+    val density = LocalDensity.current
+    val fontSize = with(density) { (16f * sizeScale).dp.toSp() } // dp-based: pill height is fixed, ignore font scale
+    Box(
+        modifier
+            .height(PillHeight * sizeScale)
+            .widthIn(min = PillMinWidth * sizeScale)
+            .background(if (locked) PillFillLocked else PillFill, shape)
+            .border(PillOutline * sizeScale, ink, shape)
+            .padding(horizontal = 9.dp * sizeScale)
+            .clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = level.toString(),
+            color = ink,
+            fontFamily = FredokaFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = fontSize,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+    }
+}
+
+/**
+ * Small rounded "PLAY" pill with a pointer triangle underneath, in the world accent. Bobs forever via a
+ * graphicsLayer lambda reading the animated value (no recomposition per frame); static when [animate] is false.
+ * Decorative: the node description already says "current level".
+ */
+@Composable
+private fun PlayTag(accent: Color, animate: Boolean, modifier: Modifier = Modifier) {
+    val bob: State<Float> = if (animate) {
+        rememberInfiniteTransition(label = "playTagBob").animateFloat(
+            initialValue = -1f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(750, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "tagBob",
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
     val ink = if (accent.luminance() > 0.55f) DarkInk else Color.White
     val pill = RoundedCornerShape(50)
     Column(
@@ -293,36 +350,58 @@ private fun PlayTag(accent: Color, modifier: Modifier = Modifier) {
 }
 
 /**
- * Earned-star row: ic_star_island x3 with drop shadow, unearned greyed. Sits on a dark rounded tray ([plate]) so the
- * yellow stars read on any world backdrop (>= 3:1). Middle star 1dp higher.
+ * Won-node stars: ic_star_island x3 with drop shadow in a slight arc (centre highest, outer two [drop] lower and tilted
+ * +-15deg). Earned = gold, rest greyed (left to right). Decorative (the node description carries the count).
  */
 @Composable
-private fun NodeStars(earned: Int, plate: Color, starSize: Dp, modifier: Modifier = Modifier, total: Int = 3) {
-    Row(
-        modifier
-            .background(plate, RoundedCornerShape(50))
-            .padding(horizontal = 7.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun NodeStars(earned: Int, starSize: Dp, drop: Dp, modifier: Modifier = Modifier, total: Int = 3) {
+    val step = starSize * 0.95f
+    Box(modifier.size(width = step * (total - 1) + starSize, height = starSize + drop).clearAndSetSemantics { }) {
         for (i in 0 until total) {
+            val outer = i != total / 2
             ShadowedIcon(
                 res = IconArt.StarIsland,
                 size = starSize,
                 greyed = i >= earned,
-                modifier = if (i == 1) Modifier.offset(y = (-1).dp) else Modifier,
+                modifier = Modifier
+                    .offset(x = step * i, y = if (outer) drop else 0.dp)
+                    .graphicsLayer {
+                        rotationZ = when {
+                            i < total / 2 -> -StarTilt
+                            i > total / 2 -> StarTilt
+                            else -> 0f
+                        }
+                    },
             )
         }
     }
 }
 
+/** Soft warm halo behind a boss node (static; no animation cost). */
 @Composable
-private fun GlowRing(diameter: Dp, color: Color) {
-    val pulse = rememberInfiniteTransition(label = "nodeGlow").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = LinearOutSlowInEasing), RepeatMode.Restart),
-        label = "pulse",
-    )
+private fun BossHalo(diameter: Dp) {
+    Canvas(Modifier.requiredSize(diameter)) {
+        val r = this.size.minDimension / 2f
+        drawCircle(
+            Brush.radialGradient(listOf(BossGlow.copy(alpha = 0.55f), BossGlow.copy(alpha = 0.18f), Color.Transparent), center = center, radius = r),
+            r,
+        )
+        drawCircle(BossGlow.copy(alpha = 0.45f), r * 0.78f, style = Stroke(width = 2.dp.toPx()))
+    }
+}
+
+@Composable
+private fun GlowRing(diameter: Dp, color: Color, animate: Boolean) {
+    val pulse: State<Float> = if (animate) {
+        rememberInfiniteTransition(label = "nodeGlow").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1200, easing = LinearOutSlowInEasing), RepeatMode.Restart),
+            label = "pulse",
+        )
+    } else {
+        remember { mutableFloatStateOf(0.3f) }
+    }
     Canvas(Modifier.requiredSize(diameter)) {
         val p = pulse.value
         val half = this.size.minDimension / 2f
@@ -331,43 +410,5 @@ private fun GlowRing(diameter: Dp, color: Color) {
         drawCircle(color.copy(alpha = 0.18f), half * 0.62f)
         drawCircle(color.copy(alpha = a * 0.35f), r)
         drawCircle(color.copy(alpha = a), r, style = Stroke(width = 5.dp.toPx()))
-    }
-}
-
-/** Unit-box paw pad outline (x, y in 0..1): wide rounded belly, narrower top, two soft bumps with a notch between. */
-internal fun padPath(path: Path, w: Float, h: Float): Path = path.apply {
-    reset()
-    fun p(x: Float, y: Float) = Offset(x * w, y * h)
-    moveTo(p(0.5f, 0.27f).x, p(0.5f, 0.27f).y)
-    cubicTo(0.46f * w, 0.08f * h, 0.30f * w, 0.01f * h, 0.20f * w, 0.12f * h)
-    cubicTo(0.12f * w, 0.21f * h, 0.17f * w, 0.34f * h, 0.08f * w, 0.46f * h)
-    cubicTo(0.00f * w, 0.58f * h, 0.00f * w, 0.87f * h, 0.22f * w, 0.95f * h)
-    cubicTo(0.36f * w, 1.00f * h, 0.64f * w, 1.00f * h, 0.78f * w, 0.95f * h)
-    cubicTo(1.00f * w, 0.87f * h, 1.00f * w, 0.58f * h, 0.92f * w, 0.46f * h)
-    cubicTo(0.83f * w, 0.34f * h, 0.88f * w, 0.21f * h, 0.80f * w, 0.12f * h)
-    cubicTo(0.70f * w, 0.01f * h, 0.54f * w, 0.08f * h, 0.50f * w, 0.27f * h)
-    close()
-}
-
-/** Pad shape for hit-testing: clip the clickable overlay to the pad, so taps in the empty corners miss. */
-private val PadShape: Shape = object : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Generic(padPath(Path(), size.width, size.height - with(density) { LipRoom.toPx() }))
-}
-
-/** Lip layer (fixed, lip colour, [lip] px lower), then the face (drops by [travel] on press) with outline + gloss. */
-private fun DrawScope.drawPad(pad: Path, travel: Float, lip: Float, faceH: Float, pal: NodePalette, outline: Float, locked: Boolean) {
-    padPath(pad, size.width, faceH)
-    translate(top = lip) { drawPath(pad, pal.lip) }
-    translate(top = travel) {
-        drawPath(pad, Brush.verticalGradient(listOf(pal.top, pal.bottom), startY = 0f, endY = faceH))
-        drawPath(
-            pad, if (locked) LockedOutline else Color.White.copy(alpha = 0.95f),
-            style = Stroke(width = outline, join = StrokeJoin.Round),
-        )
-        drawOval(
-            Color.White.copy(alpha = 0.28f),
-            Offset(size.width * 0.24f, faceH * 0.5f), Size(size.width * 0.2f, faceH * 0.1f),
-        )
     }
 }

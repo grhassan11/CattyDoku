@@ -175,7 +175,7 @@ class BoardGesturesTest {
     @Test
     fun smallBoardsKeepFullPaddingAndBigCells() {
         val m = BoardLayoutCalc.metrics(328f, 4)
-        assertEquals(16f, m.cardPaddingDp, 0f)
+        assertEquals(12f, m.cardPaddingDp, 0f)
         assertTrue(m.cellDp >= BoardLayoutCalc.MIN_CELL_DP)
     }
 

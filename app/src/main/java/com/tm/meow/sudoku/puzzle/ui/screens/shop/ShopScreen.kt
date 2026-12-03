@@ -46,12 +46,14 @@ import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.model.Booster
 import com.tm.meow.sudoku.puzzle.ui.components.Button3D
 import com.tm.meow.sudoku.puzzle.ui.components.ButtonStyle
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.cappedSp
 import com.tm.meow.sudoku.puzzle.ui.components.CatIcon
 import com.tm.meow.sudoku.puzzle.ui.components.contentMaxWidth
 import com.tm.meow.sudoku.puzzle.ui.components.HintBulb
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.components.MouseIcon
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
+import com.tm.meow.sudoku.puzzle.ui.components.LocalNavBarOverlap
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
 private val CardShape = RoundedCornerShape(20.dp)
@@ -81,6 +83,7 @@ fun ShopScreen(
     state: ShopUiState,
     snackbarHostState: SnackbarHostState,
     initialSection: Booster?,
+    showBack: Boolean,
     onBack: () -> Unit,
     onRestore: () -> Unit,
     onBuy: (productId: String) -> Unit,
@@ -91,9 +94,11 @@ fun ShopScreen(
 ) {
     val hasTopItem = state.showRemoveAds || state.catalog == CatalogStatus.UNAVAILABLE
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = sectionIndex(initialSection, hasTopItem))
+    // Nav bar overlaps the bottom of this screen (background runs under it): pad the list so the footer clears it.
+    val navBarOverlap = LocalNavBarOverlap.current
     Box(modifier.fillMaxSize().background(GameColors.ScreenBackground)) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            ShopTopBar(restoreEnabled = !state.busy, onBack = onBack, onRestore = onRestore)
+            ShopTopBar(restoreEnabled = !state.busy, showBack = showBack, onBack = onBack, onRestore = onRestore)
             if (state.restoring) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -106,7 +111,7 @@ fun ShopScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxHeight().contentMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + navBarOverlap),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 if (hasTopItem) {
@@ -133,30 +138,36 @@ fun ShopScreen(
         }
         SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(16.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .systemBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
         )
     }
 }
 
 // ------------------------------------------------------------------ top bar / footer
 
+/** [showBack] false on the persistent-nav tab (Store tab); true on the Store detour opened from a booster dialog (no nav bar there). */
 @Composable
-private fun ShopTopBar(restoreEnabled: Boolean, onBack: () -> Unit, onRestore: () -> Unit) {
+private fun ShopTopBar(restoreEnabled: Boolean, showBack: Boolean, onBack: () -> Unit, onRestore: () -> Unit) {
     val backDescription = stringResource(R.string.shop_back)
     val title = stringResource(R.string.shop_title)
-    Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp)) {
-        Surface(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .size(48.dp)
-                .semantics { contentDescription = backDescription },
-            shape = CircleShape,
-            color = GameColors.Card,
-            shadowElevation = 2.dp,
-            onClick = onBack,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                IconImage(R.drawable.ic_back, size = 24.dp, tint = GameColors.Body)
+    Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp)) {
+        if (showBack) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(48.dp)
+                    .semantics { contentDescription = backDescription },
+                shape = CircleShape,
+                color = GameColors.Card,
+                shadowElevation = 2.dp,
+                onClick = onBack,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    IconImage(R.drawable.ic_back, size = 24.dp, tint = GameColors.Body)
+                }
             }
         }
         Text(
@@ -587,21 +598,21 @@ private fun ShopButton(
         style = if (enabled) style else ButtonStyle.Locked,
         contentDescription = description,
         markDisabled = !enabled,
-        horizontalPadding = 16.dp,
-        totalHeight = 46.dp,
+        horizontalPadding = 14.dp,
+        totalHeight = 44.dp, // same size as the Sudoku tier PLAY button
         lipHeight = 5.dp,
     ) {
         Text(
             text = text,
             color = if (enabled) style.content else ButtonStyle.Locked.content,
-            fontSize = 19.sp,
+            fontSize = cappedSp(16f),
             fontFamily = FredokaFamily,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             softWrap = false,
             textAlign = TextAlign.Center,
             style = androidx.compose.ui.text.TextStyle(
-                lineHeight = 22.sp,
+                lineHeight = 19.sp,
                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
                 lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
                     alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,

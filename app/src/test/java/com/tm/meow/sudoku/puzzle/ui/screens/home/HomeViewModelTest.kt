@@ -34,9 +34,7 @@ import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveCompletedDays
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveDailyStatus
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveLevelDetail
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveLevelResumable
-import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveStreakCalendar
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveWorldMap
-import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveStreakRewards
 import com.tm.meow.sudoku.puzzle.domain.usecase.ResolveStartLevel
 import com.tm.meow.sudoku.puzzle.domain.usecase.UpdateSettings
 import com.tm.meow.sudoku.puzzle.ui.screens.game.FakeAppFlagsRepository
@@ -101,11 +99,7 @@ class HomeViewModelTest {
                 com.tm.meow.sudoku.puzzle.domain.analytics.NoopAnalyticsLogger,
         ) = HomeViewModel(
             resolveStartLevel = ResolveStartLevel(saved, this.flags, progress),
-            observeStreakCalendar = ObserveStreakCalendar(streak, completed, time),
             observeDailyStatus = ObserveDailyStatus(progress, completed, time),
-            observeStreakRewards = ObserveStreakRewards(
-                streak, FakeStreakRewardRepository(), this.flags, time, FakeRemoteConfigRepository(),
-            ),
             observeWorldMap = ObserveWorldMap(progress),
             observeLevelDetail = ObserveLevelDetail(progress),
             observeLevelResumable = ObserveLevelResumable(saved),
@@ -242,18 +236,6 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun streakStartsAtZero() = vmTest { _, vm ->
-        assertEquals(0, vm.state.value.streak)
-    }
-
-    @Test
-    fun streakCountsConsecutiveDays() = vmTest { rig, vm ->
-        rig.streak.recordPlayed(19_999L)
-        rig.streak.recordPlayed(20_000L)
-        assertEquals(2, vm.state.value.streak)
-    }
-
-    @Test
     fun settingToggleIsPersistedAndReflected() = vmTest { rig, vm ->
         assertTrue(vm.state.value.settings.music)
         vm.onSettingChanged(SettingToggle.MUSIC, false)
@@ -299,21 +281,6 @@ class HomeViewModelTest {
         rig.progress.save(won(DailyRules.keyForDay(20_000L)))
         vm.refresh()
         assertEquals(6, vm.state.value.levelNumber)
-    }
-
-    @Test
-    fun calendarShowsStreakAndDailyDays() = vmTest { rig, vm ->
-        assertNull(vm.state.value.calendar?.takeIf { it.current > 0 })
-        rig.streak.recordPlayed(19_999L)
-        rig.streak.recordPlayed(20_000L)
-        rig.progress.save(won(DailyRules.keyForDay(20_000L)))
-        val cal = vm.state.value.calendar!!
-        assertEquals(2, cal.current)
-        assertEquals(1, cal.dailyTotal)
-        assertEquals(30, cal.recent.size)
-        assertEquals(DayDotState.DAILY_DONE, cal.recent.last().state)
-        assertEquals(DayDotState.PLAYED, cal.recent[28].state)
-        assertEquals(7, cal.week.size)
     }
 
     @Test
@@ -411,9 +378,8 @@ class HomeViewModelTest {
 
     @Test
     fun initialUiStateBeforeAnyData() {
-        val ui = HomeUiMapper.map(null, null, null, Settings())
+        val ui = HomeUiMapper.map(null, null, Settings())
         assertNull(ui.levelNumber)
         assertEquals(DailyUi.Locked(DailyRules.UNLOCK_LEVEL), ui.daily)
-        assertNull(ui.calendar)
     }
 }

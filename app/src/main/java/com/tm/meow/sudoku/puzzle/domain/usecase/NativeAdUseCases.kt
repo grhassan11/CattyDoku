@@ -153,8 +153,26 @@ fun interface ExternalLaunchMarker {
 }
 
 /** Home reached: the start flow (Splash with consent, Tutorial) is over, app-open may now fire. */
-class MarkStartFlowComplete(private val tracker: AdSessionTracker) {
+class MarkStartFlowComplete(
+    private val tracker: AdSessionTracker,
+    private val flags: AppFlagsRepository? = null,
+) {
     operator fun invoke() {
         tracker.startFlowComplete = true
+    }
+
+    /**
+     * Persist "Home reached" once (from now on every launch is a later session for the splash app-open ad). Idempotent: writes
+     * only while not yet stored as true. Never throws.
+     */
+    suspend fun persistHomeReached() {
+        val repo = flags ?: return
+        try {
+            if (repo.flags.first().homeReached != true) repo.update { it.copy(homeReached = true) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            // best effort: the next Home entry writes it
+        }
     }
 }

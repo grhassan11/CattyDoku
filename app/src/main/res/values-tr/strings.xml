@@ -3,6 +3,7 @@
     <string name="app_name">Catty Sudoku</string>
 
     <string name="splash_loading">Yükleniyor</string>
+    <string name="splash_internet_off">İnternet bağlantısı yok</string>
     <string name="splash_tagline">Her kedinin rahat bir köşesi vardır. Git ve bul.</string>
 
     <string name="home_daily_challenge">Günlük Meydan Okuma</string>
@@ -75,7 +76,6 @@
     <string name="streak_title">Günlük Seri</string>
     <string name="streak_current_label">Mevcut Seri</string>
     <string name="streak_best_chip">En İyi Seri: %1$d</string>
-    <string name="streak_close">Kapat</string>
     <string name="streak_last_30">Son 30 gün</string>
     <string name="streak_daily_total">Tamamlanan Günlük Meydan Okumalar: %1$d</string>
     <string name="streak_legend_played">Oynandı</string>
@@ -133,7 +133,6 @@
     <string name="home_remove_ads">Reklamları kaldır</string>
     <string name="home_world_name_description">Dünya: %1$s</string>
     <string name="home_jump_to_current">Mevcut seviyeye git</string>
-    <string name="home_tab_classic">Seviyeler</string>
     <string name="home_tab_sudoku">Sudoku</string>
     <string name="booster_mouse">Fare, %1$d kaldı</string>
     <string name="booster_no_mouse">Fare kalmadı</string>
@@ -246,15 +245,15 @@
 
     <string-array name="region_color_names">
         <item>pembe</item>
-        <item>mavi</item>
+        <item>açık mavi</item>
         <item>sarı</item>
         <item>yeşil</item>
         <item>turkuaz</item>
-        <item>kahverengi</item>
-        <item>mor</item>
-        <item>çivit</item>
         <item>turuncu</item>
-        <item>gri</item>
+        <item>mor</item>
+        <item>mavi</item>
+        <item>fuşya</item>
+        <item>limon yeşili</item>
     </string-array>
 
     <string name="game_loading">Seviye hazırlanıyor…</string>
@@ -464,7 +463,6 @@
     <string name="sudoku_stat_wins">Galibiyet</string>
     <string name="sudoku_continue">Devam Et</string>
     <string name="sudoku_continue_detail">%1$s - %2$s</string>
-    <string name="sudoku_new_game">Yeni Oyun</string>
     <string name="sudoku_new_game_confirm_title">Yeni oyun başlatılsın mı?</string>
     <string name="sudoku_new_game_confirm_body">Kayıtlı %1$s oyunun silinecek.</string>
     <string name="sudoku_new_game_confirm_yes">Yeni Oyun</string>
@@ -561,4 +559,15 @@
     <string name="praise_clear">Tamam!</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">Kombo x%1$d</string>
+    <string name="home_nav_home">Ana Sayfa</string>
+
+    <!-- Player profile (avatar + username) -->
+    <string name="profile_title">Avatar seç</string>
+    <string name="profile_edit_name">Adı düzenle</string>
+    <string name="profile_username_label">Kullanıcı adı</string>
+    <string name="profile_save">Kaydet</string>
+    <string name="profile_cancel">İptal</string>
+    <string name="profile_open_description">Profil: %1$s. Avatarı veya adı değiştir</string>
+    <string name="profile_avatar_option">Avatar %1$d</string>
+    <string name="profile_avatar_current">Geçerli avatar</string>
 </resources>

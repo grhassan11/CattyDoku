@@ -237,6 +237,16 @@ sealed class AnalyticsEvent(val name: String, val params: Map<String, Any> = emp
     data class SplashDone(val durationMs: Long, val returning: Boolean) :
         AnalyticsEvent("splash_done", mapOf("duration_ms" to durationMs, "returning" to flag(returning)))
 
+    /** Splash opened with no validated internet connection (a Toast tells the player). Once per splash. */
+    data object SplashOffline : AnalyticsEvent("splash_offline")
+
+    /**
+     * How the splash app-open step ended. [outcome] = SplashAdOutcome label (shown, show_failed, ads_removed, flag_off,
+     * unavailable, no_fill, timed_out, already_shown, error). [firstSession] = Home never reached before this launch.
+     */
+    data class SplashAdResult(val outcome: String, val firstSession: Boolean) :
+        AnalyticsEvent("splash_ad_outcome", mapOf("outcome" to outcome, "first_session" to flag(firstSession)))
+
     /** Once per session after UMP resolved. [status] = granted | denied | not_required (see TelemetryConsentPolicy.statusLabel). */
     data class ConsentStatus(val status: String) :
         AnalyticsEvent("consent_status", mapOf("status" to status))

@@ -5,6 +5,8 @@ import com.tm.meow.sudoku.puzzle.BuildConfig
 import com.tm.meow.sudoku.puzzle.domain.ads.AdLogger
 import com.tm.meow.sudoku.puzzle.data.ads.AdsRepositoryImpl
 import com.tm.meow.sudoku.puzzle.data.ads.AppOpenAdRepositoryImpl
+import com.tm.meow.sudoku.puzzle.data.ads.SplashAppOpenAdRepositoryImpl
+import com.tm.meow.sudoku.puzzle.domain.ads.SplashAppOpenAdRepository
 import com.tm.meow.sudoku.puzzle.data.ads.RewardedAdRepositoryImpl
 import com.tm.meow.sudoku.puzzle.data.ads.NativeAdRepositoryImpl
 import com.tm.meow.sudoku.puzzle.data.consent.ConsentRepositoryImpl
@@ -41,7 +43,6 @@ import com.tm.meow.sudoku.puzzle.domain.usecase.MarkStartFlowComplete
 import com.tm.meow.sudoku.puzzle.domain.usecase.ExternalLaunchMarker
 import com.tm.meow.sudoku.puzzle.domain.usecase.SetAppOpenScreenSuppressed
 import com.tm.meow.sudoku.puzzle.domain.usecase.PreloadAppOpenAd
-import com.tm.meow.sudoku.puzzle.domain.startup.SplashTiming
 import com.tm.meow.sudoku.puzzle.domain.usecase.ShowAppOpenIfAllowed
 import com.tm.meow.sudoku.puzzle.domain.usecase.ShowAppOpenOnSplash
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveConsentState
@@ -74,6 +75,9 @@ abstract class AdsBindsModule {
     @Binds abstract fun bindNative(impl: NativeAdRepositoryImpl): NativeAdRepository
 
     @Binds abstract fun bindAppOpen(impl: AppOpenAdRepositoryImpl): AppOpenAdRepository
+
+    /** Splash-only app-open slot (own units, own held ad), separate from the resume ad above. */
+    @Binds abstract fun bindSplashAppOpen(impl: SplashAppOpenAdRepositoryImpl): SplashAppOpenAdRepository
 
     @Binds abstract fun bindRewarded(impl: RewardedAdRepositoryImpl): RewardedAdRepository
 
@@ -213,7 +217,8 @@ object AdsModule {
     fun provideObserveOnline(connectivity: ConnectivityObserver): ObserveOnline = ObserveOnline(connectivity)
 
     @Provides
-    fun provideMarkStartFlowComplete(tracker: AdSessionTracker): MarkStartFlowComplete = MarkStartFlowComplete(tracker)
+    fun provideMarkStartFlowComplete(tracker: AdSessionTracker, flags: AppFlagsRepository): MarkStartFlowComplete =
+        MarkStartFlowComplete(tracker, flags)
 
     @Provides
     fun provideExternalLaunchMarker(tracker: AdSessionTracker): ExternalLaunchMarker =
@@ -231,7 +236,8 @@ object AdsModule {
         adsRemoved: AdsRemovedRepository,
         connectivity: ConnectivityObserver,
         logger: AdLogger,
-    ): PreloadAppOpenAd = PreloadAppOpenAd(consent, sdk, repository, adsRemoved, connectivity, logger)
+        tracker: AdSessionTracker,
+    ): PreloadAppOpenAd = PreloadAppOpenAd(consent, sdk, repository, adsRemoved, connectivity, logger, tracker)
 
     @Provides
     fun provideShowAppOpenIfAllowed(
@@ -248,12 +254,19 @@ object AdsModule {
 
     @Provides
     fun provideShowAppOpenOnSplash(
-        repository: AppOpenAdRepository,
-        preload: PreloadAppOpenAd,
-        show: ShowAppOpenIfAllowed,
-        logger: AdLogger,
+        splashAds: SplashAppOpenAdRepository,
+        consent: ConsentRepository,
+        sdk: AdsSdkStatus,
+        tracker: AdSessionTracker,
+        config: AppOpenConfig,
+        preloadInner: PreloadAppOpenAd,
+        adsRemoved: AdsRemovedRepository,
+        connectivity: ConnectivityObserver,
         remoteConfig: RemoteConfigRepository,
-    ): ShowAppOpenOnSplash = ShowAppOpenOnSplash(repository, preload, show, SplashTiming.APP_OPEN_WAIT_MS, logger, remoteConfig)
+        logger: AdLogger,
+    ): ShowAppOpenOnSplash = ShowAppOpenOnSplash(
+        splashAds, consent, sdk, tracker, config, preloadInner, adsRemoved, connectivity, remoteConfig, logger,
+    )
 
     // ---- Game screen: rewarded + compact native slot (shared ad-free early-level rule in AdPolicyConfig / AdFreePolicy) ----
 

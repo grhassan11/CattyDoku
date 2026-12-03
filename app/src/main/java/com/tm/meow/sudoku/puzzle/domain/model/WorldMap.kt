@@ -7,12 +7,12 @@ package com.tm.meow.sudoku.puzzle.domain.model
  */
 object WorldRules {
     const val LEVELS_PER_WORLD = 10
-    const val THEME_COUNT = 10
+    const val THEME_COUNT = 14
 
     /** 1-based, unbounded: levels 1-10 = 1, 11-20 = 2, ... 101-110 = 11. */
     fun worldNumber(level: Int): Int = (level.coerceAtLeast(1) - 1) / LEVELS_PER_WORLD + 1
 
-    /** 0-based index of the authored theme: ((level-1)/10) % 10. */
+    /** 0-based index of the authored theme: ((level-1)/10) % 14. */
     fun themeIndex(level: Int): Int = (worldNumber(level) - 1) % THEME_COUNT
 
     /** 1..[LEVELS_PER_WORLD]. */

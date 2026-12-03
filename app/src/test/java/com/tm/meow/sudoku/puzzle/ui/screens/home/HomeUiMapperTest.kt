@@ -8,7 +8,6 @@ import com.tm.meow.sudoku.puzzle.domain.engine.DailyRules
 import com.tm.meow.sudoku.puzzle.domain.engine.StreakCalendarBuilder
 import com.tm.meow.sudoku.puzzle.domain.model.DailyStatus
 import com.tm.meow.sudoku.puzzle.domain.model.Settings
-import com.tm.meow.sudoku.puzzle.domain.model.StreakCalendar
 import com.tm.meow.sudoku.puzzle.ui.screens.game.SettingToggle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,16 +19,12 @@ class HomeUiMapperTest {
 
     private val today = 20_752L
 
-    private fun streak(current: Int): StreakCalendar =
-        StreakCalendarBuilder.build(((today - current + 1)..today).toSet(), emptySet(), today)
-
     private fun daily(a: DailyAvailability) = DailyStatus(today, 0, emptySet(), a)
 
     @Test
     fun mapsLevelStreakAndSettings() {
-        val ui = HomeUiMapper.map(12, streak(5), null, Settings(music = true, sfx = false, voice = false, haptics = true, patternMode = true))
+        val ui = HomeUiMapper.map(12, null, Settings(music = true, sfx = false, voice = false, haptics = true, patternMode = true))
         assertEquals(12, ui.levelNumber)
-        assertEquals(5, ui.streak)
         assertTrue(ui.settings.music)
         assertFalse(ui.settings.sfx)
         assertFalse(ui.settings.voice)
@@ -39,14 +34,13 @@ class HomeUiMapperTest {
 
     @Test
     fun missingLevelStaysNullAndMissingStreakIsZero() {
-        val ui = HomeUiMapper.map(null, null, null, Settings())
+        val ui = HomeUiMapper.map(null, null, Settings())
         assertNull(ui.levelNumber)
-        assertEquals(0, ui.streak)
     }
 
     @Test
     fun levelIsClampedToOne() {
-        assertEquals(1, HomeUiMapper.map(0, null, null, Settings()).levelNumber)
+        assertEquals(1, HomeUiMapper.map(0, null, Settings()).levelNumber)
     }
 
     @Test

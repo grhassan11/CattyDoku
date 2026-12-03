@@ -3,6 +3,7 @@
     <string name="app_name">Catty Sudoku</string>
 
     <string name="splash_loading">Laden</string>
+    <string name="splash_internet_off">Geen internetverbinding</string>
     <string name="splash_tagline">Elke kat heeft een gezellig plekje. Ga het zoeken.</string>
 
     <string name="home_daily_challenge">Dagelijkse uitdaging</string>
@@ -75,7 +76,6 @@
     <string name="streak_title">Dagelijkse reeks</string>
     <string name="streak_current_label">Huidige reeks</string>
     <string name="streak_best_chip">Beste reeks: %1$d</string>
-    <string name="streak_close">Sluiten</string>
     <string name="streak_last_30">Laatste 30 dagen</string>
     <string name="streak_daily_total">Dagelijkse uitdagingen voltooid: %1$d</string>
     <string name="streak_legend_played">Gespeeld</string>
@@ -133,7 +133,6 @@
     <string name="home_remove_ads">Advertenties verwijderen</string>
     <string name="home_world_name_description">Wereld: %1$s</string>
     <string name="home_jump_to_current">Naar huidig level springen</string>
-    <string name="home_tab_classic">Levels</string>
     <string name="home_tab_sudoku">Sudoku</string>
     <string name="booster_mouse">Muis, %1$d over</string>
     <string name="booster_no_mouse">Geen muizen meer</string>
@@ -246,15 +245,15 @@
 
     <string-array name="region_color_names">
         <item>roze</item>
-        <item>blauw</item>
+        <item>hemelsblauw</item>
         <item>geel</item>
         <item>groen</item>
         <item>turkoois</item>
-        <item>bruin</item>
-        <item>paars</item>
-        <item>indigo</item>
         <item>oranje</item>
-        <item>grijs</item>
+        <item>violet</item>
+        <item>blauw</item>
+        <item>fuchsia</item>
+        <item>limoen</item>
     </string-array>
 
     <string name="game_loading">Level voorbereiden…</string>
@@ -464,7 +463,6 @@
     <string name="sudoku_stat_wins">Overwinningen</string>
     <string name="sudoku_continue">Doorgaan</string>
     <string name="sudoku_continue_detail">%1$s - %2$s</string>
-    <string name="sudoku_new_game">Nieuw spel</string>
     <string name="sudoku_new_game_confirm_title">Een nieuw spel starten?</string>
     <string name="sudoku_new_game_confirm_body">Je opgeslagen %1$s-spel wordt weggegooid.</string>
     <string name="sudoku_new_game_confirm_yes">Nieuw spel</string>
@@ -561,4 +559,15 @@
     <string name="praise_clear">Klaar!</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">Combo x%1$d</string>
+    <string name="home_nav_home">Home</string>
+
+    <!-- Player profile (avatar + username) -->
+    <string name="profile_title">Kies een avatar</string>
+    <string name="profile_edit_name">Naam bewerken</string>
+    <string name="profile_username_label">Gebruikersnaam</string>
+    <string name="profile_save">Opslaan</string>
+    <string name="profile_cancel">Annuleren</string>
+    <string name="profile_open_description">Profiel: %1$s. Avatar of naam wijzigen</string>
+    <string name="profile_avatar_option">Avatar %1$d</string>
+    <string name="profile_avatar_current">Huidige avatar</string>
 </resources>

@@ -2,6 +2,7 @@ package com.tm.meow.sudoku.puzzle.domain.usecase
 
 import com.tm.meow.sudoku.puzzle.domain.ads.AdSessionTracker
 import com.tm.meow.sudoku.puzzle.domain.repository.AppFlagsRepository
+import com.tm.meow.sudoku.puzzle.domain.startup.LaunchSessionPolicy
 import com.tm.meow.sudoku.puzzle.domain.startup.SdkLevelProvider
 import com.tm.meow.sudoku.puzzle.domain.startup.StartInputs
 import kotlinx.coroutines.delay
@@ -23,6 +24,11 @@ class ReadStartInputs(
 /** True once the first-run tutorial is done: a returning launch (short splash minimum). */
 class ObserveReturningLaunch(private val flags: AppFlagsRepository) {
     operator fun invoke(): Flow<Boolean> = flags.flags.map { it.tutorialDone }.distinctUntilChanged()
+}
+
+/** Splash: is this launch a first session (Home never reached)? Upgrade-safe, see [LaunchSessionPolicy]. */
+class IsFirstSession(private val flags: AppFlagsRepository) {
+    suspend operator fun invoke(): Boolean = LaunchSessionPolicy.isFirstSession(flags.flags.first())
 }
 
 /** Remember the notification permission was asked (allowed, denied or skipped): it is asked once. Idempotent. */
