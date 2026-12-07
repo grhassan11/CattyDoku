@@ -77,9 +77,9 @@
     <string name="streak_current_label">Mevcut Seri</string>
     <string name="streak_best_chip">En İyi Seri: %1$d</string>
     <string name="streak_last_30">Son 30 gün</string>
-    <string name="streak_daily_total">Tamamlanan Günlük Meydan Okumalar: %1$d</string>
     <string name="streak_legend_played">Oynandı</string>
-    <string name="streak_legend_daily">Günlük tamam</string>
+    <string name="streak_legend_daily">Kazanıldı</string>
+    <string name="streak_legend_missed">Kaçırıldı</string>
     <string name="streak_week_day_played">%1$s, oynandı</string>
     <string name="streak_week_day_missed">%1$s, oynanmadı</string>
     <string name="streak_week_day_today">%1$s, bugün</string>

@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.ui.components.AppTitleLogo
 import com.tm.meow.sudoku.puzzle.ui.components.CatIcon
-import com.tm.meow.sudoku.puzzle.ui.components.preloadHeadingArt
+import com.tm.meow.sudoku.puzzle.ui.components.preloadScreenArt
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
 /** Stateless in-app splash: cat mark, wordmark, one tagline, indeterminate loader. No inputs: it only waits. */
@@ -34,7 +34,7 @@ import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 fun SplashScreen(modifier: Modifier = Modifier) {
     val loading = stringResource(R.string.splash_loading)
     val appContext = LocalContext.current.applicationContext
-    LaunchedEffect(appContext) { preloadHeadingArt(appContext) }
+    LaunchedEffect(appContext) { preloadScreenArt(appContext) }
     Column(
         modifier
             .fillMaxSize()

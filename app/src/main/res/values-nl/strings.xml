@@ -77,9 +77,9 @@
     <string name="streak_current_label">Huidige reeks</string>
     <string name="streak_best_chip">Beste reeks: %1$d</string>
     <string name="streak_last_30">Laatste 30 dagen</string>
-    <string name="streak_daily_total">Dagelijkse uitdagingen voltooid: %1$d</string>
     <string name="streak_legend_played">Gespeeld</string>
-    <string name="streak_legend_daily">Dagelijks klaar</string>
+    <string name="streak_legend_daily">Gewonnen</string>
+    <string name="streak_legend_missed">Gemist</string>
     <string name="streak_week_day_played">%1$s, gespeeld</string>
     <string name="streak_week_day_missed">%1$s, niet gespeeld</string>
     <string name="streak_week_day_today">%1$s, vandaag</string>

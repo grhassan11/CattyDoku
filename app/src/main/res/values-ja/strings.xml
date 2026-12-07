@@ -77,9 +77,9 @@
     <string name="streak_current_label">現在の連続記録</string>
     <string name="streak_best_chip">最高記録：%1$d</string>
     <string name="streak_last_30">過去30日間</string>
-    <string name="streak_daily_total">クリアしたデイリーチャレンジ：%1$d</string>
     <string name="streak_legend_played">プレイ済み</string>
-    <string name="streak_legend_daily">デイリークリア</string>
+    <string name="streak_legend_daily">クリア</string>
+    <string name="streak_legend_missed">未プレイ</string>
     <string name="streak_week_day_played">%1$s、プレイ済み</string>
     <string name="streak_week_day_missed">%1$s、未プレイ</string>
     <string name="streak_week_day_today">%1$s、今日</string>

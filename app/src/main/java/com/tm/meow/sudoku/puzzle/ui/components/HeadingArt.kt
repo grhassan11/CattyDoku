@@ -28,14 +28,19 @@ fun HeadingImage(@DrawableRes res: Int, description: String, modifier: Modifier 
 }
 
 /** Strong references keep the decoded bitmaps in the framework drawable cache until the screens are first drawn. */
-private val preloadedHeadings = mutableListOf<Drawable>()
+private val preloadedArt = mutableListOf<Drawable>()
 
-/** Decodes the heading art off the main thread. Pass the application context. Safe to call more than once. */
-suspend fun preloadHeadingArt(context: Context) = withContext(Dispatchers.IO) {
-    synchronized(preloadedHeadings) {
-        if (preloadedHeadings.isEmpty()) {
-            listOf(R.drawable.sudoku_heading, R.drawable.settings_heading, R.drawable.streak_heading, R.drawable.store_heading)
-                .mapNotNullTo(preloadedHeadings) { context.getDrawable(it) }
+/** Decodes the heading art, Store pack art and hint bulb off the main thread. Pass the application context. Safe to call more than once. */
+suspend fun preloadScreenArt(context: Context) = withContext(Dispatchers.IO) {
+    synchronized(preloadedArt) {
+        if (preloadedArt.isEmpty()) {
+            listOf(
+                R.drawable.ic_hint,
+                R.drawable.sudoku_heading, R.drawable.settings_heading, R.drawable.streak_heading, R.drawable.store_heading,
+                R.drawable.shop_cat_5, R.drawable.shop_cat_20, R.drawable.shop_cat_50,
+                R.drawable.shop_hint_5, R.drawable.shop_hint_20, R.drawable.shop_hint_50,
+                R.drawable.shop_mouse_5, R.drawable.shop_mouse_20, R.drawable.shop_mouse_50,
+            ).mapNotNullTo(preloadedArt) { context.getDrawable(it) }
         }
     }
 }

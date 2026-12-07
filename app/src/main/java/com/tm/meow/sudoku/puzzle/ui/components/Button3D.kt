@@ -109,9 +109,11 @@ fun Button3D(
     role: Role = Role.Button,
     selected: Boolean? = null,
     enabled: Boolean = true,
+    /** Pass a shared source to let a larger touch target (e.g. a whole card) drive this button's pressed state. */
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val source = remember { MutableInteractionSource() }
+    val source = interactionSource ?: remember { MutableInteractionSource() }
     val tapClick = rememberTapClick(onClick) // shared UI tap cue: covers PillButton, Home CTAs, outcome dialogs
     val pressed by source.collectIsPressedAsState()
     val progress by animateFloatAsState(

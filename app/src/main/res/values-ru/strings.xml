@@ -77,9 +77,9 @@
     <string name="streak_current_label">Текущая серия</string>
     <string name="streak_best_chip">Лучшая серия: %1$d</string>
     <string name="streak_last_30">Последние 30 дней</string>
-    <string name="streak_daily_total">Пройдено ежедневных вызовов: %1$d</string>
     <string name="streak_legend_played">Играл</string>
-    <string name="streak_legend_daily">Вызов пройден</string>
+    <string name="streak_legend_daily">Победа</string>
+    <string name="streak_legend_missed">Пропуск</string>
     <string name="streak_week_day_played">%1$s, играл</string>
     <string name="streak_week_day_missed">%1$s, не играл</string>
     <string name="streak_week_day_today">%1$s, сегодня</string>

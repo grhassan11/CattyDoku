@@ -77,9 +77,9 @@
     <string name="streak_current_label">目前連續紀錄</string>
     <string name="streak_best_chip">最佳紀錄：%1$d</string>
     <string name="streak_last_30">最近30天</string>
-    <string name="streak_daily_total">已完成的每日挑戰：%1$d</string>
     <string name="streak_legend_played">已遊玩</string>
-    <string name="streak_legend_daily">每日已完成</string>
+    <string name="streak_legend_daily">勝利</string>
+    <string name="streak_legend_missed">錯過</string>
     <string name="streak_week_day_played">%1$s，已遊玩</string>
     <string name="streak_week_day_missed">%1$s，未遊玩</string>
     <string name="streak_week_day_today">%1$s，今天</string>

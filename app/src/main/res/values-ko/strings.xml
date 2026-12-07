@@ -77,9 +77,9 @@
     <string name="streak_current_label">현재 연속 기록</string>
     <string name="streak_best_chip">최고 기록: %1$d</string>
     <string name="streak_last_30">최근 30일</string>
-    <string name="streak_daily_total">완료한 데일리 챌린지: %1$d</string>
     <string name="streak_legend_played">플레이함</string>
-    <string name="streak_legend_daily">데일리 완료</string>
+    <string name="streak_legend_daily">성공</string>
+    <string name="streak_legend_missed">놓침</string>
     <string name="streak_week_day_played">%1$s, 플레이함</string>
     <string name="streak_week_day_missed">%1$s, 플레이 안 함</string>
     <string name="streak_week_day_today">%1$s, 오늘</string>

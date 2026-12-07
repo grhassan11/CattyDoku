@@ -34,7 +34,7 @@ ic_fish_life         WEBP    Life fish (active)                            ic_fi
 ic_fishbone          WEBP    Life fish (spent), mistakes stat chip         ic_fishbone.webp
 ic_cat_sad_level_failed WEBP Out of Lives / Out of Hearts hero (sad cat)   ic_cat_sad_level_failed.webp
 ic_heart_filled      VD      Win dialog "mistakes" stat icon (tinted)      ic_heart_filled.svg
-ic_hint              VD      Hint booster, hint bar, win dialog hints stat ic_hint.svg
+ic_hint              WebP    Replaced by user-supplied bulb art (see "ic_hint.webp" entry below)
 ic_undo              VD      Undo button                                   ic_undo.svg
 ic_reloading         VD      Restart / Retry pill icon (tinted)            ic_reloading.svg
 ic_speaker           VD      Settings: sound tile (tinted)                 ic_speaker.svg
@@ -229,3 +229,12 @@ settings_heading.webp
 streak_heading.webp
   Source file: Design/Icons/Glossy Daily Streak Yarn Calendar Badge.png (user-supplied); background removed, edges cleaned, cropped, 660 px wide, WebP q90+alpha
   License: user-supplied, license to be confirmed by user
+
+ic_hint.webp, shop_hint_5.webp
+  Source file: Design/Store/Glossy Paw-Print Lightbulb Trio.png (user-supplied); single bulb cropped, side strokes
+  removed, edges cleaned; 256x256 icon and 400x300 Store card, WebP q90+alpha. Replaces the earlier hint vectors.
+  License: user-supplied, license to be confirmed by user
+
+Store pack art (app/src/main/res/drawable-nodpi/shop_{cat,hint_20,hint_50,mouse}*.webp) - TEMPORARY
+  Cut out from Design\Store icon sheets "Glossy Pink Cat Icon Trio", "Glossy Paw Lightbulb Icon Set",
+  "Glossy Blue Wind-Up Mouse Icons". Supplied by user; license to be confirmed by user.

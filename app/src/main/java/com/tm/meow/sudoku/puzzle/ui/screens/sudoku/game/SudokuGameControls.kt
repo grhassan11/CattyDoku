@@ -282,7 +282,8 @@ internal fun SudokuActionRow(
             } else {
                 stringResource(R.string.sudoku_hint_none_description)
             },
-            iconRes = R.drawable.ic_sudoku_hint,
+            iconRes = R.drawable.ic_hint,
+            tintIcon = false,
             enabled = inputEnabled,
             badgeColor = AdBadgeRed,
             badge = {
@@ -331,6 +332,8 @@ private fun ToolButton(
     active: Boolean = false,
     badgeColor: Color? = null,
     badge: (@Composable () -> Unit)? = null,
+    /** false for full-colour art (the hint bulb): it keeps its own colours instead of the tier ink. */
+    tintIcon: Boolean = true,
 ) {
     val theme = LocalSudokuTierTheme.current
     Column(
@@ -351,7 +354,8 @@ private fun ToolButton(
                     .background(if (active) theme.accentStrong else GameColors.Card, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                IconImage(iconRes, size = 26.dp, tint = if (active) Color.White else theme.ink)
+                val tint = if (active) Color.White else theme.ink
+                IconImage(iconRes, size = if (tintIcon) 26.dp else 32.dp, tint = tint.takeIf { tintIcon })
             }
             if (badge != null) {
                 Box(

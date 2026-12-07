@@ -77,9 +77,9 @@
     <string name="streak_current_label">Racha actual</string>
     <string name="streak_best_chip">Mejor racha: %1$d</string>
     <string name="streak_last_30">Últimos 30 días</string>
-    <string name="streak_daily_total">Retos diarios completados: %1$d</string>
     <string name="streak_legend_played">Jugado</string>
-    <string name="streak_legend_daily">Reto hecho</string>
+    <string name="streak_legend_daily">Ganado</string>
+    <string name="streak_legend_missed">Perdido</string>
     <string name="streak_week_day_played">%1$s, jugado</string>
     <string name="streak_week_day_missed">%1$s, sin jugar</string>
     <string name="streak_week_day_today">%1$s, hoy</string>

@@ -81,16 +81,21 @@ fun SettingsScreen(
     val navBarOverlap = LocalNavBarOverlap.current
     Box(modifier.fillMaxSize().background(GameColors.ScreenBackground)) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            SettingsTopBar()
             Column(
                 Modifier
                     .weight(1f)
                     .align(Alignment.CenterHorizontally)
                     .contentMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + navBarOverlap),
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + navBarOverlap),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
+                HeadingImage(
+                    R.drawable.settings_heading,
+                    stringResource(R.string.settings_title),
+                    Modifier.align(Alignment.CenterHorizontally),
+                )
+
                 SoundAndGameplayGroups(
                     settings,
                     onSettingChanged,
@@ -213,13 +218,6 @@ internal fun SoundAndGameplayGroups(
                     gameplayExtra()
                 }
             }
-    }
-}
-
-@Composable
-private fun SettingsTopBar() {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
-        HeadingImage(R.drawable.settings_heading, stringResource(R.string.settings_title), Modifier.align(Alignment.Center))
     }
 }
 

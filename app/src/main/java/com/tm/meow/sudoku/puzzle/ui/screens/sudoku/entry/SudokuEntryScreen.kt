@@ -106,23 +106,17 @@ fun SudokuEntryScreen(
         val contentInsets = WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
         Column(Modifier.fillMaxSize()) {
           Column(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(contentInsets)) {
-            Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
-                // Store / Settings live in the bottom nav bar. Title centred; system back still pops to Home.
-                HeadingImage(
-                    R.drawable.sudoku_heading,
-                    stringResource(R.string.sudoku_entry_title),
-                    Modifier.align(Alignment.TopCenter),
-                )
-            }
             Column(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                // Store / Settings live in the bottom nav bar. Title scrolls with the content; system back still pops to Home.
+                HeadingImage(R.drawable.sudoku_heading, stringResource(R.string.sudoku_entry_title))
                 DifficultyCards(state, onPlayTier, Modifier.widthIn(max = ContentMaxWidth))
                 StatsCard(state, tierName, Modifier.widthIn(max = ContentMaxWidth))
             }

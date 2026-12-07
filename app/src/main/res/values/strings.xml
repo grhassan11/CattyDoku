@@ -86,10 +86,10 @@
     <string name="streak_title">Daily Streak</string>
     <string name="streak_current_label">Current Streak</string>
     <string name="streak_best_chip">Best Streak: %1$d</string>
-    <string name="streak_last_30">Last 30 days</string>
-    <string name="streak_daily_total">Daily Challenges done: %1$d</string>
+    <string name="streak_last_30">Last 30 Days</string>
     <string name="streak_legend_played">Played</string>
-    <string name="streak_legend_daily">Daily done</string>
+    <string name="streak_legend_daily">Won</string>
+    <string name="streak_legend_missed">Missed</string>
     <string name="streak_week_day_played">%1$s, played</string>
     <string name="streak_week_day_missed">%1$s, not played</string>
     <string name="streak_week_day_today">%1$s, today</string>
@@ -98,7 +98,7 @@
     <string name="streak_dot_missed">%1$s, not played</string>
     <string name="home_streak_open_reward_description">Daily streak: %1$d. Reward ready to claim. Open streak calendar</string>
     <!-- Streak milestone rewards -->
-    <string name="streak_rewards_title">Streak rewards</string>
+    <string name="streak_rewards_title">Streak Rewards</string>
     <string name="streak_rewards_progress">Day %1$d of %2$d</string>
     <string name="streak_reward_day">Day %1$d</string>
     <string name="streak_reward_claim">Claim</string>
@@ -408,11 +408,11 @@
     <string name="shop_active">Active</string>
     <string name="shop_manage">Manage</string>
     <string name="shop_manage_description">Manage subscription in Google Play</string>
-    <string name="shop_cats_title">Cat packs</string>
+    <string name="shop_cats_title">Cat Packs</string>
     <string name="shop_cats_subtitle">Place a cat wherever you are stuck</string>
-    <string name="shop_hints_title">Hint packs</string>
+    <string name="shop_hints_title">Hint Packs</string>
     <string name="shop_hints_subtitle">Hints can be used in Levels &amp; Sudoku both</string>
-    <string name="shop_mice_title">Mouse packs</string>
+    <string name="shop_mice_title">Mouse Packs</string>
     <string name="shop_mice_subtitle">Marks three empty spots for you</string>
     <string name="shop_pack_cats">%1$d Cats</string>
     <string name="shop_pack_hints">%1$d Hints</string>

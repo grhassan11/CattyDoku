@@ -1,7 +1,7 @@
 package com.tm.meow.sudoku.puzzle.ui.screens.shop
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -34,26 +33,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.model.Booster
 import com.tm.meow.sudoku.puzzle.ui.components.Button3D
 import com.tm.meow.sudoku.puzzle.ui.components.ButtonStyle
+import com.tm.meow.sudoku.puzzle.ui.components.HeadingImage
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.cappedSp
-import com.tm.meow.sudoku.puzzle.ui.components.CatIcon
 import com.tm.meow.sudoku.puzzle.ui.components.contentMaxWidth
-import com.tm.meow.sudoku.puzzle.ui.components.HintBulb
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
-import com.tm.meow.sudoku.puzzle.ui.components.MouseIcon
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
 import com.tm.meow.sudoku.puzzle.ui.components.LocalNavBarOverlap
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
@@ -61,19 +58,12 @@ import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 private val CardShape = RoundedCornerShape(20.dp)
 private val BadgeShape = RoundedCornerShape(8.dp)
 
-/**
- * LazyColumn item index of each section. [hasTopItem] = the leading "ads" item exists (Remove Ads card and/or the
- * unavailable notice); without it the packs shift up by one. An index past the end is clamped by LazyColumn, so a
- * stale deep-link section can never crash.
- */
-private fun sectionIndex(section: Booster?, hasTopItem: Boolean): Int {
-    val first = if (hasTopItem) 1 else 0
-    return when (section) {
-        Booster.CAT -> first
-        Booster.HINT -> first + 1
-        Booster.MOUSE -> first + 2
-        null -> 0
-    }
+/** LazyColumn item index of each section; item 0 is the always-present header (title art + ads offers). */
+private fun sectionIndex(section: Booster?): Int = when (section) {
+    Booster.CAT -> 1
+    Booster.HINT -> 2
+    Booster.MOUSE -> 3
+    null -> 0
 }
 
 /**
@@ -94,13 +84,15 @@ fun ShopScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val hasTopItem = state.showRemoveAds || state.catalog == CatalogStatus.UNAVAILABLE
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = sectionIndex(initialSection, hasTopItem))
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = sectionIndex(initialSection))
     // Nav bar overlaps the bottom of this screen (background runs under it): pad the list so the footer clears it.
     val navBarOverlap = LocalNavBarOverlap.current
     Box(modifier.fillMaxSize().background(GameColors.ScreenBackground)) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            ShopTopBar(restoreEnabled = !state.busy, showBack = showBack, onBack = onBack, onRestore = onRestore)
+            // Pinned controls only; the title art scrolls with the list.
+            if (showBack || SHOW_RESTORE) {
+                ShopTopBar(restoreEnabled = !state.busy, showBack = showBack, onBack = onBack, onRestore = onRestore)
+            }
             if (state.restoring) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -116,14 +108,21 @@ fun ShopScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + navBarOverlap),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                if (hasTopItem) {
-                    item(key = "ads") {
-                        Column {
-                            if (state.catalog == CatalogStatus.UNAVAILABLE) {
-                                UnavailableNotice(onRetry)
-                                if (state.showRemoveAds) Spacer(Modifier.height(16.dp))
-                            }
-                            if (state.showRemoveAds) RemoveAdsCard(state, onBuy, onManageSubscription)
+                item(key = "header") {
+                    Column(Modifier.fillMaxWidth()) {
+                        // Striped awning + "Store" sign; the text is baked in, so the title string is its description.
+                        HeadingImage(
+                            R.drawable.store_heading,
+                            stringResource(R.string.shop_title),
+                            Modifier.align(Alignment.CenterHorizontally),
+                        )
+                        if (state.catalog == CatalogStatus.UNAVAILABLE) {
+                            Spacer(Modifier.height(8.dp))
+                            UnavailableNotice(onRetry)
+                        }
+                        if (state.showRemoveAds) {
+                            Spacer(Modifier.height(8.dp))
+                            RemoveAdsCard(state, onBuy, onManageSubscription)
                         }
                     }
                 }
@@ -154,7 +153,6 @@ fun ShopScreen(
 @Composable
 private fun ShopTopBar(restoreEnabled: Boolean, showBack: Boolean, onBack: () -> Unit, onRestore: () -> Unit) {
     val backDescription = stringResource(R.string.shop_back)
-    val title = stringResource(R.string.shop_title)
     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 2.dp)) {
         if (showBack) {
             Surface(
@@ -172,12 +170,6 @@ private fun ShopTopBar(restoreEnabled: Boolean, showBack: Boolean, onBack: () ->
                 }
             }
         }
-        // Heading art (striped awning + "Store" sign), ~170dp wide, centred. Decorative text is baked in: title string = description.
-        Image(
-            painter = painterResource(R.drawable.store_heading),
-            contentDescription = title,
-            modifier = Modifier.align(Alignment.Center).width(170.dp).semantics { heading() },
-        )
         if (SHOW_RESTORE) {
             TextButton(
                 onClick = onRestore,
@@ -383,121 +375,7 @@ private fun OfferRow(
     }
 }
 
-// ------------------------------------------------------------------ packs
-
-@Composable
-private fun PackSection(section: PackSectionUi, catalog: CatalogStatus, onBuy: (String) -> Unit) {
-    val copy = sectionCopy(section.booster)
-    Column {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                SectionLabel(stringResource(copy.title).uppercase())
-                Text(
-                    text = stringResource(copy.subtitle),
-                    color = GameColors.Body,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            BalanceChip(section.booster, section.balance)
-        }
-        Spacer(Modifier.height(8.dp))
-        Surface(shape = CardShape, color = GameColors.Card, shadowElevation = 1.dp) {
-            Column {
-                section.packs.forEachIndexed { index, pack ->
-                    if (index > 0) HorizontalDivider(color = GameColors.RuleCard)
-                    PackRow(pack, copy.packLabel, catalog, onBuy)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PackRow(pack: PackUi, labelRes: Int, catalog: CatalogStatus, onBuy: (String) -> Unit) {
-    val label = stringResource(labelRes, pack.amount)
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Title block shrinks first; badge sits under the title (single-line) so it never competes with price/Buy.
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = label,
-                color = GameColors.Title,
-                fontSize = 20.sp,
-                fontFamily = FredokaFamily, fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (pack.badge != PackBadge.NONE) {
-                Spacer(Modifier.height(2.dp))
-                Badge(pack.badge)
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        PriceText(
-            price = pack.price,
-            catalog = catalog,
-            color = if (pack.badge == PackBadge.BEST_VALUE) GameColors.Coral else GameColors.CtaGreenLip,
-        )
-        Spacer(Modifier.width(10.dp))
-        ShopButton(
-            text = stringResource(R.string.shop_buy),
-            description = buyDescription(label, pack.price),
-            enabled = pack.buyEnabled,
-            style = ButtonStyle.Green,
-            onClick = { onBuy(pack.productId) },
-        )
-    }
-}
-
-@Composable
-private fun BalanceChip(booster: Booster, balance: Int) {
-    val description = stringResource(R.string.shop_balance_description, balance)
-    Surface(
-        shape = CircleShape,
-        color = GameColors.Card,
-        shadowElevation = 1.dp,
-        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-    ) {
-        Row(
-            Modifier.defaultMinSize(minHeight = 40.dp).padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            when (booster) {
-                Booster.CAT -> CatIcon(size = 24.dp)
-                Booster.HINT -> HintBulb(size = 24.dp)
-                Booster.MOUSE -> MouseIcon(size = 24.dp)
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(text = balance.toString(), color = GameColors.Title, fontSize = 18.sp, fontFamily = FredokaFamily, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-private class SectionCopy(val title: Int, val subtitle: Int, val packLabel: Int)
-
-private fun sectionCopy(booster: Booster): SectionCopy = when (booster) {
-    Booster.CAT -> SectionCopy(R.string.shop_cats_title, R.string.shop_cats_subtitle, R.string.shop_pack_cats)
-    Booster.HINT -> SectionCopy(R.string.shop_hints_title, R.string.shop_hints_subtitle, R.string.shop_pack_hints)
-    Booster.MOUSE -> SectionCopy(R.string.shop_mice_title, R.string.shop_mice_subtitle, R.string.shop_pack_mice)
-}
-
 // ------------------------------------------------------------------ small parts
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        modifier = Modifier.semantics { heading() },
-        color = GameColors.Body,
-        fontSize = 14.sp,
-        fontFamily = FredokaFamily, fontWeight = FontWeight.Medium,
-        letterSpacing = 0.8.sp,
-    )
-}
 
 @Composable
 private fun Badge(badge: PackBadge) {
@@ -523,7 +401,7 @@ private fun Badge(badge: PackBadge) {
 
 /** Localized Play price, or a placeholder while loading / when unavailable. */
 @Composable
-private fun PriceText(price: String?, catalog: CatalogStatus, color: Color) {
+internal fun PriceText(price: String?, catalog: CatalogStatus, color: Color, fontSize: TextUnit = 16.sp) {
     val text = when {
         price != null -> price
         catalog == CatalogStatus.LOADING -> stringResource(R.string.shop_price_loading)
@@ -532,7 +410,7 @@ private fun PriceText(price: String?, catalog: CatalogStatus, color: Color) {
     Text(
         text = text,
         color = if (price != null) color else GameColors.Body,
-        fontSize = 16.sp,
+        fontSize = fontSize,
         fontFamily = FredokaFamily, fontWeight = FontWeight.Medium,
         textAlign = TextAlign.End,
         maxLines = 1,
@@ -565,14 +443,18 @@ internal fun ShopButton(
     enabled: Boolean,
     style: ButtonStyle,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier.defaultMinSize(minWidth = 84.dp),
+    horizontalPadding: Dp = 14.dp,
+    interactionSource: MutableInteractionSource? = null,
 ) {
     Button3D(
         onClick = { if (enabled) onClick() },
-        modifier = Modifier.defaultMinSize(minWidth = 84.dp),
+        modifier = modifier,
+        interactionSource = interactionSource,
         style = if (enabled) style else ButtonStyle.Locked,
         contentDescription = description,
         markDisabled = !enabled,
-        horizontalPadding = 14.dp,
+        horizontalPadding = horizontalPadding,
         totalHeight = 44.dp, // same size as the Sudoku tier PLAY button
         lipHeight = 5.dp,
     ) {

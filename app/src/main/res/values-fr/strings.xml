@@ -77,9 +77,9 @@
     <string name="streak_current_label">Série actuelle</string>
     <string name="streak_best_chip">Meilleure série : %1$d</string>
     <string name="streak_last_30">30 derniers jours</string>
-    <string name="streak_daily_total">Défis du jour terminés : %1$d</string>
     <string name="streak_legend_played">Joué</string>
-    <string name="streak_legend_daily">Défi terminé</string>
+    <string name="streak_legend_daily">Gagné</string>
+    <string name="streak_legend_missed">Manqué</string>
     <string name="streak_week_day_played">%1$s, joué</string>
     <string name="streak_week_day_missed">%1$s, non joué</string>
     <string name="streak_week_day_today">%1$s, aujourd\'hui</string>
