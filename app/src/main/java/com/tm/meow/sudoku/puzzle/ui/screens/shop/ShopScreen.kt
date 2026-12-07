@@ -1,5 +1,6 @@
 package com.tm.meow.sudoku.puzzle.ui.screens.shop
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -153,7 +155,7 @@ fun ShopScreen(
 private fun ShopTopBar(restoreEnabled: Boolean, showBack: Boolean, onBack: () -> Unit, onRestore: () -> Unit) {
     val backDescription = stringResource(R.string.shop_back)
     val title = stringResource(R.string.shop_title)
-    Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp)) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 2.dp)) {
         if (showBack) {
             Surface(
                 modifier = Modifier
@@ -170,12 +172,11 @@ private fun ShopTopBar(restoreEnabled: Boolean, showBack: Boolean, onBack: () ->
                 }
             }
         }
-        Text(
-            text = title,
-            modifier = Modifier.align(Alignment.Center).semantics { heading() },
-            color = GameColors.Title,
-            fontSize = 24.sp,
-            fontFamily = FredokaFamily, fontWeight = FontWeight.SemiBold,
+        // Heading art (striped awning + "Store" sign), ~170dp wide, centred. Decorative text is baked in: title string = description.
+        Image(
+            painter = painterResource(R.drawable.store_heading),
+            contentDescription = title,
+            modifier = Modifier.align(Alignment.Center).width(170.dp).semantics { heading() },
         )
         if (SHOW_RESTORE) {
             TextButton(
@@ -269,15 +270,14 @@ private fun RemoveAdsCard(state: ShopUiState, onBuy: (String) -> Unit, onManage:
     // Forever: purchase offer gated by flag; existing owners still see their Owned row.
     val showForever = SHOW_FOREVER_OFFER || state.forever.ownership == OfferOwnership.OWNED
     Column {
-        SectionLabel(stringResource(R.string.shop_remove_ads_header).uppercase())
-        Spacer(Modifier.height(8.dp))
-        Surface(shape = CardShape, color = GameColors.Card, shadowElevation = 1.dp) {
-            Column {
-                if (showMonthly) MonthlyRow(state.monthly, state.catalog, onBuy, onManage)
-                if (showMonthly && showForever) HorizontalDivider(color = GameColors.RuleCard)
-                if (showForever) ForeverRow(state.forever, state.catalog, onBuy)
+        // Monthly row (existing subscribers only while the offer is hidden) keeps its plain card; Forever is the purple card.
+        if (showMonthly) {
+            Surface(shape = CardShape, color = GameColors.Card, shadowElevation = 1.dp) {
+                MonthlyRow(state.monthly, state.catalog, onBuy, onManage)
             }
+            if (showForever) Spacer(Modifier.height(12.dp))
         }
+        if (showForever) ForeverCard(state.forever, state.catalog, onBuy = { onBuy(state.forever.productId) })
         Spacer(Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.shop_rewarded_caption),
@@ -320,32 +320,6 @@ private fun MonthlyRow(offer: AdsOfferUi, catalog: CatalogStatus, onBuy: (String
                 description = buyDescription(title, priceText),
                 enabled = offer.buyEnabled,
                 style = ButtonStyle.Green,
-                onClick = { onBuy(offer.productId) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ForeverRow(offer: AdsOfferUi, catalog: CatalogStatus, onBuy: (String) -> Unit) {
-    val title = stringResource(R.string.shop_forever_title)
-    OfferRow(
-        title = title,
-        description = stringResource(R.string.shop_forever_desc),
-        badge = PackBadge.BEST_VALUE,
-        price = offer.price,
-        catalog = catalog,
-        priceColor = GameColors.Coral,
-        showPrice = offer.ownership != OfferOwnership.OWNED,
-    ) {
-        if (offer.ownership == OfferOwnership.OWNED) {
-            StateChip(stringResource(R.string.shop_owned))
-        } else {
-            ShopButton(
-                text = stringResource(R.string.shop_buy),
-                description = buyDescription(title, offer.price),
-                enabled = offer.buyEnabled,
-                style = ButtonStyle.Primary,
                 onClick = { onBuy(offer.productId) },
             )
         }
@@ -581,11 +555,11 @@ private fun StateChip(text: String) {
 }
 
 @Composable
-private fun buyDescription(item: String, price: String?): String =
+internal fun buyDescription(item: String, price: String?): String =
     if (price != null) stringResource(R.string.shop_buy_description, item, price) else item
 
 @Composable
-private fun ShopButton(
+internal fun ShopButton(
     text: String,
     description: String,
     enabled: Boolean,

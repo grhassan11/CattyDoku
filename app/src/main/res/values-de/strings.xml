@@ -368,6 +368,7 @@
     <string name="shop_monthly_price">%1$s / Monat</string>
     <string name="shop_forever_title">Für immer</string>
     <string name="shop_forever_desc">Werbung dauerhaft entfernen · Einmalkauf</string>
+    <string name="shop_forever_card_desc">Entferne Werbung dauerhaft und genieße ein sauberes Spiel.</string>
     <string name="shop_rewarded_caption">Belohnungsvideos bleiben freiwillig.</string>
     <string name="shop_badge_best_value">BESTES ANGEBOT</string>
     <string name="shop_badge_popular">BELIEBT</string>

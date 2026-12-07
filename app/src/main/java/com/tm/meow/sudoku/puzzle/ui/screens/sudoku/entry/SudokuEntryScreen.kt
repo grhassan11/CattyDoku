@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,6 +50,7 @@ import com.tm.meow.sudoku.puzzle.ui.components.Button3D
 import com.tm.meow.sudoku.puzzle.ui.components.ButtonStyle
 import com.tm.meow.sudoku.puzzle.ui.components.DownsampledIconImage
 import com.tm.meow.sudoku.puzzle.ui.components.IconArt
+import com.tm.meow.sudoku.puzzle.ui.components.HeadingImage
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.components.PillButton
 import com.tm.meow.sudoku.puzzle.ui.components.ShadowedIcon
@@ -108,7 +108,11 @@ fun SudokuEntryScreen(
           Column(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(contentInsets)) {
             Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
                 // Store / Settings live in the bottom nav bar. Title centred; system back still pops to Home.
-                Header(Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp).height(48.dp))
+                HeadingImage(
+                    R.drawable.sudoku_heading,
+                    stringResource(R.string.sudoku_entry_title),
+                    Modifier.align(Alignment.TopCenter),
+                )
             }
             Column(
                 Modifier
@@ -188,31 +192,6 @@ private fun PillText(
             androidx.compose.ui.text.TextStyle.Default
         },
     )
-}
-
-@Composable
-private fun Header(modifier: Modifier = Modifier) {
-    Row(
-        modifier.semantics(mergeDescendants = true) { heading() },
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconImage(R.drawable.nav_sudoku, size = 40.dp)
-        Spacer(Modifier.width(8.dp))
-        // Two lines (first space becomes a line break); fixed sp (no scaling) so 2 lines always fit the 48dp row.
-        Text(
-            stringResource(R.string.sudoku_entry_title).replaceFirst(' ', '\n'),
-            modifier = Modifier.weight(1f, fill = false),
-            color = GameColors.Title,
-            fontSize = 18.sp,
-            lineHeight = 20.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FredokaFamily,
-            textAlign = TextAlign.Start,
-            maxLines = 2,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-        )
-    }
 }
 
 @Composable

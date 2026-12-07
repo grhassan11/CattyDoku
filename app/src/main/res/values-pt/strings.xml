@@ -372,6 +372,7 @@
     <string name="shop_monthly_price">%1$s / mês</string>
     <string name="shop_forever_title">Para Sempre</string>
     <string name="shop_forever_desc">Remova os anúncios permanentemente · Compra única</string>
+    <string name="shop_forever_card_desc">Remova os anúncios para sempre e curta um jogo sem distrações.</string>
     <string name="shop_rewarded_caption">Os vídeos com recompensa continuam opcionais.</string>
     <string name="shop_badge_best_value">MELHOR VALOR</string>
     <string name="shop_badge_popular">POPULAR</string>

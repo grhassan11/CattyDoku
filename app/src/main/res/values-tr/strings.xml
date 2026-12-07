@@ -368,6 +368,7 @@
     <string name="shop_monthly_price">%1$s / ay</string>
     <string name="shop_forever_title">Sonsuza Dek</string>
     <string name="shop_forever_desc">Reklamları kalıcı olarak kaldır · Tek seferlik satın alma</string>
+    <string name="shop_forever_card_desc">Reklamları kalıcı olarak kaldır ve temiz bir oyunun keyfini çıkar.</string>
     <string name="shop_rewarded_caption">Ödüllü videolar isteğe bağlı kalır.</string>
     <string name="shop_badge_best_value">EN İYİ DEĞER</string>
     <string name="shop_badge_popular">POPÜLER</string>

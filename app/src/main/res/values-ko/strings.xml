@@ -364,6 +364,7 @@
     <string name="shop_monthly_price">%1$s / 월</string>
     <string name="shop_forever_title">평생</string>
     <string name="shop_forever_desc">광고를 영구 제거 · 일회성 구매</string>
+    <string name="shop_forever_card_desc">광고를 영구 제거하고 깔끔한 게임을 즐기세요.</string>
     <string name="shop_rewarded_caption">보상형 동영상은 선택 사항이에요.</string>
     <string name="shop_badge_best_value">최고 가성비</string>
     <string name="shop_badge_popular">인기</string>

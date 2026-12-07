@@ -396,6 +396,7 @@
     <string name="shop_monthly_price">%1$s / month</string>
     <string name="shop_forever_title">Forever</string>
     <string name="shop_forever_desc">Remove ads permanently · One-time purchase</string>
+    <string name="shop_forever_card_desc">Remove ads permanently and enjoy a clean game.</string>
     <string name="shop_rewarded_caption">Rewarded videos stay optional.</string>
     <string name="shop_badge_best_value">BEST VALUE</string>
     <string name="shop_badge_popular">POPULAR</string>

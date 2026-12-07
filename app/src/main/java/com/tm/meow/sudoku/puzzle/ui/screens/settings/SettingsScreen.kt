@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
+import com.tm.meow.sudoku.puzzle.ui.components.HeadingImage
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.components.contentMaxWidth
 import com.tm.meow.sudoku.puzzle.ui.components.MicPlaceholder
@@ -217,14 +218,8 @@ internal fun SoundAndGameplayGroups(
 
 @Composable
 private fun SettingsTopBar() {
-    Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp)) {
-        Text(
-            text = stringResource(R.string.settings_title),
-            modifier = Modifier.align(Alignment.Center).semantics { heading() },
-            color = GameColors.Title,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Medium,
-        )
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+        HeadingImage(R.drawable.settings_heading, stringResource(R.string.settings_title), Modifier.align(Alignment.Center))
     }
 }
 

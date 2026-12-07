@@ -372,6 +372,7 @@
     <string name="shop_monthly_price">%1$s / mois</string>
     <string name="shop_forever_title">À vie</string>
     <string name="shop_forever_desc">Supprime les pubs définitivement · Achat unique</string>
+    <string name="shop_forever_card_desc">Supprime les pubs définitivement et profite d\'un jeu épuré.</string>
     <string name="shop_rewarded_caption">Les vidéos avec récompense restent facultatives.</string>
     <string name="shop_badge_best_value">MEILLEUR PRIX</string>
     <string name="shop_badge_popular">POPULAIRE</string>

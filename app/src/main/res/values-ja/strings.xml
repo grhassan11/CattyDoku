@@ -364,6 +364,7 @@
     <string name="shop_monthly_price">%1$s / 月</string>
     <string name="shop_forever_title">買い切り</string>
     <string name="shop_forever_desc">広告を永久に削除 · 1回のみのご購入</string>
+    <string name="shop_forever_card_desc">広告を永久に削除して、すっきりした画面でゲームを楽しもう。</string>
     <string name="shop_rewarded_caption">リワード動画は任意です。</string>
     <string name="shop_badge_best_value">お得</string>
     <string name="shop_badge_popular">人気</string>

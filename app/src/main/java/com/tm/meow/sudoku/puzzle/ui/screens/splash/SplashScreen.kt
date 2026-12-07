@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -24,12 +26,15 @@ import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.ui.components.AppTitleLogo
 import com.tm.meow.sudoku.puzzle.ui.components.CatIcon
+import com.tm.meow.sudoku.puzzle.ui.components.preloadHeadingArt
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
 /** Stateless in-app splash: cat mark, wordmark, one tagline, indeterminate loader. No inputs: it only waits. */
 @Composable
 fun SplashScreen(modifier: Modifier = Modifier) {
     val loading = stringResource(R.string.splash_loading)
+    val appContext = LocalContext.current.applicationContext
+    LaunchedEffect(appContext) { preloadHeadingArt(appContext) }
     Column(
         modifier
             .fillMaxSize()

@@ -209,3 +209,23 @@ sfx_cat_7.ogg  Source file: mixkit-sweet-kitty-meow-93.wav
   Source: https://mixkit.co/free-sound-effects/cat/
   License: Mixkit License (free commercial use, no attribution required; no standalone redistribution)
   Date obtained: 2026-11-01
+
+store_heading.webp
+  Source file: Design/Store/Whimsical Storefront Badge.png (user-supplied); alpha cleaned (specks and halo removed, edges smoothed), cropped, resized to 700x338, WebP q92+alpha
+  License: user-supplied, license to be confirmed by user
+
+store_gift.webp
+  Source file: cropped from a user-supplied Store screenshot (image 11.jpg, gift box in the Forever card); background removed to alpha, 3x upscaled then 220 px wide WebP (resolution limited by the screenshot)
+  License: user-supplied, license to be confirmed by user
+
+sudoku_heading.webp
+  Source file: Design/Icons/Glossy Sudoku Paw Badge.png (user-supplied); background removed, edges cleaned, cropped, 660 px wide, WebP q90+alpha
+  License: user-supplied, license to be confirmed by user
+
+settings_heading.webp
+  Source file: Design/Icons/Glossy Settings Paw-Print Banner.png (user-supplied); background removed, edges cleaned, cropped, 660 px wide, WebP q90+alpha
+  License: user-supplied, license to be confirmed by user
+
+streak_heading.webp
+  Source file: Design/Icons/Glossy Daily Streak Yarn Calendar Badge.png (user-supplied); background removed, edges cleaned, cropped, 660 px wide, WebP q90+alpha
+  License: user-supplied, license to be confirmed by user

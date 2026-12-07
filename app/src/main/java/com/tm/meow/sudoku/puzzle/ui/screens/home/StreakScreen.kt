@@ -54,6 +54,7 @@ import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.model.MilestoneStatus
 import com.tm.meow.sudoku.puzzle.ui.components.Button3D
 import com.tm.meow.sudoku.puzzle.ui.components.ButtonStyle
+import com.tm.meow.sudoku.puzzle.ui.components.HeadingImage
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.components.rememberPressScale
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
@@ -335,14 +336,8 @@ private val EMPTY = StreakCalendarUi(current = 0, best = 0, week = emptyList(), 
 
 @Composable
 private fun Header(title: String) {
-    Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp)) {
-        Text(
-            text = title,
-            color = GameColors.Title,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.align(Alignment.Center).semantics { heading() },
-        )
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+        HeadingImage(R.drawable.streak_heading, title, Modifier.align(Alignment.Center))
     }
 }
 

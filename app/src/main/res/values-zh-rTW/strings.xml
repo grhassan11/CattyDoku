@@ -364,6 +364,7 @@
     <string name="shop_monthly_price">%1$s / 月</string>
     <string name="shop_forever_title">永久</string>
     <string name="shop_forever_desc">永久移除廣告 · 一次性購買</string>
+    <string name="shop_forever_card_desc">永久移除廣告，享受乾淨的遊戲體驗。</string>
     <string name="shop_rewarded_caption">獎勵影片完全自由選擇。</string>
     <string name="shop_badge_best_value">最划算</string>
     <string name="shop_badge_popular">熱門</string>

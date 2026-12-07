@@ -368,6 +368,7 @@
     <string name="shop_monthly_price">%1$s / maand</string>
     <string name="shop_forever_title">Voor altijd</string>
     <string name="shop_forever_desc">Advertenties permanent verwijderen · Eenmalige aankoop</string>
+    <string name="shop_forever_card_desc">Verwijder advertenties permanent en geniet van een schoon spel.</string>
     <string name="shop_rewarded_caption">Beloningsvideo\'s blijven optioneel.</string>
     <string name="shop_badge_best_value">BESTE KEUZE</string>
     <string name="shop_badge_popular">POPULAIR</string>
