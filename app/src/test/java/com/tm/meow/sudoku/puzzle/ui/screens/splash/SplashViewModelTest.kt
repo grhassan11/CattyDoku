@@ -169,7 +169,7 @@ class SplashViewModelTest {
             isConsentFormShowing = IsConsentFormShowing(tracker),
             showAppOpenOnSplash = showAppOpen,
             preloadNative = preloadNative,
-            refreshRemoteConfig = RefreshRemoteConfig(remoteConfig) { consent.state.value.canRequestAds },
+            refreshRemoteConfig = RefreshRemoteConfig(remoteConfig),
             observeOnline = ObserveOnline(connectivity),
         )
     }
@@ -324,16 +324,17 @@ class SplashViewModelTest {
     }
 
     @Test
-    fun remoteConfigFetchSkippedWhenConsentDenies() = vmTest(Rig(canRequestAds = false)) { rig, vm ->
+    fun remoteConfigFetchRunsWhenConsentDenies() = vmTest(Rig(canRequestAds = false)) { rig, vm ->
         vm.events.test {
             advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.TICK_MS * 2)
             runCurrent()
             assertEquals(SplashEvent.Finished, awaitItem()) // splash still completes
             cancelAndIgnoreRemainingEvents()
         }
-        assertEquals(0, rig.remoteConfig.refreshes)
+        assertEquals(1, rig.remoteConfig.refreshes)
     }
 
+    // Ordering, not gating: the splash fetches after the consent step returns.
     @Test
     fun remoteConfigFetchNotStartedWhileConsentIsPending() = vmTest(Rig(consentMode = ConsentMode.HANGS)) { rig, vm ->
         vm.events.test {

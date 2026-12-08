@@ -38,6 +38,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import com.tm.meow.sudoku.puzzle.ui.components.LocalNavBarOverlap
+import com.tm.meow.sudoku.puzzle.ui.components.LocalOverlayHost
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayHost
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -271,9 +273,11 @@ fun AppNavHost(
             navController.tabTo(Routes.SETTINGS)
         },
     )
+    // In-screen dialogs draw here, after the chrome, so their scrim covers the nav bar too.
+    val overlayHost = remember { OverlayHost() }
     Box(modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-    CompositionLocalProvider(LocalNavBarOverlap provides homeOverlap) {
+    CompositionLocalProvider(LocalNavBarOverlap provides homeOverlap, LocalOverlayHost provides overlayHost) {
     NavHost(
         navController = navController,
         startDestination = Routes.SPLASH,
@@ -439,5 +443,6 @@ fun AppNavHost(
         )
     }
     }
+    overlayHost.Layers()
     }
 }

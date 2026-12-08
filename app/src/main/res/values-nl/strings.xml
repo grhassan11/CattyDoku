@@ -73,7 +73,7 @@
     <string name="play_reminder_title_10">😺 Tijd voor trillende snorharen</string>
     <string name="play_reminder_body_10">De katten zijn onrustig. Kun jij ze allemaal een plekje geven?</string>
 
-    <string name="streak_title">Dagelijkse reeks</string>
+    <string name="streak_title">Reeks</string>
     <string name="streak_current_label">Huidige reeks</string>
     <string name="streak_best_chip">Beste reeks: %1$d</string>
     <string name="streak_last_30">Laatste 30 dagen</string>
@@ -302,8 +302,8 @@
     <string name="settings_group_support">Support &amp; juridisch</string>
     <string name="settings_group_general">Algemeen</string>
     <string name="language_row_label">Taal</string>
-    <string name="language_title">Taal</string>
-    <string name="language_confirm">Bevestigen</string>
+    <string name="language_title">App-taal</string>
+    <string name="language_confirm">Toepassen</string>
     <string name="language_close">Taalkeuze sluiten</string>
     <string name="language_selected">Geselecteerd</string>
     <string name="settings_music">Muziek</string>
@@ -435,6 +435,7 @@
     <string name="level_sheet_best_score">Beste score</string>
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">Spelen</string>
+    <string name="level_sheet_play_now">Nu spelen</string>
     <string name="level_sheet_replay">Opnieuw spelen</string>
     <string name="level_sheet_resume">Hervatten</string>
     <string name="level_sheet_restart">Opnieuw starten</string>
@@ -443,6 +444,7 @@
     <string name="exit_remove_ads">Advertenties verwijderen</string>
     <string name="exit_sheet_exit">Afsluiten</string>
     <string name="sudoku_entry_title">CATTY SUDOKU</string>
+    <string name="sudoku_heading_title">Sudoku</string>
     <string name="sudoku_back">Terug</string>
     <string name="sudoku_choose_difficulty">Kies je moeilijkheid</string>
     <string name="sudoku_tier_easy">Makkelijk</string>

@@ -80,7 +80,7 @@ class ReconnectUseCasesTest {
         var preloads = 0
         val recover = RecoverAfterReconnect(
             consent, ads, tracker,
-            RefreshRemoteConfig(rc) { consent.state.value.canRequestAds },
+            RefreshRemoteConfig(rc),
             preloadAds = { preloads++ },
             connectivity = net,
         )
@@ -106,13 +106,13 @@ class ReconnectUseCasesTest {
     }
 
     @Test
-    fun consentDenied_noInit_noConfigFetch_noPreload() = runTest {
+    fun consentDenied_noInit_noPreload_configStillFetched() = runTest {
         val r = Rig(online = false, grant = false)
         r.consent.gatherConsent()
         r.net.flow.value = true
         assertTrue(r.recover.run()) // gathered, nothing left to do
         assertEquals(0, r.ads.inits)
-        assertEquals(0, r.rc.refreshes)
+        assertEquals(1, r.rc.refreshes)
         assertEquals(0, r.preloads)
     }
 

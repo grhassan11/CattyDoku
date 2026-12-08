@@ -1,6 +1,7 @@
 package com.tm.meow.sudoku.puzzle.ui.screens.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,6 +36,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,7 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.language.AppLanguage
+import com.tm.meow.sudoku.puzzle.ui.components.AboveChrome
 import com.tm.meow.sudoku.puzzle.ui.components.DialogScrim
+import com.tm.meow.sudoku.puzzle.ui.components.IconArt
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.components.LocalAudioController
 import com.tm.meow.sudoku.puzzle.ui.components.PillButton
@@ -79,78 +83,80 @@ internal fun LanguageDialog(
     var pendingTag by rememberSaveable { mutableStateOf(currentTag) }
     BackHandler(onBack = onDismiss)
 
-    DialogScrim(Modifier.semantics { paneTitle = title }, onClick = onDismiss) {
-        val absorb = remember { MutableInteractionSource() }
-        Column(
-            Modifier
-                .padding(horizontal = 24.dp, vertical = 24.dp)
-                .widthIn(max = 380.dp)
-                .fillMaxWidth()
-                .heightIn(max = 600.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(BodyFill)
-                // Taps inside the card must not reach the scrim (which dismisses).
-                .clickable(interactionSource = absorb, indication = null, onClick = {}),
-        ) {
-            Box(
-                Modifier.fillMaxWidth().background(GameColors.ScreenBackground).height(64.dp),
-                contentAlignment = Alignment.Center,
+    AboveChrome {
+        DialogScrim(Modifier.semantics { paneTitle = title }, onClick = onDismiss) {
+            val absorb = remember { MutableInteractionSource() }
+            Column(
+                Modifier
+                    .padding(horizontal = 24.dp, vertical = 24.dp)
+                    .widthIn(max = 380.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = 600.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(BodyFill)
+                    // Taps inside the card must not reach the scrim (which dismisses).
+                    .clickable(interactionSource = absorb, indication = null, onClick = {}),
             ) {
-                Text(
-                    text = title,
-                    modifier = Modifier.padding(horizontal = 56.dp).semantics { heading() },
-                    color = GameColors.Title,
-                    fontFamily = FredokaFamily,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
                 Box(
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .size(56.dp)
-                        .semantics { contentDescription = closeDescription }
-                        .clickable(onClick = onDismiss),
+                    Modifier.fillMaxWidth().background(GameColors.ScreenBackground).height(64.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    IconImage(R.drawable.ic_close, size = 22.dp, tint = GameColors.Body)
-                }
-            }
-
-            // Open with the selected row in view (2 rows of context above). Initial index = no first-frame jump.
-            val listState = rememberLazyListState(
-                initialFirstVisibleItemIndex = (languages.indexOfFirst { it.tag == pendingTag } - 2).coerceAtLeast(0),
-            )
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .scrollHint(listState),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 16.dp, end = 22.dp, top = 12.dp, bottom = 8.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(languages, key = { it.tag }) { language ->
-                    val selected = language.tag == pendingTag
-                    LanguageRow(
-                        language = language,
-                        selected = selected,
-                        selectedText = selectedText,
-                        onClick = {
-                            if (!selected) audio?.playUiTap()
-                            pendingTag = language.tag
-                        },
+                    Text(
+                        text = title,
+                        modifier = Modifier.padding(horizontal = 56.dp).semantics { heading() },
+                        color = GameColors.Title,
+                        fontFamily = FredokaFamily,
+                        fontSize = if (title.length > 13) 22.sp else 28.sp, // longer translations stay on one line
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(56.dp)
+                            .semantics { contentDescription = closeDescription }
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        IconImage(R.drawable.ic_close, size = 22.dp, tint = GameColors.Body)
+                    }
                 }
-            }
 
-            PillButton(
-                text = stringResource(R.string.language_confirm),
-                onClick = { onConfirm(pendingTag) },
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 18.dp),
-            )
+                // Open with the selected row in view (2 rows of context above). Initial index = no first-frame jump.
+                val listState = rememberLazyListState(
+                    initialFirstVisibleItemIndex = (languages.indexOfFirst { it.tag == pendingTag } - 2).coerceAtLeast(0),
+                )
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .scrollHint(listState),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        start = 16.dp, end = 22.dp, top = 12.dp, bottom = 8.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(languages, key = { it.tag }) { language ->
+                        val selected = language.tag == pendingTag
+                        LanguageRow(
+                            language = language,
+                            selected = selected,
+                            selectedText = selectedText,
+                            onClick = {
+                                if (!selected) audio?.playUiTap()
+                                pendingTag = language.tag
+                            },
+                        )
+                    }
+                }
+
+                PillButton(
+                    text = stringResource(R.string.language_confirm),
+                    onClick = { onConfirm(pendingTag) },
+                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 18.dp),
+                )
+            }
         }
     }
 }
@@ -172,10 +178,12 @@ private fun LanguageRow(
             .background(if (selected) SelectedFill else UnselectedFill)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { if (selected) stateDescription = selectedText }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Decorative: the language names next to it carry the meaning.
+        Image(painterResource(IconArt.flagFor(language.tag)), contentDescription = null, modifier = Modifier.size(40.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = language.nativeName,

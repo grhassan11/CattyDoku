@@ -16,7 +16,7 @@ import kotlinx.coroutines.sync.Mutex
  * ad preloads were skipped or failed. When the network is back this redoes, in the canonical order and single-flight:
  *  1. UMP consent gather, only if the earlier one never completed an info update ([AdSessionTracker.consentGatherPending]);
  *  2. ads SDK init, only if consent allows and the SDK is not up (repo init is mutex-guarded + idempotent; adapters init inside it);
- *  3. Remote Config fetch + activate (consent-gated by [refreshRemoteConfig]; the repo makes it idempotent). A late activation replaces
+ *  3. Remote Config fetch + activate (not consent-gated; the repo makes it idempotent). A late activation replaces
  *     the repository snapshot, so live consumers (AdPolicySource) apply it to the next decision (see RemoteConfigRepository);
  *  4. [preloadAds] (interstitial + app-open; each use case keeps its own consent / Remove Ads / offline / kill-switch gates).
  * Native slots and the rewarded surface are state-driven (they collect connectivity / consent / SDK init) and need no kick here.

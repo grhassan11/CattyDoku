@@ -65,7 +65,7 @@ class RetryAdsInit(private val gather: GatherConsentAndInitAds) {
 /**
  * Fallback for a launch that skips the in-app splash: after process death the nav back stack is restored (e.g. Home / Game)
  * and the splash, which normally runs [GatherConsentAndInitAds], is not on it. Runs the same startup step (UMP consent, then
- * ads init, then the consent-gated Remote Config fetch) unless it already started this process. Idempotent; never throws.
+ * ads init, then the Remote Config fetch) unless it already started this process. Idempotent; never throws.
  * App Open needs only consent + SDK init (no start-flow gate).
  */
 class EnsureConsentAndAdsInit(

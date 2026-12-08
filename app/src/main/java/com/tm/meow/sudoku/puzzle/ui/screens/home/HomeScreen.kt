@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -120,6 +119,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onRemoveAds: () -> Unit = {},
     onRestartLevel: (Int) -> Unit = {},
+    onLanguage: () -> Unit = {},
+    languageTag: String = "en",
 ) {
     // Bottom nav bar + native ad are hosted OUTSIDE the NavHost (AppNavHost chrome), which owns the bottom inset: content keeps status bar + side insets.
     val contentInsets = WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
@@ -178,6 +179,11 @@ fun HomeScreen(
                 // Controls + sticky tabs stacked over the full-height world backdrop, so the tabs row sits on the environment.
                 Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
+                // The badge is as wide as its translated title needs, up to a cap that leaves the profile chip some room.
+                val badgeLayout = rememberRemoveAdsBadgeLayout(
+                    title = stringResource(R.string.home_remove_ads),
+                    maxWidth = (screenWidth - 144.dp).coerceAtMost(240.dp),
+                )
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -187,13 +193,13 @@ fun HomeScreen(
                 ) {
                     Spacer(Modifier.height(gap))
                     // Top row (same 56dp height the old streak chip row had, so the world pill + trail band do not shift): profile chip
-                    // top-left. Width is capped so it never runs under the Remove ads badge (120dp wide, top-right, 8dp from the edge).
+                    // top-left. Width is capped so it never runs under the Remove ads badge (top-right, 8dp from the edge).
                     Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp), contentAlignment = Alignment.CenterStart) {
                         if (profile != null) {
                             ProfileChip(
                                 profile = profile,
                                 onClick = onProfileClick,
-                                modifier = Modifier.widthIn(max = (screenWidth - 32.dp - 136.dp).coerceAtLeast(96.dp)),
+                                modifier = Modifier.widthIn(max = (screenWidth - 32.dp - (badgeLayout.width + 16.dp)).coerceAtLeast(96.dp)),
                             )
                         }
                     }
@@ -201,7 +207,15 @@ fun HomeScreen(
                     // 48 dp minimum height so the trail band does not shift while the pill is not yet shown.
                     Spacer(Modifier.height(gap))
                     Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp), contentAlignment = Alignment.Center) {
-                        WorldNameLabel(worldIndex = { worldIndex })
+                        // Capped so a long world name never runs under the language button (right edge, same row).
+                        WorldNameLabel(worldIndex = { worldIndex }, modifier = Modifier.widthIn(max = screenWidth - 144.dp))
+                        // Language shortcut: same row, right edge.
+                        LanguageButton(
+                            languageTag = languageTag,
+                            onClick = onLanguage,
+                            size = if (compact) 34.dp else 36.dp,
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                        )
                     }
                     // Trail band: transparent, just measured. The map draws its trail + nodes inside it.
                     Spacer(
@@ -221,7 +235,7 @@ fun HomeScreen(
                 // scope marker rejects it. A plain alpha fade does the same job.
                 val badgeAlpha by animateFloatAsState(if (state.removeAdsBadgeVisible) 1f else 0f, label = "removeAdsBadgeAlpha")
                 if (badgeAlpha > 0f) {
-                    RemoveAdsBadge(onClick = onRemoveAds, modifier = Modifier
+                    RemoveAdsBadge(layout = badgeLayout, onClick = onRemoveAds, modifier = Modifier
                         .align(Alignment.TopEnd)
                         .windowInsetsPadding(contentInsets)
                         .padding(end = 8.dp, top = gap)
@@ -395,11 +409,11 @@ internal fun ShopButton(onClick: () -> Unit, modifier: Modifier = Modifier, boxS
 }
 
 /**
- * Floating "Remove ads" badge (`IconArt.RemoveAds`, 120x56 dp pill image with baked-in English text, >= 48 dp touch target). Opens the Play
+ * Floating "Remove ads" badge ([RemoveAdsBadgeArt], 56 dp high and as wide as its title needs, translated lettering, >= 48 dp touch target). Opens the Play
  * sheet for the Forever product directly.
  */
 @Composable
-private fun RemoveAdsBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun RemoveAdsBadge(layout: RemoveAdsBadgeLayout, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val description = stringResource(R.string.home_remove_ads)
     val tapClick = rememberTapClick(onClick)
     val source = remember { MutableInteractionSource() }
@@ -407,12 +421,41 @@ private fun RemoveAdsBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .size(width = 120.dp, height = 56.dp)
+            .size(width = layout.width, height = RemoveAdsBadgeHeight)
             .semantics { contentDescription = description }
             .clickable(interactionSource = source, indication = ripple(bounded = false), role = Role.Button, onClick = tapClick),
         contentAlignment = Alignment.Center,
     ) {
-        // Untinted pill art (320x150 WebP, ~2.13:1) with "REMOVE ADS" baked in; Fit keeps the aspect.
-        Image(painterResource(IconArt.RemoveAds), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        RemoveAdsBadgeArt(layout)
     }
 }
+
+/** Flag of the app language in effect (`IconArt.flagFor`) with a white stroke and drop shadow. Opens the app language dialog. */
+@Composable
+private fun LanguageButton(languageTag: String, onClick: () -> Unit, size: Dp, modifier: Modifier = Modifier) {
+    val description = stringResource(R.string.language_title)
+    val tapClick = rememberTapClick(onClick)
+    val source = remember { MutableInteractionSource() }
+    val scale = rememberPressScale(source)
+    Box(
+        modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .size(48.dp) // touch target only, nothing drawn; [size] is the flag inside it
+            .semantics { contentDescription = description }
+            .clickable(interactionSource = source, indication = ripple(bounded = false, radius = 24.dp), role = Role.Button, onClick = tapClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painterResource(IconArt.flagFor(languageTag)),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .size(size + FlagStroke * 2)
+                .shadow(6.dp, CircleShape)
+                .background(GameColors.Card) // shows only as the white stroke around the round art
+                .padding(FlagStroke),
+        )
+    }
+}
+
+private val FlagStroke = 2.dp

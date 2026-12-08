@@ -17,7 +17,7 @@ import com.tm.meow.sudoku.puzzle.domain.usecase.RefreshRemoteConfig
 import com.tm.meow.sudoku.puzzle.domain.usecase.ResolveStartLevel
 import com.tm.meow.sudoku.puzzle.domain.usecase.ShowAppOpenOnSplash
 import com.tm.meow.sudoku.puzzle.domain.usecase.SplashAdOutcome
-import com.tm.meow.sudoku.puzzle.domain.usecase.SplashTelemetry
+import com.tm.meow.sudoku.puzzle.domain.usecase.SplashEventLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -67,7 +67,7 @@ class SplashViewModel @Inject constructor(
     private val preloadNative: PreloadGameNativeAd,
     private val refreshRemoteConfig: RefreshRemoteConfig = RefreshRemoteConfig(NoopRemoteConfigRepository),
     private val observeOnline: ObserveOnline = ObserveOnline(AlwaysOnline),
-    private val telemetry: SplashTelemetry = SplashTelemetry(),
+    private val splashEvents: SplashEventLogger = SplashEventLogger(),
 ) : ViewModel() {
 
     private val eventChannel = Channel<SplashEvent>(Channel.BUFFERED)
@@ -95,14 +95,14 @@ class SplashViewModel @Inject constructor(
         var elapsed = 0L
         showAppOpenOnSplash.onSplashStart() // resume app-open blocked from here until the finally below
         try {
-            telemetry.step("start", elapsed)
+            splashEvents.step("start", elapsed)
             val offline = try {
                 !observeOnline().value
             } catch (t: Throwable) {
                 false
             }
             if (offline) {
-                telemetry.offline()
+                splashEvents.offline()
                 eventChannel.trySend(SplashEvent.Offline)
             }
             // Tutorial done = a returning launch (short minimum). A read failure counts as first launch.
@@ -129,10 +129,10 @@ class SplashViewModel @Inject constructor(
                 } catch (t: Throwable) {
                     // fail open: ads stay off
                 }
-                telemetry.step("consent_done", elapsed)
-                // Remote Config: consent is resolved, so the consent-gated fetch may start. Await it briefly BEFORE the first policy
-                // read below, so a freshly published value applies on this very launch. Bounded (RC_AWAIT_MS), skipped offline /
-                // without consent; timeout or failure = cached / default values. Inside the consent job: covered by MAX_MS.
+                splashEvents.step("consent_done", elapsed)
+                // Remote Config: fetched whatever UMP answered. Await it briefly BEFORE the first policy read below, so a freshly
+                // published value applies on this very launch. Bounded (RC_AWAIT_MS), not awaited offline; timeout or failure =
+                // cached / default values. Inside the consent job: covered by MAX_MS.
                 try {
                     refreshRemoteConfig.awaitFirst(SplashTiming.RC_AWAIT_MS)
                 } catch (e: CancellationException) {
@@ -140,7 +140,7 @@ class SplashViewModel @Inject constructor(
                 } catch (t: Throwable) {
                     // defaults stay
                 }
-                telemetry.step("rc_done", elapsed)
+                splashEvents.step("rc_done", elapsed)
                 // Consent + SDK init done: start the splash app-open load now, in parallel with the min splash / warm-up.
                 // Gated inside (RC flags, Remove Ads, offline, consent, SDK), idempotent, never throws.
                 showAppOpenOnSplash.preload(firstSession)
@@ -161,7 +161,7 @@ class SplashViewModel @Inject constructor(
                 // A tick during which the app went to the background, or the user reads the consent form, is not counted.
                 elapsed += SplashTiming.countedTickMs(foreground.value, isConsentFormShowing())
             }
-            telemetry.step("gate_done", elapsed)
+            splashEvents.step("gate_done", elapsed)
             // Splash app-open: wait (foreground time, rest of the 15 s budget, floor 5 s) + show. Returns when dismissed / failed /
             // skipped / timed out; Finished only follows, so Home / Tutorial never appears under the ad. Never throws.
             val outcome = try {
@@ -171,7 +171,7 @@ class SplashViewModel @Inject constructor(
             } catch (t: Throwable) {
                 SplashAdOutcome.ERROR
             }
-            telemetry.adOutcome(outcome, firstSession, elapsed)
+            splashEvents.adOutcome(outcome, firstSession, elapsed)
             // The shared bottom native ad (LEVELS_HOME placement; one slot for all tabs) into the app-wide cache, started only AFTER the app-open step so the requests never
             // compete (the app-open load must win). Each gated inside the use case. Not awaited; Home joins an in-flight one.
             try {
@@ -179,7 +179,7 @@ class SplashViewModel @Inject constructor(
             } catch (t: Throwable) {
                 // best effort: Home loads by itself
             }
-            telemetry.done(elapsed, returning)
+            splashEvents.done(elapsed, returning)
         } finally {
             // Normal end, error or cancellation (Activity finished): late splash ad destroyed, resume app-open allowed again.
             showAppOpenOnSplash.onSplashEnd()

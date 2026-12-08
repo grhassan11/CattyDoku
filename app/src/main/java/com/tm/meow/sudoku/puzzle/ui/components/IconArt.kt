@@ -76,6 +76,26 @@ object IconArt {
     /** Remove-ads pill badge (WebP 320x150, alpha, drawable-nodpi, contains English "REMOVE ADS" text). Render via Image Fit, never tinted. Used by the Home Remove Ads badge. */
     @DrawableRes val RemoveAds: Int = R.drawable.ic_remove_ads_badge
 
+    /**
+     * Round flag badge (WebP 160 px, alpha, drawable-nodpi) for an app language tag: Home shortcut and language dialog.
+     * Never tinted. New language: add it here and in preloadScreenArt. Unknown tags get the English flag.
+     */
+    @DrawableRes
+    fun flagFor(languageTag: String): Int = when (languageTag) {
+        "ja" -> R.drawable.ic_flag_ja
+        "zh-TW" -> R.drawable.ic_flag_zh_tw
+        "nl" -> R.drawable.ic_flag_nl
+        "de" -> R.drawable.ic_flag_de
+        "ko" -> R.drawable.ic_flag_ko
+        "it" -> R.drawable.ic_flag_it
+        "es" -> R.drawable.ic_flag_es
+        "fr" -> R.drawable.ic_flag_fr
+        "ru" -> R.drawable.ic_flag_ru
+        "tr" -> R.drawable.ic_flag_tr
+        "pt" -> R.drawable.ic_flag_pt
+        else -> R.drawable.ic_flag_en
+    }
+
     /** Store / shop (WebP, drawable-nodpi, colour). Render via [DownsampledIconImage], never tinted. */
     @DrawableRes val Store: Int = R.drawable.ic_store
 

@@ -28,15 +28,9 @@
             android:value="${admobAppId}" />
 
         <!--
-            Firebase (phase 10): ALL collection OFF by default. TelemetryConsentObserver enables Analytics / Crashlytics at
-            runtime only after UMP consent allows it. Consent-mode defaults are denied until then.
+            Firebase: Analytics / Crashlytics collect from process start (SDK defaults, so no meta-data here), so every
+            install logs first_open. The app sets no consent-mode signals itself; UMP does when enabled in AdMob.
         -->
-        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
-        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false" />
-        <meta-data android:name="google_analytics_default_allow_analytics_storage" android:value="false" />
-        <meta-data android:name="google_analytics_default_allow_ad_storage" android:value="false" />
-        <meta-data android:name="google_analytics_default_allow_ad_user_data" android:value="false" />
-        <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
 
         <!-- Per-app language: API < 33 persists the chosen locale for AppCompat (API 33+ uses the system store). -->
         <service

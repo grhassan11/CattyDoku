@@ -57,12 +57,12 @@ private val CoreWidth = 14.dp // road body
 
 /** Design reference: screen width the map was drawn for, and the band height its nodes + PLAY tag / stars / lock + number pill need (NodeAbove + NodeBelow). */
 private const val RefWidthDp = 360f
-private const val RefBandDp = 154f
+private const val RefBandDp = 172f
 private const val MinMapScale = 0.7f
 
 /**
  * One scale for the whole map (item pitch, nodes, stars, road width, vertical extents) so trail and nodes always stay in
- * sync: min(width / 360, band / 154), clamped to 0.7..1. Normal phones (>= 360dp wide, band >= 182dp) get exactly 1.
+ * sync: min(width / 360, band / 172), clamped to 0.7..1. Normal phones (>= 360dp wide, band >= 172dp) get exactly 1.
  */
 internal fun mapScale(widthDp: Float, bandDp: Float): Float =
     min(widthDp / RefWidthDp, bandDp / RefBandDp).coerceIn(MinMapScale, 1f)
@@ -75,10 +75,10 @@ private val EdgeGap = 4.dp
 
 /**
  * Room a node needs above / below its art centre: above = half the biggest art (~48) + bob + the PLAY tag / stars arc /
- * lock (~37); below = half the art + bob + the number pill's overhang (~9).
+ * lock (~37); below = half the art + bob + the gap and number pill under it (~28).
  */
 private const val NodeAbove = 92f
-private const val NodeBelow = 62f
+private const val NodeBelow = 80f
 
 private const val AdvanceDelayMs = 350L
 

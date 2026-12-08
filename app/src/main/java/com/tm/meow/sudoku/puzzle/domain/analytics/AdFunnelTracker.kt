@@ -23,7 +23,7 @@ object AdFunnelStep {
 
 /**
  * Pure helper the ad repositories use: logs one funnel event and mirrors the last ad format / state into Crashlytics
- * keys (`last_ad_format`, `last_ad_state`). Never throws. Consent gating lives in the logger.
+ * keys (`last_ad_format`, `last_ad_state`). Never throws.
  */
 class AdFunnelTracker(
     private val analytics: AnalyticsLogger = NoopAnalyticsLogger,
@@ -56,7 +56,7 @@ class AdFunnelTracker(
             crash.setCustomKey("ad_showing_unit", unit)
             crash.setCustomKey("ad_showing_since", sinceMs)
         } catch (t: Throwable) {
-            // telemetry must never affect ads
+            // tracking must never affect ads
         }
     }
     fun clicked(format: String) = emit(AdFunnelStep.CLICKED, format)
@@ -67,7 +67,7 @@ class AdFunnelTracker(
             crash.setCustomKey("last_ad_format", format)
             crash.setCustomKey("last_ad_state", step.removePrefix("ad_"))
         } catch (t: Throwable) {
-            // telemetry must never affect ads
+            // tracking must never affect ads
         }
     }
 }

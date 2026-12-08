@@ -80,10 +80,10 @@ private const val BossCurrentScale = 1.3f
 internal val NodeCellWidth = 112.dp
 internal val NodeCellHeight = 96.dp
 
-// Number pill: cream plate, world-accent (darkened) outline + bold number, overlapping the art's bottom edge.
+// Level pill: cream plate, world-accent (darkened) outline + bold "Level N", just below the art.
 private val PillHeight = 26.dp
 private val PillMinWidth = 36.dp
-private val PillHang = 9.dp // how far the pill's bottom edge sits below the art's bottom edge
+private val PillGap = 2.dp // space between the art's bottom edge and the pill's top edge
 private val PillOutline = 2.5.dp
 private val PillFill = Color(0xFFFFF3E0)
 // TEMP-UNLOCK-300: revert before release (delete this const + the 2 usages below)
@@ -134,8 +134,8 @@ private fun Modifier.bottomAt(dy: Dp): Modifier = layout { measurable, constrain
 }
 
 /**
- * Level node: the world's node art ([WorldTheme.nodeRes]) with the level number in a cream pill overlapping its bottom
- * edge. Done: full colour, 3 stars in a slight arc above (earned gold, rest grey), tappable via [onClick] (opens the
+ * Level node: the world's node art ([WorldTheme.nodeRes]) with the level number in a cream pill below it (also tappable).
+ * Done: full colour, 3 stars in a slight arc above (earned gold, rest grey), tappable via [onClick] (opens the
  * level sheet). Current: 1.2x, pulsing glow, bob, floating PLAY tag above, tappable. Locked (future): art
  * desaturated + dimmed, muted pill, lock icon above, inert. [boss] = level 10 of a world: 1.15x with a warm halo.
  * Content description per state; the tappable art is always >= 48dp. [sizeScale] (0.7..1, from [mapScale]) shrinks art,
@@ -214,7 +214,7 @@ fun LevelNode(
                 contentScale = ContentScale.Fit,
                 colorFilter = if (locked) LockedFilter else null,
             )
-            // Tap target = the whole art box (>= 48dp). Sibling of the pill; the pill has no pointer handlers.
+            // Tap target = the whole art box (>= 48dp). The pill below forwards to the same action.
             if (!locked) {
                 Box(
                     Modifier
@@ -227,7 +227,14 @@ fun LevelNode(
                 locked = locked,
                 theme = theme,
                 sizeScale = sizeScale,
-                modifier = Modifier.align(Alignment.BottomCenter).bottomAt(PillHang * sizeScale),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .bottomAt((PillHeight + PillGap) * sizeScale)
+                    .clearAndSetSemantics { } // the art above is the accessible button
+                    .then(
+                        if (locked) Modifier
+                        else Modifier.clickable(interactionSource = source, indication = null, onClick = tap),
+                    ),
             )
             when (state) {
                 NodeState.Done -> NodeStars(
@@ -269,8 +276,8 @@ fun LevelNode(
 }
 
 /**
- * Cream rounded plate with a dark-purple outline and the level number (Fredoka bold, dark purple). Fixed height,
- * min width, grows for 3+ digits. Muted when [locked]. Decorative: the node description already carries the number.
+ * Cream rounded plate with a dark-purple outline and "Level N" (Fredoka bold, dark purple). Fixed height,
+ * min width, grows with the text. Muted when [locked]. Decorative: the node description already carries the number.
  */
 @Composable
 private fun NumberPill(level: Int, locked: Boolean, theme: WorldTheme, sizeScale: Float, modifier: Modifier = Modifier) {
@@ -278,7 +285,7 @@ private fun NumberPill(level: Int, locked: Boolean, theme: WorldTheme, sizeScale
     // Unlocked: stroke + digits = the world accent, darkened (WorldTheme.numberInk). Locked keeps its muted grey (no world colour on locked nodes).
     val ink = if (locked) PillInkLocked else remember(theme) { theme.numberInk(PillFill) }
     val density = LocalDensity.current
-    val fontSize = with(density) { (16f * sizeScale).dp.toSp() } // dp-based: pill height is fixed, ignore font scale
+    val fontSize = with(density) { (14f * sizeScale).dp.toSp() } // dp-based: pill height is fixed, ignore font scale
     Box(
         modifier
             .height(PillHeight * sizeScale)
@@ -290,7 +297,7 @@ private fun NumberPill(level: Int, locked: Boolean, theme: WorldTheme, sizeScale
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = level.toString(),
+            text = stringResource(R.string.level_sheet_title, level), // "Level 12", translated
             color = ink,
             fontFamily = FredokaFamily,
             fontWeight = FontWeight.Bold,

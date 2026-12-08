@@ -73,7 +73,7 @@
     <string name="play_reminder_title_10">😺 Время дрожащих усов</string>
     <string name="play_reminder_body_10">Коты беспокоятся. Сможешь рассадить их всех?</string>
 
-    <string name="streak_title">Ежедневная серия</string>
+    <string name="streak_title">Серия</string>
     <string name="streak_current_label">Текущая серия</string>
     <string name="streak_best_chip">Лучшая серия: %1$d</string>
     <string name="streak_last_30">Последние 30 дней</string>
@@ -310,8 +310,8 @@
     <string name="settings_group_support">Поддержка и правовая информация</string>
     <string name="settings_group_general">Общие</string>
     <string name="language_row_label">Язык</string>
-    <string name="language_title">Язык</string>
-    <string name="language_confirm">Подтвердить</string>
+    <string name="language_title">Язык приложения</string>
+    <string name="language_confirm">Применить</string>
     <string name="language_close">Закрыть выбор языка</string>
     <string name="language_selected">Выбрано</string>
     <string name="settings_music">Музыка</string>
@@ -443,6 +443,7 @@
     <string name="level_sheet_best_score">Лучший счёт</string>
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">Играть</string>
+    <string name="level_sheet_play_now">Играть сейчас</string>
     <string name="level_sheet_replay">Переиграть</string>
     <string name="level_sheet_resume">Продолжить</string>
     <string name="level_sheet_restart">Заново</string>
@@ -451,6 +452,7 @@
     <string name="exit_remove_ads">Убрать рекламу</string>
     <string name="exit_sheet_exit">Выйти</string>
     <string name="sudoku_entry_title">CATTY SUDOKU</string>
+    <string name="sudoku_heading_title">Судоку</string>
     <string name="sudoku_back">Назад</string>
     <string name="sudoku_choose_difficulty">Выбери сложность</string>
     <string name="sudoku_tier_easy">Легко</string>

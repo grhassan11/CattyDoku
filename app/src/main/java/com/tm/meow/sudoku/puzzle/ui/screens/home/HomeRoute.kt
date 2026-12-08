@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.billing.BillingFailure
 import com.tm.meow.sudoku.puzzle.domain.engine.DailyRules
+import com.tm.meow.sudoku.puzzle.domain.language.AppLanguages
 import com.tm.meow.sudoku.puzzle.ui.components.LocalNavBarOverlap
 import com.tm.meow.sudoku.puzzle.ui.components.rememberDailyTap
 import com.tm.meow.sudoku.puzzle.ui.screens.profile.EditNameDialog
@@ -32,6 +33,8 @@ import com.tm.meow.sudoku.puzzle.ui.screens.profile.ProfileSheet
 import com.tm.meow.sudoku.puzzle.ui.screens.profile.ProfileViewModel
 import com.tm.meow.sudoku.puzzle.ui.screens.rate.RateUsHost
 import com.tm.meow.sudoku.puzzle.ui.screens.rate.RateUsViewModel
+import com.tm.meow.sudoku.puzzle.ui.screens.settings.LanguageDialog
+import com.tm.meow.sudoku.puzzle.ui.screens.settings.LanguageViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -50,6 +53,7 @@ fun HomeRoute(
     rateUsViewModel: RateUsViewModel = hiltViewModel(),
     notificationAskViewModel: NotificationAskViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
+    languageViewModel: LanguageViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -84,6 +88,7 @@ fun HomeRoute(
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         viewModel.refresh()
+        languageViewModel.refresh() // may have changed in Settings or the system per-app picker
         // Home is a safe boundary for the one-time Rate us prompt. Short delay: a resume App Open ad (if any) starts
         // first, and the policy then sees it (full-screen flag / ad gap) and holds the prompt back.
         scope.launch {
@@ -111,6 +116,8 @@ fun HomeRoute(
     var showProfile by rememberSaveable { mutableStateOf(false) }
     var showEditName by rememberSaveable { mutableStateOf(false) }
     var showExit by rememberSaveable { mutableStateOf(false) }
+    var showLanguage by rememberSaveable { mutableStateOf(false) }
+    val languageTag by languageViewModel.languageTag.collectAsStateWithLifecycle()
     BackHandler(enabled = !showExit && state.levelSheet == null && !showProfile) { showExit = true }
 
     val onDailyClick = rememberDailyTap(state.daily, snackbarHostState, onPlayDaily)
@@ -133,6 +140,8 @@ fun HomeRoute(
         onProfileClick = { showProfile = true },
         bottomOverlap = LocalNavBarOverlap.current,
         onRemoveAds = viewModel::onRemoveAdsClick,
+        onLanguage = { showLanguage = true },
+        languageTag = languageTag,
         modifier = Modifier.fillMaxSize(),
     )
     profile?.let { p ->
@@ -154,6 +163,18 @@ fun HomeRoute(
                 onDismiss = { showEditName = false },
             )
         }
+    }
+    if (showLanguage) {
+        LanguageDialog(
+            languages = AppLanguages.ALL,
+            currentTag = languageTag,
+            onConfirm = { tag ->
+                // Close first: applying the locale recreates the activity, and the dialog flag is saved state.
+                showLanguage = false
+                languageViewModel.onLanguageConfirmed(tag)
+            },
+            onDismiss = { showLanguage = false },
+        )
     }
     // One-time Rate us dialog (last child = on top of Home).
     RateUsHost(rateUsViewModel, snackbarHostState)

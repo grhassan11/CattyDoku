@@ -2,7 +2,7 @@ package com.tm.meow.sudoku.puzzle.domain.crash
 
 /**
  * Crash reporting seam. Impl never throws. Keep messages and keys free of PII and secrets (they ship in release).
- * Collection is OFF until [setCollectionEnabled] is called by the consent gate.
+ * Collection is on from process start.
  */
 interface CrashReporter {
     fun setCollectionEnabled(enabled: Boolean)

@@ -117,7 +117,6 @@ class HomeViewModelTest {
     private class RecordingLogger : com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsLogger {
         val events = mutableListOf<com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsEvent>()
         override fun log(event: com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsEvent) { events += event }
-        override fun applyConsent(a: Boolean, b: Boolean, c: Boolean, d: Boolean) = Unit
         override fun setUserProperty(name: String, value: String?) = Unit
     }
 
@@ -368,7 +367,7 @@ class HomeViewModelTest {
     @Test
     fun ctaLabelCompletedKeepsReplayEvenWithSave() {
         val base = LevelSheetUi(1, 1, 4, com.tm.meow.sudoku.puzzle.domain.model.LevelDifficulty.Easy, false, 0, null, null)
-        assertEquals(com.tm.meow.sudoku.puzzle.R.string.level_sheet_play, ctaLabel(base))
+        assertEquals(com.tm.meow.sudoku.puzzle.R.string.level_sheet_play_now, ctaLabel(base))
         assertEquals(com.tm.meow.sudoku.puzzle.R.string.level_sheet_resume, ctaLabel(base.copy(resumable = true)))
         assertEquals(
             com.tm.meow.sudoku.puzzle.R.string.level_sheet_replay,

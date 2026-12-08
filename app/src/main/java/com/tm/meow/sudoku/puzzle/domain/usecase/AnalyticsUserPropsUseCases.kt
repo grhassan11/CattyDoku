@@ -3,8 +3,6 @@ package com.tm.meow.sudoku.puzzle.domain.usecase
 import com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsLogger
 import com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsUserProps
 import com.tm.meow.sudoku.puzzle.domain.billing.AdsRemovedRepository
-import com.tm.meow.sudoku.puzzle.domain.consent.ConsentRepository
-import com.tm.meow.sudoku.puzzle.domain.consent.TelemetryConsentPolicy
 import com.tm.meow.sudoku.puzzle.domain.engine.StreakCalculator
 import com.tm.meow.sudoku.puzzle.domain.model.StreakInfo
 import com.tm.meow.sudoku.puzzle.domain.notification.NotificationStatus
@@ -28,13 +26,12 @@ object NoopUserPropsSync : UserPropsSync {
 }
 
 /**
- * Snapshot of player state pushed to GA4 as user properties (18 of the 25 custom dimensions). Skipped entirely unless
- * analytics consent allows it. `payer` comes from the persisted flag that
+ * Snapshot of player state pushed to GA4 as user properties (17 of the 25 custom dimensions). Not consent-gated.
+ * `payer` comes from the persisted flag that
  * [com.tm.meow.sudoku.puzzle.domain.billing.PurchaseProcessor] writes on a fresh purchase (set only when true; GA4 keeps it). Never throws (except cancellation).
  */
 class SyncAnalyticsUserProperties(
     private val analytics: AnalyticsLogger,
-    private val consent: ConsentRepository,
     private val flags: AppFlagsRepository,
     private val progress: ProgressRepository,
     private val sudoku: SudokuRepository,
@@ -46,7 +43,6 @@ class SyncAnalyticsUserProperties(
 ) : UserPropsSync {
 
     override suspend fun sync() {
-        if (!consent.state.value.analyticsAllowed) return
         try {
             val f = flags.flags.first()
             val won = progress.observeAll().first().size
@@ -69,7 +65,6 @@ class SyncAnalyticsUserProperties(
             set(AnalyticsUserProps.TUTORIAL_DONE, flag(f.tutorialDone))
             set(AnalyticsUserProps.NOTIF_ENABLED, flag(notifications.areEnabled()))
             set(AnalyticsUserProps.APP_LANGUAGE, language().tag)
-            set(AnalyticsUserProps.CONSENT_STATE, TelemetryConsentPolicy.statusLabel(consent.state.value))
             set(AnalyticsUserProps.LEVELS_BUCKET, levelsBucket(won))
             f.installDateEpochDay?.let { set(AnalyticsUserProps.INSTALL_DAYS, installBucket(time.todayEpochDay() - it)) }
             if (f.payer) set(AnalyticsUserProps.PAYER, "1") // sticky: only ever set, never cleared

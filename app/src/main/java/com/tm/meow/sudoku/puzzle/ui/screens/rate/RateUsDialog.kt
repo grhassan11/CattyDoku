@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.tm.meow.sudoku.puzzle.R
+import com.tm.meow.sudoku.puzzle.ui.components.AboveChrome
 import com.tm.meow.sudoku.puzzle.ui.components.DialogScrim
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
@@ -39,31 +40,33 @@ internal fun RateUsDialog(
     val closeDescription = stringResource(R.string.reward_dialog_close)
     BackHandler(onBack = onClose)
 
-    DialogScrim(Modifier.semantics { paneTitle = title }, onClick = onClose) {
-        val absorb = remember { MutableInteractionSource() }
-        Column(
-            Modifier
-                .padding(horizontal = 24.dp)
-                .widthIn(max = 340.dp)
-                .fillMaxWidth()
-                .background(GameColors.Card, RoundedCornerShape(28.dp))
-                // Taps inside the card must not reach the scrim (which dismisses).
-                .clickable(interactionSource = absorb, indication = null, onClick = {})
-                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                Box(
-                    Modifier
-                        .size(48.dp)
-                        .semantics { contentDescription = closeDescription }
-                        .clickable(role = Role.Button, onClick = onClose),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    IconImage(R.drawable.ic_close, size = 20.dp, tint = GameColors.Body)
+    AboveChrome {
+        DialogScrim(Modifier.semantics { paneTitle = title }, onClick = onClose) {
+            val absorb = remember { MutableInteractionSource() }
+            Column(
+                Modifier
+                    .padding(horizontal = 24.dp)
+                    .widthIn(max = 340.dp)
+                    .fillMaxWidth()
+                    .background(GameColors.Card, RoundedCornerShape(28.dp))
+                    // Taps inside the card must not reach the scrim (which dismisses).
+                    .clickable(interactionSource = absorb, indication = null, onClick = {})
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .semantics { contentDescription = closeDescription }
+                            .clickable(role = Role.Button, onClick = onClose),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        IconImage(R.drawable.ic_close, size = 20.dp, tint = GameColors.Body)
+                    }
                 }
+                RateUsContent(onStarSelected = onStarSelected)
             }
-            RateUsContent(onStarSelected = onStarSelected)
         }
     }
 }

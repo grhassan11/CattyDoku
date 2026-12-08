@@ -10,7 +10,6 @@ class AdFunnelTrackerTest {
     private class Recorder : AnalyticsLogger {
         val events = mutableListOf<AnalyticsEvent>()
         override fun log(event: AnalyticsEvent) { events += event }
-        override fun applyConsent(a: Boolean, b: Boolean, c: Boolean, d: Boolean) = Unit
         override fun setUserProperty(name: String, value: String?) = Unit
     }
 

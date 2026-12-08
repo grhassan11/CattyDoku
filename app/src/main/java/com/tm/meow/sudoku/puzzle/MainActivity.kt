@@ -93,7 +93,7 @@ class MainActivity : AppCompatActivity() { // AppCompat: per-app language recrea
         logNotificationOpen(intent)
     }
 
-    /** One `notification_open` per tap: the extra is removed once read, so re-delivery of the same intent logs nothing. */
+    /** One `notification_tapped` per tap: the extra is removed once read, so re-delivery of the same intent logs nothing. */
     private fun logNotificationOpen(intent: Intent?) {
         val type = intent?.getStringExtra(NotificationType.EXTRA_KEY) ?: return
         intent.removeExtra(NotificationType.EXTRA_KEY)

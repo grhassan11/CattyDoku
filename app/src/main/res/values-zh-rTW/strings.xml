@@ -73,7 +73,7 @@
     <string name="play_reminder_title_10">😺 鬍鬚抖動的時間到了</string>
     <string name="play_reminder_body_10">貓咪們坐不住了。你能讓牠們全都入座嗎？</string>
 
-    <string name="streak_title">每日連續紀錄</string>
+    <string name="streak_title">連續紀錄</string>
     <string name="streak_current_label">目前連續紀錄</string>
     <string name="streak_best_chip">最佳紀錄：%1$d</string>
     <string name="streak_last_30">最近30天</string>
@@ -298,8 +298,8 @@
     <string name="settings_group_support">支援與法律</string>
     <string name="settings_group_general">一般</string>
     <string name="language_row_label">語言</string>
-    <string name="language_title">語言</string>
-    <string name="language_confirm">確認</string>
+    <string name="language_title">應用程式語言</string>
+    <string name="language_confirm">套用</string>
     <string name="language_close">關閉語言選單</string>
     <string name="language_selected">已選取</string>
     <string name="settings_music">音樂</string>
@@ -431,6 +431,7 @@
     <string name="level_sheet_best_score">最高分</string>
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">開始</string>
+    <string name="level_sheet_play_now">立即開始</string>
     <string name="level_sheet_replay">重玩</string>
     <string name="level_sheet_resume">繼續</string>
     <string name="level_sheet_restart">重新開始</string>
@@ -439,6 +440,7 @@
     <string name="exit_remove_ads">移除廣告</string>
     <string name="exit_sheet_exit">離開</string>
     <string name="sudoku_entry_title">CATTY SUDOKU</string>
+    <string name="sudoku_heading_title">數獨</string>
     <string name="sudoku_back">返回</string>
     <string name="sudoku_choose_difficulty">選擇難度</string>
     <string name="sudoku_tier_easy">簡單</string>

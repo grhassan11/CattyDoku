@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
+import com.tm.meow.sudoku.puzzle.ui.components.HeadingBanner
 import com.tm.meow.sudoku.puzzle.ui.components.HeadingImage
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.components.contentMaxWidth
@@ -91,7 +92,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 HeadingImage(
-                    R.drawable.settings_heading,
+                    HeadingBanner.SETTINGS,
                     stringResource(R.string.settings_title),
                     Modifier.align(Alignment.CenterHorizontally),
                 )

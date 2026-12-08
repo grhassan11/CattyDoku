@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -31,7 +33,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -39,8 +43,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -50,6 +56,7 @@ import com.tm.meow.sudoku.puzzle.ui.components.Button3D
 import com.tm.meow.sudoku.puzzle.ui.components.ButtonStyle
 import com.tm.meow.sudoku.puzzle.ui.components.DownsampledIconImage
 import com.tm.meow.sudoku.puzzle.ui.components.IconArt
+import com.tm.meow.sudoku.puzzle.ui.components.HeadingBanner
 import com.tm.meow.sudoku.puzzle.ui.components.HeadingImage
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.components.PillButton
@@ -61,6 +68,11 @@ import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
 private val CardShape = RoundedCornerShape(20.dp)
 private val ContentMaxWidth = 420.dp
+private val ContinueTextStyle = TextStyle(
+    fontFamily = FredokaFamily,
+    fontWeight = FontWeight.Bold,
+    shadow = Shadow(Color(0x66000000), Offset(0f, 2f), 3f),
+)
 
 /** Display name of a tier. Shared with the game screen (P3b). */
 @StringRes
@@ -116,31 +128,32 @@ fun SudokuEntryScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // Store / Settings live in the bottom nav bar. Title scrolls with the content; system back still pops to Home.
-                HeadingImage(R.drawable.sudoku_heading, stringResource(R.string.sudoku_entry_title))
+                HeadingImage(HeadingBanner.SUDOKU, stringResource(R.string.sudoku_heading_title))
                 DifficultyCards(state, onPlayTier, Modifier.widthIn(max = ContentMaxWidth))
                 StatsCard(state, tierName, Modifier.widthIn(max = ContentMaxWidth))
             }
             if (state.canContinue) {
                 Column(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + navBarOverlap),
+                    // Small bottom gap only: the nav bar's own top padding (Home icon overhang) already spaces the button from it.
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp + navBarOverlap),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Button3D(
                         onClick = onContinue,
                         modifier = Modifier.fillMaxWidth().widthIn(max = ContentMaxWidth),
                         style = ButtonStyle.Pink,
-                        horizontalPadding = 10.dp,
-                        totalHeight = 74.dp,
+                        horizontalPadding = 22.dp,
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            PillText(stringResource(R.string.sudoku_continue), cappedSp(20f), ButtonStyle.Pink.content, shadow = true)
-                            PillText(
-                                stringResource(R.string.sudoku_continue_detail, state.continueTimer.orEmpty(), tierName),
-                                cappedSp(13f),
-                                ButtonStyle.Pink.content,
-                                shadow = true,
-                            )
-                        }
+                        // One row: "Continue - tier" on the left (shrinks to fit long translations), saved timer on the right.
+                        BasicText(
+                            stringResource(R.string.sudoku_continue_detail, stringResource(R.string.sudoku_continue), tierName),
+                            modifier = Modifier.weight(1f),
+                            style = ContinueTextStyle.copy(color = ButtonStyle.Pink.content, textAlign = TextAlign.Start),
+                            autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = cappedSp(19f), stepSize = 1.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        PillText(state.continueTimer.orEmpty(), cappedSp(18f), ButtonStyle.Pink.content, shadow = true)
                     }
                 }
             } else {

@@ -4,19 +4,9 @@ package com.tm.meow.sudoku.puzzle.domain.analytics
 class RecordingAnalyticsLogger : AnalyticsLogger {
     val events = ArrayList<AnalyticsEvent>()
     val userProps = LinkedHashMap<String, String?>()
-    var lastConsent: List<Boolean>? = null // analytics, adStorage, adUserData, adPersonalization
 
     override fun log(event: AnalyticsEvent) {
         events += event
-    }
-
-    override fun applyConsent(
-        analyticsAllowed: Boolean,
-        adStorageAllowed: Boolean,
-        adUserDataAllowed: Boolean,
-        adPersonalizationAllowed: Boolean,
-    ) {
-        lastConsent = listOf(analyticsAllowed, adStorageAllowed, adUserDataAllowed, adPersonalizationAllowed)
     }
 
     override fun setUserProperty(name: String, value: String?) {

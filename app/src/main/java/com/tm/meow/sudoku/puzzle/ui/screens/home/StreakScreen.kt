@@ -48,6 +48,7 @@ import com.tm.meow.sudoku.puzzle.domain.model.Booster
 import com.tm.meow.sudoku.puzzle.domain.model.MilestoneStatus
 import com.tm.meow.sudoku.puzzle.ui.components.Button3D
 import com.tm.meow.sudoku.puzzle.ui.components.ButtonStyle
+import com.tm.meow.sudoku.puzzle.ui.components.HeadingBanner
 import com.tm.meow.sudoku.puzzle.ui.components.HeadingImage
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.cappedSp
@@ -117,7 +118,7 @@ fun StreakScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(8.dp))
-            HeadingImage(R.drawable.streak_heading, title)
+            HeadingImage(HeadingBanner.STREAK, title)
             Spacer(Modifier.height(8.dp))
             IconImage(R.drawable.ic_yarn_ball, size = 120.dp)
             Spacer(Modifier.height(4.dp))

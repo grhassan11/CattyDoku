@@ -203,7 +203,7 @@ internal fun showsRestart(sheet: LevelSheetUi): Boolean = !sheet.completed && sh
 internal fun ctaLabel(sheet: LevelSheetUi): Int = when {
     sheet.completed -> R.string.level_sheet_replay
     sheet.resumable -> R.string.level_sheet_resume
-    else -> R.string.level_sheet_play
+    else -> R.string.level_sheet_play_now
 }
 
 private fun difficultyLabel(d: LevelDifficulty): Int = when (d) {

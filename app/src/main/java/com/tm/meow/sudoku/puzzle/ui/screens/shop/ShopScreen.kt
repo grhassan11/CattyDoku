@@ -47,6 +47,7 @@ import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.model.Booster
 import com.tm.meow.sudoku.puzzle.ui.components.Button3D
 import com.tm.meow.sudoku.puzzle.ui.components.ButtonStyle
+import com.tm.meow.sudoku.puzzle.ui.components.HeadingBanner
 import com.tm.meow.sudoku.puzzle.ui.components.HeadingImage
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.cappedSp
 import com.tm.meow.sudoku.puzzle.ui.components.contentMaxWidth
@@ -110,9 +111,9 @@ fun ShopScreen(
             ) {
                 item(key = "header") {
                     Column(Modifier.fillMaxWidth()) {
-                        // Striped awning + "Store" sign; the text is baked in, so the title string is its description.
+                        // Striped awning sign with the translated Store title on it.
                         HeadingImage(
-                            R.drawable.store_heading,
+                            HeadingBanner.STORE,
                             stringResource(R.string.shop_title),
                             Modifier.align(Alignment.CenterHorizontally),
                         )

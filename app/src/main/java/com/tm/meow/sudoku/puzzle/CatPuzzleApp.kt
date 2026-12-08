@@ -11,6 +11,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.StrictMode
 import android.view.Choreographer
+import com.google.firebase.FirebaseApp
+import com.google.firebase.analytics.FirebaseAnalytics
 import com.tm.meow.sudoku.puzzle.audio.AudioController
 import com.tm.meow.sudoku.puzzle.data.ads.AppOpenLifecycleObserver
 import com.tm.meow.sudoku.puzzle.data.billing.BillingLifecycleObserver
@@ -22,7 +24,7 @@ import com.tm.meow.sudoku.puzzle.data.notification.SudokuReminderObserver
 import com.tm.meow.sudoku.puzzle.data.platform.CurrentActivityProvider
 import com.tm.meow.sudoku.puzzle.di.IoDispatcher
 import com.tm.meow.sudoku.puzzle.domain.crash.CrashReporter
-import com.tm.meow.sudoku.puzzle.firebase.TelemetryConsentObserver
+import com.tm.meow.sudoku.puzzle.firebase.UserPropsObserver
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import java.util.concurrent.atomic.AtomicBoolean
@@ -35,7 +37,6 @@ import kotlinx.coroutines.launch
 @HiltAndroidApp
 class CatPuzzleApp : Application() {
     @Inject lateinit var currentActivityProvider: CurrentActivityProvider
-        @Inject lateinit var telemetryConsentObserver: TelemetryConsentObserver
     @Inject lateinit var audioController: AudioController
     @Inject lateinit var crashReporter: CrashReporter
     @Inject @field:IoDispatcher lateinit var ioDispatcher: CoroutineDispatcher
@@ -48,6 +49,9 @@ class CatPuzzleApp : Application() {
     // Offline -> online recovery (consent, ads init, Remote Config, preloads); also built after the first frame.
     @Inject lateinit var networkRecoveryObserver: Lazy<NetworkRecoveryObserver>
 
+    // GA4 user properties; after the first frame, so the per-app language is already loaded on API < 33.
+    @Inject lateinit var userPropsObserver: Lazy<UserPropsObserver>
+
     // Reminder schedulers are not needed for the first frame: built and started after it (see runAfterFirstFrame).
     @Inject lateinit var streakReminderObserver: Lazy<StreakReminderObserver>
     @Inject lateinit var dailyReminderObserver: Lazy<DailyReminderObserver>
@@ -59,12 +63,15 @@ class CatPuzzleApp : Application() {
         if (BuildConfig.DEBUG) enableStrictMode()
         // Hilt has injected by now (super.onCreate). Gives UMP / ads wrappers a foreground Activity.
         currentActivityProvider.register(this)
-        // Analytics / Crashlytics stay off until UMP consent allows them (follows every consent change).
-        telemetryConsentObserver.start()
+        // Null without google-services.json: skip, so Firebase stays no-op (see firebase/FirebaseAvailability.kt).
+        FirebaseApp.initializeApp(this)
+        FirebaseAnalytics.getInstance(this).setAnalyticsCollectionEnabled(true)
+        // Also re-enables installs where an older version stored "collection off".
+        crashReporter.setCollectionEnabled(true)
+
         // Background music + SFX owner: Music/Sound settings, process foreground, full-screen-ad silencing.
         audioController.start()
-        // Ordering above is deliberate: ActivityProvider, telemetry (must be collecting before the splash runs gatherConsent,
-        // its drop(1) skips only the fail-closed default), audio.
+        // Ordering above is deliberate: ActivityProvider, then audio.
         runAfterFirstFrame {
             // Resume-only app-open ads (cold start never shows). Needs the ProcessLifecycleOwner (lifecycle-process).
             appOpenObserver.get().start()
@@ -80,6 +87,7 @@ class CatPuzzleApp : Application() {
             sudokuReminderObserver.get().start()
             // Permission granted outside the app (system settings) -> all reminder toggles ON once, on every foreground.
             notificationPermissionObserver.get().start()
+            userPropsObserver.get().start()
             logLastExitReason()
         }
     }

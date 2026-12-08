@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.model.Booster
+import com.tm.meow.sudoku.puzzle.ui.components.AboveChrome
 import com.tm.meow.sudoku.puzzle.ui.components.CatIcon
 import com.tm.meow.sudoku.puzzle.ui.components.Confetti
 import com.tm.meow.sudoku.puzzle.ui.components.DialogScrim
@@ -57,68 +58,70 @@ fun StreakRewardDialog(
     val labels = reward.lines.map { rewardLabel(it) }
     val description = stringResource(R.string.streak_reward_dialog_description, labels.joinToString(", "))
 
-    DialogScrim(modifier.semantics { paneTitle = title }, scrimColor = GameColors.WinScrim) {
-        Confetti()
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() },
-            )
-            Spacer(Modifier.height(16.dp))
-            Box(contentAlignment = Alignment.Center) {
-                Sunburst(Modifier.size(320.dp))
-                Column(
-                    Modifier
-                        .widthIn(max = 320.dp)
-                        .fillMaxWidth()
-                        .background(GameColors.Card, RoundedCornerShape(28.dp))
-                        .padding(horizontal = 24.dp, vertical = 20.dp)
-                        .semantics(mergeDescendants = true) { contentDescription = description },
-                    horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    reward.lines.forEachIndexed { i, line ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.clearAndSetSemantics { },
-                        ) {
-                            RewardBoosterIcon(line.booster, size = 48.dp)
-                            Column {
-                                Text(
-                                    text = "+" + labels[i],
-                                    color = GameColors.Title,
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                if (line.booster == Booster.MOUSE && reward.mouseLocked) {
+    AboveChrome {
+        DialogScrim(modifier.semantics { paneTitle = title }, scrimColor = GameColors.WinScrim) {
+            Confetti()
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Spacer(Modifier.height(16.dp))
+                Box(contentAlignment = Alignment.Center) {
+                    Sunburst(Modifier.size(320.dp))
+                    Column(
+                        Modifier
+                            .widthIn(max = 320.dp)
+                            .fillMaxWidth()
+                            .background(GameColors.Card, RoundedCornerShape(28.dp))
+                            .padding(horizontal = 24.dp, vertical = 20.dp)
+                            .semantics(mergeDescendants = true) { contentDescription = description },
+                        horizontalAlignment = Alignment.Start,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        reward.lines.forEachIndexed { i, line ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clearAndSetSemantics { },
+                            ) {
+                                RewardBoosterIcon(line.booster, size = 48.dp)
+                                Column {
                                     Text(
-                                        text = stringResource(R.string.streak_reward_mouse_locked, reward.mouseUnlockLevel),
-                                        color = GameColors.Body,
-                                        fontSize = 14.sp,
+                                        text = "+" + labels[i],
+                                        color = GameColors.Title,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.Medium,
                                     )
+                                    if (line.booster == Booster.MOUSE && reward.mouseLocked) {
+                                        Text(
+                                            text = stringResource(R.string.streak_reward_mouse_locked, reward.mouseUnlockLevel),
+                                            color = GameColors.Body,
+                                            fontSize = 14.sp,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                Spacer(Modifier.height(24.dp))
+                PillButton(
+                    text = stringResource(R.string.streak_reward_dialog_ok),
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
+                )
             }
-            Spacer(Modifier.height(24.dp))
-            PillButton(
-                text = stringResource(R.string.streak_reward_dialog_ok),
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
-            )
         }
     }
 }

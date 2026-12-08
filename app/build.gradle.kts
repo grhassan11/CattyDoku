@@ -12,14 +12,14 @@ plugins {
 android {
     // namespace and applicationId are both com.tm.meow.sudoku.puzzle
     namespace = "com.tm.meow.sudoku.puzzle"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.tm.meow.sudoku.puzzle"
-        minSdk = 26
+        minSdk = 24
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.6"
+        versionCode = 100 //7
+        versionName = "100.100" //1.6
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // ---- Ads / UMP (phase 9). ----

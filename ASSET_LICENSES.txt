@@ -238,3 +238,15 @@ ic_hint.webp, shop_hint_5.webp
 Store pack art (app/src/main/res/drawable-nodpi/shop_{cat,hint_20,hint_50,mouse}*.webp) - TEMPORARY
   Cut out from Design\Store icon sheets "Glossy Pink Cat Icon Trio", "Glossy Paw Lightbulb Icon Set",
   "Glossy Blue Wind-Up Mouse Icons". Supplied by user; license to be confirmed by user.
+
+ic_flag_{en,ja,zh_tw,nl,de,ko,it,es,fr,ru,tr,pt} (added 2026-12-07)
+  Source: D:\3TechSoft\AIOS-3TechSoft\Projects\Catty Sudoku\Design\Icons\Final Flags\Glossy World Flag Buttons.png
+  Status: user-provided; license to be confirmed by user
+  drawable-nodpi/ic_flag_*.webp (160 px, alpha): cut from the sheet, black background removed; App Language dialog rows and Home language shortcut
+
+sudoku_heading / settings_heading / streak_heading / store_heading (updated 2026-12-07)
+  Baked English lettering painted out of the banner art; translated titles are now drawn in code (HeadingArt.kt).
+
+ic_remove_ads_badge lettering removed (2026-12-07)
+  drawable-nodpi/ic_remove_ads_badge.webp: "REMOVE ADS" painted out (paw kept); the app draws the translated text
+  and stretches the plain red panel to fit it.

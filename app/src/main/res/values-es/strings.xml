@@ -73,7 +73,7 @@
     <string name="play_reminder_title_10">😺 Hora de que se muevan los bigotes</string>
     <string name="play_reminder_body_10">Los gatos están inquietos. ¿Puedes sentarlos a todos?</string>
 
-    <string name="streak_title">Racha diaria</string>
+    <string name="streak_title">Racha</string>
     <string name="streak_current_label">Racha actual</string>
     <string name="streak_best_chip">Mejor racha: %1$d</string>
     <string name="streak_last_30">Últimos 30 días</string>
@@ -306,8 +306,8 @@
     <string name="settings_group_support">Soporte y aspectos legales</string>
     <string name="settings_group_general">General</string>
     <string name="language_row_label">Idioma</string>
-    <string name="language_title">Idioma</string>
-    <string name="language_confirm">Confirmar</string>
+    <string name="language_title">Idioma de la app</string>
+    <string name="language_confirm">Aplicar</string>
     <string name="language_close">Cerrar selector de idioma</string>
     <string name="language_selected">Seleccionado</string>
     <string name="settings_music">Música</string>
@@ -439,6 +439,7 @@
     <string name="level_sheet_best_score">Mejor puntuación</string>
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">Jugar</string>
+    <string name="level_sheet_play_now">Jugar ahora</string>
     <string name="level_sheet_replay">Repetir</string>
     <string name="level_sheet_resume">Continuar</string>
     <string name="level_sheet_restart">Reiniciar</string>
@@ -447,6 +448,7 @@
     <string name="exit_remove_ads">Quitar anuncios</string>
     <string name="exit_sheet_exit">Salir</string>
     <string name="sudoku_entry_title">CATTY SUDOKU</string>
+    <string name="sudoku_heading_title">Sudoku</string>
     <string name="sudoku_back">Atrás</string>
     <string name="sudoku_choose_difficulty">Elige tu dificultad</string>
     <string name="sudoku_tier_easy">Fácil</string>

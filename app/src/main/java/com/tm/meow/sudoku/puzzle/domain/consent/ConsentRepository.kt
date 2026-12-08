@@ -7,12 +7,6 @@ data class ConsentState(
     val canRequestAds: Boolean = false,
     /** UMP says the user must be able to reopen the privacy options form (Settings entry). */
     val privacyOptionsRequired: Boolean = false,
-    /** Analytics / Crashlytics may collect (see TelemetryConsentPolicy). Fail closed. */
-    val analyticsAllowed: Boolean = false,
-    /** GA4 consent-mode signals (see TelemetryConsentPolicy). Fail closed. */
-    val adStorage: Boolean = false,
-    val adUserData: Boolean = false,
-    val adPersonalization: Boolean = false,
 )
 
 /** UMP boundary. Impl (data/consent) needs a foreground Activity; it never throws. */

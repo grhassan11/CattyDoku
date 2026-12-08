@@ -11,11 +11,11 @@ class MapScaleTest {
 
     @Test fun narrowWidthShrinks() = assertEquals(0.8f, mapScale(288f, 300f), 0.001f)
 
-    @Test fun shortBandShrinks() = assertEquals(0.75f, mapScale(360f, 115.5f), 0.001f)
+    @Test fun shortBandShrinks() = assertEquals(0.75f, mapScale(360f, 129f), 0.001f)
 
     @Test fun clampedToMinimum() = assertEquals(0.7f, mapScale(200f, 50f), 0f)
 
-    @Test fun smallerOfTheTwoWins() = assertEquals(0.8f, mapScale(288f, 154f), 0.001f)
+    @Test fun smallerOfTheTwoWins() = assertEquals(0.8f, mapScale(288f, 172f), 0.001f)
 
     @Test fun panIsZeroBeforeAndAtFirstNodeOfWorld() {
         assertEquals(0f, worldPanFraction(-3f, 1), 0f)

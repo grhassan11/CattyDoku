@@ -73,7 +73,7 @@
     <string name="play_reminder_title_10">😺 ヒゲがぴくぴくする時間</string>
     <string name="play_reminder_body_10">ネコたちがそわそわ。全員を座らせられるかな？</string>
 
-    <string name="streak_title">デイリー連続記録</string>
+    <string name="streak_title">連続記録</string>
     <string name="streak_current_label">現在の連続記録</string>
     <string name="streak_best_chip">最高記録：%1$d</string>
     <string name="streak_last_30">過去30日間</string>
@@ -298,8 +298,8 @@
     <string name="settings_group_support">サポートと法的情報</string>
     <string name="settings_group_general">一般</string>
     <string name="language_row_label">言語</string>
-    <string name="language_title">言語</string>
-    <string name="language_confirm">確定</string>
+    <string name="language_title">アプリの言語</string>
+    <string name="language_confirm">適用</string>
     <string name="language_close">言語選択を閉じる</string>
     <string name="language_selected">選択中</string>
     <string name="settings_music">音楽</string>
@@ -431,6 +431,7 @@
     <string name="level_sheet_best_score">ベストスコア</string>
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">プレイ</string>
+    <string name="level_sheet_play_now">今すぐプレイ</string>
     <string name="level_sheet_replay">もう一度</string>
     <string name="level_sheet_resume">続ける</string>
     <string name="level_sheet_restart">やり直す</string>
@@ -439,6 +440,7 @@
     <string name="exit_remove_ads">広告を削除</string>
     <string name="exit_sheet_exit">終了</string>
     <string name="sudoku_entry_title">CATTY SUDOKU</string>
+    <string name="sudoku_heading_title">数独</string>
     <string name="sudoku_back">戻る</string>
     <string name="sudoku_choose_difficulty">難易度を選んでください</string>
     <string name="sudoku_tier_easy">かんたん</string>

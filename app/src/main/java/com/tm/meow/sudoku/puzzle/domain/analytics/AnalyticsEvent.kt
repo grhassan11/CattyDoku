@@ -247,10 +247,6 @@ sealed class AnalyticsEvent(val name: String, val params: Map<String, Any> = emp
     data class SplashAdResult(val outcome: String, val firstSession: Boolean) :
         AnalyticsEvent("splash_ad_outcome", mapOf("outcome" to outcome, "first_session" to flag(firstSession)))
 
-    /** Once per session after UMP resolved. [status] = granted | denied | not_required (see TelemetryConsentPolicy.statusLabel). */
-    data class ConsentStatus(val status: String) :
-        AnalyticsEvent("consent_status", mapOf("status" to status))
-
     // ---- settings / misc ----
 
     /** [setting]: lowercase toggle name (music, sfx, voice, haptics, pattern_mode). */
@@ -282,10 +278,10 @@ sealed class AnalyticsEvent(val name: String, val params: Map<String, Any> = emp
 
     /** The user tapped the notification (content intent reached MainActivity). */
     data class NotificationOpen(val type: String) :
-        AnalyticsEvent("notification_open", mapOf("type" to type))
+        AnalyticsEvent("notification_tapped", mapOf("type" to type))
 }
 
-/** Reminder kinds for `notification_shown` / `notification_open`, plus the content-intent extra that carries the kind. */
+/** Reminder kinds for `notification_shown` / `notification_tapped`, plus the content-intent extra that carries the kind. */
 object NotificationType {
     const val STREAK = "streak"
     const val DAILY = "daily"

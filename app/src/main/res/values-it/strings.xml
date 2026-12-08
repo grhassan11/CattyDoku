@@ -73,7 +73,7 @@
     <string name="play_reminder_title_10">😺 È l\'ora dei baffi che fremono</string>
     <string name="play_reminder_body_10">I gatti sono irrequieti. Riesci a farli sedere tutti?</string>
 
-    <string name="streak_title">Serie giornaliera</string>
+    <string name="streak_title">Serie</string>
     <string name="streak_current_label">Serie attuale</string>
     <string name="streak_best_chip">Serie migliore: %1$d</string>
     <string name="streak_last_30">Ultimi 30 giorni</string>
@@ -306,8 +306,8 @@
     <string name="settings_group_support">Assistenza e note legali</string>
     <string name="settings_group_general">Generali</string>
     <string name="language_row_label">Lingua</string>
-    <string name="language_title">Lingua</string>
-    <string name="language_confirm">Conferma</string>
+    <string name="language_title">Lingua dell\'app</string>
+    <string name="language_confirm">Applica</string>
     <string name="language_close">Chiudi selezione lingua</string>
     <string name="language_selected">Selezionata</string>
     <string name="settings_music">Musica</string>
@@ -439,6 +439,7 @@
     <string name="level_sheet_best_score">Punteggio migliore</string>
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">Gioca</string>
+    <string name="level_sheet_play_now">Gioca ora</string>
     <string name="level_sheet_replay">Rigioca</string>
     <string name="level_sheet_resume">Riprendi</string>
     <string name="level_sheet_restart">Ricomincia</string>
@@ -447,6 +448,7 @@
     <string name="exit_remove_ads">Rimuovi annunci</string>
     <string name="exit_sheet_exit">Esci</string>
     <string name="sudoku_entry_title">CATTY SUDOKU</string>
+    <string name="sudoku_heading_title">Sudoku</string>
     <string name="sudoku_back">Indietro</string>
     <string name="sudoku_choose_difficulty">Scegli la difficoltà</string>
     <string name="sudoku_tier_easy">Facile</string>

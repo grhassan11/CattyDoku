@@ -42,7 +42,7 @@ class AppStartViewModel @Inject constructor(
     /** Last screen logged. Survives rotation (ViewModel), so a re-attached nav listener does not re-log the same screen. */
     private var lastScreen: String? = null
 
-    /** Log `screen_view` for a destination change. [routePattern] = NavDestination.route. Consent gating lives in the logger. */
+    /** Log `screen_view` for a destination change. [routePattern] = NavDestination.route. */
     fun onDestinationChanged(routePattern: String?) {
         val name = screenNameFor(routePattern) ?: return
         if (name == lastScreen) return

@@ -83,7 +83,7 @@
     <string name="play_reminder_body_10">The cats are restless. Can you seat them all?</string>
 
     <!-- Streak dialog -->
-    <string name="streak_title">Daily Streak</string>
+    <string name="streak_title">Streak</string>
     <string name="streak_current_label">Current Streak</string>
     <string name="streak_best_chip">Best Streak: %1$d</string>
     <string name="streak_last_30">Last 30 Days</string>
@@ -328,8 +328,8 @@
     <string name="settings_group_support">Support &amp; legal</string>
     <string name="settings_group_general">General</string>
     <string name="language_row_label">Language</string>
-    <string name="language_title">Language</string>
-    <string name="language_confirm">Confirm</string>
+    <string name="language_title">App Language</string>
+    <string name="language_confirm">Apply</string>
     <string name="language_close">Close language picker</string>
     <string name="language_selected">Selected</string>
     <string name="settings_music">Music</string>
@@ -467,6 +467,7 @@
     <string name="level_sheet_best_score">Best score</string>
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">Play</string>
+    <string name="level_sheet_play_now">Play Now</string>
     <string name="level_sheet_replay">Replay</string>
     <string name="level_sheet_resume">Resume</string>
     <string name="level_sheet_restart">Restart</string>
@@ -476,6 +477,7 @@
     <string name="exit_sheet_exit">Exit</string>
     <!-- Sudoku entry -->
     <string name="sudoku_entry_title">CATTY SUDOKU</string>
+    <string name="sudoku_heading_title">Sudoku</string>
     <string name="sudoku_back">Back</string>
     <string name="sudoku_choose_difficulty">Choose your difficulty</string>
     <string name="sudoku_tier_easy">Easy</string>

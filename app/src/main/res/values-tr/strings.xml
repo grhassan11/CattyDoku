@@ -73,7 +73,7 @@
     <string name="play_reminder_title_10">😺 Bıyıkların titreme zamanı</string>
     <string name="play_reminder_body_10">Kediler huzursuz. Hepsini oturtabilir misin?</string>
 
-    <string name="streak_title">Günlük Seri</string>
+    <string name="streak_title">Seri</string>
     <string name="streak_current_label">Mevcut Seri</string>
     <string name="streak_best_chip">En İyi Seri: %1$d</string>
     <string name="streak_last_30">Son 30 gün</string>
@@ -302,8 +302,8 @@
     <string name="settings_group_support">Destek ve yasal</string>
     <string name="settings_group_general">Genel</string>
     <string name="language_row_label">Dil</string>
-    <string name="language_title">Dil</string>
-    <string name="language_confirm">Onayla</string>
+    <string name="language_title">Uygulama dili</string>
+    <string name="language_confirm">Uygula</string>
     <string name="language_close">Dil seçimini kapat</string>
     <string name="language_selected">Seçili</string>
     <string name="settings_music">Müzik</string>
@@ -435,6 +435,7 @@
     <string name="level_sheet_best_score">En iyi puan</string>
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">Oyna</string>
+    <string name="level_sheet_play_now">Şimdi oyna</string>
     <string name="level_sheet_replay">Tekrar Oyna</string>
     <string name="level_sheet_resume">Devam Et</string>
     <string name="level_sheet_restart">Yeniden Başlat</string>
@@ -443,6 +444,7 @@
     <string name="exit_remove_ads">Reklamları kaldır</string>
     <string name="exit_sheet_exit">Çık</string>
     <string name="sudoku_entry_title">CATTY SUDOKU</string>
+    <string name="sudoku_heading_title">Sudoku</string>
     <string name="sudoku_back">Geri</string>
     <string name="sudoku_choose_difficulty">Zorluğunu seç</string>
     <string name="sudoku_tier_easy">Kolay</string>

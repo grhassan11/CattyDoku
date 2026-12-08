@@ -16,27 +16,6 @@ class FirebaseAnalyticsLogger(private val analytics: FirebaseAnalytics) : Analyt
         }
     }
 
-    override fun applyConsent(
-        analyticsAllowed: Boolean,
-        adStorageAllowed: Boolean,
-        adUserDataAllowed: Boolean,
-        adPersonalizationAllowed: Boolean,
-    ) {
-        try {
-            analytics.setAnalyticsCollectionEnabled(analyticsAllowed)
-            analytics.setConsent(
-                mapOf(
-                    FirebaseAnalytics.ConsentType.ANALYTICS_STORAGE to status(analyticsAllowed),
-                    FirebaseAnalytics.ConsentType.AD_STORAGE to status(adStorageAllowed),
-                    FirebaseAnalytics.ConsentType.AD_USER_DATA to status(adUserDataAllowed),
-                    FirebaseAnalytics.ConsentType.AD_PERSONALIZATION to status(adPersonalizationAllowed),
-                ),
-            )
-        } catch (t: Throwable) {
-            // swallow
-        }
-    }
-
     override fun setUserProperty(name: String, value: String?) {
         try {
             analytics.setUserProperty(name, value)
@@ -44,9 +23,6 @@ class FirebaseAnalyticsLogger(private val analytics: FirebaseAnalytics) : Analyt
             // swallow
         }
     }
-
-    private fun status(granted: Boolean) =
-        if (granted) FirebaseAnalytics.ConsentStatus.GRANTED else FirebaseAnalytics.ConsentStatus.DENIED
 
     private fun toItemBundle(item: Map<*, *>): Bundle {
         val ib = Bundle(item.size)

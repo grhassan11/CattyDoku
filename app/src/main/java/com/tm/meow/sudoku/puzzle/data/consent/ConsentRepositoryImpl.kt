@@ -12,7 +12,6 @@ import com.tm.meow.sudoku.puzzle.di.IoDispatcher
 import com.tm.meow.sudoku.puzzle.domain.ads.AdSessionTracker
 import com.tm.meow.sudoku.puzzle.domain.consent.ConsentRepository
 import com.tm.meow.sudoku.puzzle.domain.consent.ConsentState
-import com.tm.meow.sudoku.puzzle.domain.consent.TelemetryConsentPolicy
 import com.tm.meow.sudoku.puzzle.domain.crash.CrashReporter
 import com.tm.meow.sudoku.puzzle.domain.network.ConnectivityObserver
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -117,38 +116,22 @@ class ConsentRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Reads UMP / SharedPreferences state on the IO dispatcher (first SharedPreferences load is disk I/O; callers are on Main).
+     * Reads UMP state on the IO dispatcher (UMP keeps it in SharedPreferences, first load is disk I/O; callers are on Main).
      * NonCancellable: runs from `finally` blocks, so a cancelled caller still leaves the state published.
      */
     private suspend fun publish() {
         _state.value = withContext(NonCancellable + io) {
             try {
-                val canRequestAds = info.canRequestAds()
-                val purposes = readTcfPurposes()
-                val optionsRequired = info.privacyOptionsRequirementStatus ==
-                    ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
-                val usRegulated = TelemetryConsentPolicy.usRegulatedNoTcf(optionsRequired, purposes)
                 ConsentState(
-                    canRequestAds = canRequestAds,
-                    analyticsAllowed = TelemetryConsentPolicy.analyticsAllowed(canRequestAds, purposes),
-                    adStorage = TelemetryConsentPolicy.adStorageAllowed(canRequestAds, purposes, usRegulated),
-                    adUserData = TelemetryConsentPolicy.adUserDataAllowed(canRequestAds, purposes, usRegulated),
-                    adPersonalization = TelemetryConsentPolicy.adPersonalizationAllowed(canRequestAds, purposes, usRegulated),
-                    privacyOptionsRequired = optionsRequired,
+                    canRequestAds = info.canRequestAds(),
+                    privacyOptionsRequired = info.privacyOptionsRequirementStatus ==
+                        ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED,
                 )
             } catch (t: Throwable) {
                 crash.recordNonFatal(t, "consent.publish")
                 ConsentState()
             }
         }
-    }
-
-    /** UMP writes the TCF string into the app's default SharedPreferences. Null = no TCF region / unreadable. */
-    private fun readTcfPurposes(): String? = try {
-        context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
-            .getString("IABTCF_PurposeConsents", null)
-    } catch (t: Throwable) {
-        null
     }
 
     private suspend fun requestInfoUpdate(activity: Activity): Boolean = suspendCancellableCoroutine { cont ->
