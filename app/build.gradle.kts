@@ -72,6 +72,8 @@ android {
     }
 
     compileOptions {
+        // minSdk 24: java.time is API 26+, so it is desugared (dependency: coreLibraryDesugaring below).
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -148,6 +150,7 @@ ksp {
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.appcompat) // per-app language: AppCompatDelegate.setApplicationLocales + AppCompatActivity

@@ -25,7 +25,7 @@ private val CanBlur: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 /**
  * Icon with a drop shadow (Compose has none for vectors/bitmaps): a black-tinted copy of the same
  * painter drawn [shadowOffsetY] lower underneath. API 31+: the copy is blurred by [shadowBlur] (RenderEffect).
- * API 26-30: [blur] is a no-op there, so the copy is a plain offset silhouette (hard but low-alpha, reads fine at small sizes).
+ * API 24-30: [blur] is a no-op there, so the copy is a plain offset silhouette (hard but low-alpha, reads fine at small sizes).
  * [greyed] = unearned look (alpha 0.5 + saturation 0, same as RateUsDialog); shadow follows the same alpha.
  * Reusable for any icon; decorative (no content description).
  */

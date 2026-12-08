@@ -58,7 +58,7 @@
             PORTRAIT LOCK. MainActivity is the only app activity (above). Library activities, from the merged manifest:
             - NOT overridden: Google ads-mobile-sdk AdActivity (SDK-managed, creatives may need landscape),
               GoogleApiActivity + HsdpShimActivity (translucent themes: a fixed orientation on a
-              translucent activity throws on Android 8.0 / minSdk 26), debug-only compose PreviewActivity.
+              translucent activity throws on Android 8.0 / API 26), debug-only compose PreviewActivity.
         -->
     </application>
 

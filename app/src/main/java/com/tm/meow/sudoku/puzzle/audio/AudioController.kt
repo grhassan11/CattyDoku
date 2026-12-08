@@ -6,8 +6,10 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.RequiresApi
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -63,7 +65,8 @@ class AudioController @Inject constructor(
     @Volatile private var sfxEnabled = true
 
     private val audioManager: AudioManager? = context.getSystemService(AudioManager::class.java)
-    private var focusRequest: AudioFocusRequest? = null
+    private var focusRequest: AudioFocusRequest? = null // API 26+
+    private var legacyFocusHeld = false // API 24/25
 
     /** Latest music command is PLAY (focus callbacks may resume only then). */
     private var wantPlay = false
@@ -83,28 +86,52 @@ class AudioController @Inject constructor(
     private fun requestMusicFocus(): Boolean {
         val am = audioManager ?: return true
         return try {
-            val request = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build(),
-                )
-                .setAcceptsDelayedFocusGain(true)
-                .setOnAudioFocusChangeListener(focusListener, Handler(Looper.getMainLooper()))
-                .build()
-                .also { focusRequest = it }
-            am.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) requestFocusApi26(am) else requestFocusLegacy(am)
         } catch (t: Throwable) {
             crash.recordNonFatal(t, "audio.focusRequest")
             true
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun requestFocusApi26(am: AudioManager): Boolean {
+        val request = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            .setAcceptsDelayedFocusGain(true)
+            .setOnAudioFocusChangeListener(focusListener, Handler(Looper.getMainLooper()))
+            .build()
+            .also { focusRequest = it }
+        return am.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
+    /** API 24/25: no delayed grant, a refused request stays silent until the next PLAY command. */
+    @Suppress("DEPRECATION")
+    private fun requestFocusLegacy(am: AudioManager): Boolean {
+        val granted = am.requestAudioFocus(
+            focusListener,
+            AudioManager.STREAM_MUSIC,
+            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
+        ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        legacyFocusHeld = granted
+        return granted
+    }
+
     private fun abandonMusicFocus() {
-        val request = focusRequest ?: return
-        focusRequest = null
-        runCatching { audioManager?.abandonAudioFocusRequest(request) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val request = focusRequest ?: return
+            focusRequest = null
+            runCatching { audioManager?.abandonAudioFocusRequest(request) }
+        } else {
+            if (!legacyFocusHeld) return
+            legacyFocusHeld = false
+            @Suppress("DEPRECATION")
+            runCatching { audioManager?.abandonAudioFocus(focusListener) }
+        }
         music.setDucked(false)
     }
 

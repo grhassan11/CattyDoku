@@ -55,15 +55,17 @@ class MainActivity : AppCompatActivity() { // AppCompat: per-app language recrea
         splash.setKeepOnScreenCondition {
             startViewModel.startInputs.value == null && SystemClock.elapsedRealtime() - splashStartMs < SPLASH_HARD_CAP_MS
         }
-        // Status + nav bar icons always dark (light bar style), regardless of system dark mode; both bars transparent.
+        // Status + nav bar icons always dark (light bar style), regardless of system dark mode; both bars transparent (API 26+).
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
                 android.graphics.Color.TRANSPARENT,
                 android.graphics.Color.TRANSPARENT,
             ),
+            // Second value is used only below API 26, which cannot draw dark nav icons: white icons need a dark scrim
+            // (same colour as the androidx default dark scrim).
             navigationBarStyle = SystemBarStyle.light(
                 android.graphics.Color.TRANSPARENT,
-                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b),
             ),
         )
         // 3-button nav: system adds a gray contrast scrim unless enforcement is off (API 29+).

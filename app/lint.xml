@@ -8,7 +8,7 @@
 <lint>
     <!-- Calls that need a runtime permission without a check (POST_NOTIFICATIONS, etc.). -->
     <issue id="MissingPermission" severity="error" />
-    <!-- API above minSdk 26 used without a guard. -->
+    <!-- API above minSdk 24 used without a guard. -->
     <issue id="NewApi" severity="error" />
     <!-- Exported components without a permission (target 31+ requires explicit android:exported). -->
     <issue id="ExportedReceiver" severity="error" />

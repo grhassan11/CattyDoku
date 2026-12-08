@@ -11,7 +11,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // Macrobenchmark needs API 28+ on the device (profile capture). :app minSdk stays 26.
+        // Macrobenchmark needs API 28+ on the device (profile capture). :app minSdk stays 24.
         minSdk = 28
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

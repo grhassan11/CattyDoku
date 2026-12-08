@@ -11,6 +11,7 @@ import com.tm.meow.sudoku.puzzle.R
 // Fredoka (SIL OFL 1.1) variable font, bundled at res/font/fredoka.ttf (wght 300-700, wdth 75-125).
 // One Font entry per weight, each pinning the wght axis. Max weight is 700, so Black/ExtraBold
 // requests resolve to the Bold entry (closest declared weight, no synthetic bold).
+// API 24/25 ignore variation settings: every weight renders as the file default (wght 300, Light).
 @OptIn(ExperimentalTextApi::class)
 private fun fredoka(weight: FontWeight) = Font(
     resId = R.font.fredoka,
