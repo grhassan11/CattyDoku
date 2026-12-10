@@ -58,22 +58,29 @@ internal fun RateUsContent(
     onStarSelected: (stars: Int) -> Unit,
     modifier: Modifier = Modifier,
     catSize: androidx.compose.ui.unit.Dp = 80.dp,
+    showTitle: Boolean = true,
+    titleColor: androidx.compose.ui.graphics.Color = GameColors.Title,
+    bodyColor: androidx.compose.ui.graphics.Color = GameColors.Body,
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         CatIcon(size = catSize)
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = stringResource(R.string.rate_title),
-            color = GameColors.Title,
-            fontFamily = FredokaFamily,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.ExtraBold,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(6.dp))
+        if (showTitle) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.rate_title),
+                color = titleColor,
+                fontFamily = FredokaFamily,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(6.dp))
+        } else {
+            Spacer(Modifier.height(8.dp))
+        }
         Text(
             text = stringResource(R.string.rate_subtitle),
-            color = GameColors.Body,
+            color = bodyColor,
             fontFamily = FredokaFamily,
             fontSize = 16.sp,
             lineHeight = 22.sp,

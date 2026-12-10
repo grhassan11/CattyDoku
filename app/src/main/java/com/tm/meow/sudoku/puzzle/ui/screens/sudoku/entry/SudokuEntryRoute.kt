@@ -74,7 +74,7 @@ fun SudokuEntryRoute(
         state = state,
         snackbarHostState = snackbarHostState,
         onPlayTier = viewModel::onPlay,
-        onContinue = viewModel::onContinue,
+        onContinue = { tier -> viewModel.onContinue(tier) },
         onConfirmNewGame = viewModel::onConfirmNewGame,
         onDismissConfirm = viewModel::onDismissConfirm,
         modifier = modifier,

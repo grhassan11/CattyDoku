@@ -11,7 +11,6 @@ import com.tm.meow.sudoku.puzzle.domain.ads.AdSessionTracker
 import com.tm.meow.sudoku.puzzle.domain.ads.AdShowResult
 import com.tm.meow.sudoku.puzzle.domain.ads.AdsSdkStatus
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenAdRepository
-import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenConfig
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenContext
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenDecision
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenPolicy
@@ -43,9 +42,15 @@ class PreloadAppOpenAd(
     private val connectivity: ConnectivityObserver = AlwaysOnline,
     private val logger: AdLogger = NoopAdLogger,
     private val tracker: AdSessionTracker? = null,
+    private val remoteConfig: RemoteConfigRepository = NoopRemoteConfigRepository,
 ) {
     operator fun invoke() {
         try {
+            // Remote kill switch `app_open_ad_show` (inner app-open only; the splash slot has its own flags).
+            if (!remoteConfig.current().appOpenAdShow) {
+                logger.log("app-open preload: skip reason=FLAG_OFF")
+                return
+            }
             if (tracker?.splashActive == true) {
                 logger.log("app-open preload: skip reason=SPLASH_ACTIVE")
                 return
@@ -89,14 +94,19 @@ class ShowAppOpenIfAllowed(
     private val sdk: AdsSdkStatus,
     private val repository: AppOpenAdRepository,
     private val tracker: AdSessionTracker,
-    private val config: AppOpenConfig,
     private val preload: PreloadAppOpenAd,
     private val adsRemoved: AdsRemovedRepository = NoAdsRemoved,
     private val connectivity: ConnectivityObserver = AlwaysOnline,
     private val logger: AdLogger = NoopAdLogger,
+    private val remoteConfig: RemoteConfigRepository = NoopRemoteConfigRepository,
 ) {
     suspend operator fun invoke(coldStart: Boolean, fromSplash: Boolean = false): Boolean {
         return try {
+            // Remote kill switch `app_open_ad_show`: inner (resume) app-open only.
+            if (!fromSplash && !remoteConfig.current().appOpenAdShow) {
+                logger.log("app-open gate: FLAG_OFF")
+                return false
+            }
             val externalReturn = !fromSplash && tracker.consumeExternalLaunch()
             val ctx = AppOpenContext(
                 coldStart = coldStart,
@@ -114,15 +124,15 @@ class ShowAppOpenIfAllowed(
                 suppressedScreen = tracker.appOpenSuppressedScreen,
                 splashActive = tracker.splashActive,
             )
-            val decision = AppOpenPolicy.decide(ctx, config)
+            val decision = AppOpenPolicy.decide(ctx)
             logger.log("app-open gate: coldStart=$coldStart fromSplash=$fromSplash -> $decision ctx=$ctx")
             when (decision) {
                 AppOpenDecision.Show -> showNow()
                 // Splash up: the splash owns the app-open moment. No resume ad, no resume preload (splash end does it).
                 AppOpenDecision.Skip(AppOpenSkipReason.SPLASH_ACTIVE) -> false
                 is AppOpenDecision.Skip -> {
-                    if (decision.reason == AppOpenSkipReason.AD_EXPIRED || decision.reason == AppOpenSkipReason.ADS_REMOVED) {
-                        repository.discard() // expired, or no longer allowed (Remove Ads bought while one was held)
+                    if (decision.reason == AppOpenSkipReason.ADS_REMOVED) {
+                        repository.discard() // no longer allowed (Remove Ads bought while one was held)
                     }
                     // A skipped foreground must still leave a fresh ad ready for the next one.
                     preload()
@@ -192,7 +202,7 @@ enum class SplashAdOutcome(val label: String) {
  *    resume ad.
  *  - [preload] starts the splash load once consent + SDK init are done. Gated: Remove Ads, RC flag (master AND launch type),
  *    offline, consent, SDK. ONE retry [SplashTiming.AD_RETRY_DELAY_MS] after a failed load, no more.
- *  - [invoke] waits up to `waitMs` of FOREGROUND time (Catty budget: rest of 15 s from splash start). Checks at once, then every
+ *  - [invoke] waits up to `waitMs` of FOREGROUND time (budget: rest of the 12 s counted from the ad load start). Checks at once, then every
  *    [SplashTiming.AD_CHECK_MS]: Remove Ads / flag off / consent or SDK gone = leave; ad loaded = show now; load + retry failed =
  *    leave; budget used = leave. Offline at start = leave at once. While `foreground` is false (app in background) the wait and the
  *    checks pause; the next check comes one full period after the return.
@@ -206,7 +216,6 @@ class ShowAppOpenOnSplash(
     private val consent: ConsentRepository,
     private val sdk: AdsSdkStatus,
     private val tracker: AdSessionTracker,
-    private val config: AppOpenConfig = AppOpenConfig(),
     private val preloadInner: PreloadAppOpenAd? = null,
     private val adsRemoved: AdsRemovedRepository = NoAdsRemoved,
     private val connectivity: ConnectivityObserver = AlwaysOnline,
@@ -336,6 +345,7 @@ class ShowAppOpenOnSplash(
         !isEnabled(firstSession) -> SplashAdOutcome.FLAG_OFF
         !consent.state.value.canRequestAds || !sdk.isInitialized.value -> SplashAdOutcome.UNAVAILABLE
         splashAds.readyAdAgeMs() != null -> null // show it now
+        !connectivity.isOnline.value -> SplashAdOutcome.UNAVAILABLE // went offline while waiting: no point waiting, go to Home
         attempts >= MAX_ATTEMPTS && !splashAds.isLoading() -> SplashAdOutcome.NO_FILL
         waitedMs >= waitMs -> SplashAdOutcome.TIMED_OUT
         else -> null
@@ -372,7 +382,7 @@ class ShowAppOpenOnSplash(
             adsRemoved = adsRemoved.adsRemoved.value,
             online = connectivity.isOnline.value,
         )
-        val decision = AppOpenPolicy.decide(ctx, config)
+        val decision = AppOpenPolicy.decide(ctx)
         logger.log("splash-app-open gate -> $decision ctx=$ctx")
         if (decision is AppOpenDecision.Skip) {
             return when (decision.reason) {

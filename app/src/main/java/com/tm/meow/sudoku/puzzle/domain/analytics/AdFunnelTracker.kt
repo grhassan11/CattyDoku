@@ -8,6 +8,7 @@ object AdFormat {
     const val APP_OPEN = "app_open"
     const val INTERSTITIAL = "interstitial"
     const val NATIVE = "native"
+    const val BANNER = "banner"
     const val REWARDED = "rewarded"
 }
 
@@ -38,7 +39,7 @@ class AdFunnelTracker(
     fun shown(format: String, unitId: String = "") {
         emit(AdFunnelStep.SHOWN, format)
         // Native is inline: no dismissed() ever clears the keys, so it must not mark a full-screen ad as showing.
-        if (format == AdFormat.NATIVE) return
+        if (format == AdFormat.NATIVE || format == AdFormat.BANNER) return
         setShowingKeys(format, unitId.ifEmpty { "unknown" }, System.currentTimeMillis().toString())
     }
     fun dismissed(format: String) {

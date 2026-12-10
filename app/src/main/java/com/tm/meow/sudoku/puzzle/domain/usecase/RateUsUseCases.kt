@@ -23,14 +23,12 @@ class TryShowRateUs(
     suspend operator fun invoke(): Boolean {
         val current = flags.flags.first()
         val highest = progress.observeAll().first().maxOfOrNull { it.levelIndex } ?: 0
-        val last = tracker.lastAdShownMs
         val due = RateUsPolicy.shouldPrompt(
             highestLevelWon = highest,
             flags = current,
             startFlowComplete = tracker.startFlowComplete,
             fullScreenAdShowing = tracker.fullScreenAdShowing,
             consentFormShowing = tracker.consentFormShowing,
-            msSinceLastFullScreenAd = last?.let { tracker.now() - it },
         )
         if (due) flags.update { it.copy(rateUsShown = true) }
         return due

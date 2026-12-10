@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsEvent
 import com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsLogger
 import com.tm.meow.sudoku.puzzle.domain.analytics.NoopAnalyticsLogger
+import com.tm.meow.sudoku.puzzle.domain.startup.WarmAssets
 import com.tm.meow.sudoku.puzzle.domain.billing.BillingFailure
 import com.tm.meow.sudoku.puzzle.domain.billing.CatalogState
 import com.tm.meow.sudoku.puzzle.domain.billing.ShopProduct
@@ -70,7 +71,11 @@ class HomeViewModel @Inject constructor(
     private val loadShopCatalog: LoadShopCatalog,
     private val buyProduct: BuyProduct,
     private val analytics: AnalyticsLogger = NoopAnalyticsLogger,
+    private val warmAssets: WarmAssets = WarmAssets.NONE,
 ) : ViewModel() {
+
+    /** Home drew its first frame: start the low-priority art pre-warm (neighbour worlds, HUD icons, shop / flags). Idempotent, never blocks. */
+    fun onHomeDrawn() = warmAssets.warmAfterHome()
 
     /** Remove-ads badge: all levels; ads not removed AND Play priced Forever (live). */
     private val removeAdsBadge: Flow<Boolean> =

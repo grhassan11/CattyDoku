@@ -14,8 +14,7 @@ class RateUsPolicyTest {
         startFlowComplete: Boolean = true,
         adShowing: Boolean = false,
         consentShowing: Boolean = false,
-        msSinceAd: Long? = null,
-    ) = RateUsPolicy.shouldPrompt(highest, flags, startFlowComplete, adShowing, consentShowing, msSinceAd)
+    ) = RateUsPolicy.shouldPrompt(highest, flags, startFlowComplete, adShowing, consentShowing)
 
     @Test
     fun dueOnceLevel5IsWon() {
@@ -45,14 +44,6 @@ class RateUsPolicyTest {
     fun heldBackWhileFullScreenAdOrConsentFormShows() {
         assertFalse(prompt(adShowing = true))
         assertFalse(prompt(consentShowing = true))
-    }
-
-    @Test
-    fun heldBackRightAfterAnAdThenAllowed() {
-        assertFalse(prompt(msSinceAd = 0L))
-        assertFalse(prompt(msSinceAd = RateUsPolicy.MIN_GAP_AFTER_AD_MS - 1))
-        assertTrue(prompt(msSinceAd = RateUsPolicy.MIN_GAP_AFTER_AD_MS))
-        assertTrue(prompt(msSinceAd = null))
     }
 
     @Test

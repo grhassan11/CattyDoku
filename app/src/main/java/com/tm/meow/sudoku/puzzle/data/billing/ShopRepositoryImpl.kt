@@ -14,7 +14,6 @@ import com.tm.meow.sudoku.puzzle.domain.billing.ShopProduct
 import com.tm.meow.sudoku.puzzle.domain.billing.StorePurchase
 import com.tm.meow.sudoku.puzzle.domain.billing.StoreResult
 import com.tm.meow.sudoku.puzzle.domain.repository.ShopRepository
-import com.tm.meow.sudoku.puzzle.domain.time.TimeProvider
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
@@ -40,7 +39,6 @@ class ShopRepositoryImpl(
     private val gateway: BillingGateway,
     private val processor: PurchaseProcessor,
     private val adsRemoved: AdsRemovedRepository,
-    private val time: TimeProvider,
     private val scope: CoroutineScope,
 ) : ShopRepository {
 
@@ -131,7 +129,7 @@ class ShopRepositoryImpl(
                 val purchases = query.value
                 var incomplete = 0
                 val outcomes = processor.process(purchases, announceAllPending) { incomplete++ }
-                adsRemoved.apply(EntitlementPolicy.derive(purchases, time.nowMillis()))
+                adsRemoved.apply(EntitlementPolicy.derive(purchases))
                 outcomes.forEach { emit(it.toEvent()) }
                 SyncOutcome.Done(
                     ownedCount = purchases.countRecognisedPurchased(),
@@ -162,7 +160,7 @@ class ShopRepositoryImpl(
                 val purchases = update.value
                 val outcomes = processor.process(purchases)
                 // An update lists only the changed purchases: never remove anything, only add (full sync corrects later).
-                val derived = EntitlementPolicy.derive(purchases, time.nowMillis())
+                val derived = EntitlementPolicy.derive(purchases)
                 if (derived.monthlyActive || derived.foreverOwned) {
                     adsRemoved.apply(EntitlementPolicy.merge(adsRemoved.entitlement.value, derived))
                 }

@@ -24,6 +24,7 @@ import com.tm.meow.sudoku.puzzle.data.notification.SudokuReminderObserver
 import com.tm.meow.sudoku.puzzle.data.platform.CurrentActivityProvider
 import com.tm.meow.sudoku.puzzle.di.IoDispatcher
 import com.tm.meow.sudoku.puzzle.domain.crash.CrashReporter
+import com.tm.meow.sudoku.puzzle.ui.preload.ArtCache
 import com.tm.meow.sudoku.puzzle.firebase.UserPropsObserver
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
@@ -128,6 +129,8 @@ class CatPuzzleApp : Application() {
         super.onTrimMemory(level)
         // Key only (cheap, last value wins): shows the last memory pressure level seen before a kill / crash.
         if (::crashReporter.isInitialized) crashReporter.setCustomKey("last_trim_memory_level", level)
+        // Decoded-art cache: halve at RUNNING_LOW, drop at RUNNING_CRITICAL / background levels (UI_HIDDEN only on low-RAM devices). Cheap, any thread.
+        ArtCache.onTrimMemory(level)
     }
 
     override fun onLowMemory() {

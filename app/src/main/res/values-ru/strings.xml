@@ -299,6 +299,8 @@
     <string name="lose_message">Коты всё ещё прячутся. Попробуй ещё раз!</string>
     <string name="lose_retry">Заново</string>
     <string name="lose_watch_ad">Смотреть рекламу и продолжить</string>
+    <string name="lose_loading_ad">Загрузка рекламы…</string>
+    <string name="rewarded_loading_title">Готовим твои награды</string>
     <string name="lose_home">Главная</string>
     <string name="lose_fish_bone_description">Грустный плачущий кот: жизни закончились</string>
     <string name="lose_watch_ad_description">Посмотри рекламу, чтобы получить ещё одну жизнь и продолжить игру</string>
@@ -424,6 +426,7 @@
     <string name="world_node_done">Уровень %1$d, пройден, звёзд: %2$d из 3. Нажми для подробностей</string>
     <string name="world_node_current">Уровень %1$d, текущий уровень. Нажми для подробностей</string>
     <string name="world_node_locked">Уровень %1$d, заблокирован</string>
+    <string name="world_node_locked_toast">Пройдите предыдущие уровни, чтобы открыть</string>
     <string name="world_tail_title">Проходи уровни, чтобы открыть новые миры</string>
     <string name="world_tail_description">Проходи уровни, чтобы открыть новые миры</string>
     <string name="home_node_play_tag">Играть</string>
@@ -552,17 +555,14 @@
     <string name="sudoku_tut_trick_digit">Нашёл — ничто не блокирует эту клетку.\nНажми %1$d!</string>
     <string name="sudoku_tut_intro_title_1">Готов к первому уроку судоку?</string>
     <string name="sudoku_tut_intro_body_1">Выучи 3 правила прямо в игре — это займёт минуту!</string>
-    <string name="sudoku_tut_intro_title_2">Готов к настоящим приёмам решения?</string>
-    <string name="sudoku_tut_intro_body_2">Узнай, как профи находят цифры — без угадывания!</string>
     <string name="sudoku_tut_start_lesson">Начать урок</string>
     <string name="sudoku_tut_skip_all">Я умею играть в судоку</string>
-    <string name="sudoku_tut_skip_tricks">Пропустить приёмы</string>
     <string name="sudoku_tut_done_title_1">Урок пройден!</string>
     <string name="sudoku_tut_done_body_1">Ты знаешь все 3 правила:\n✓ 1–%1$d в каждой строке\n✓ 1–%1$d в каждом столбце\n✓ 1–%1$d в каждом блоке</string>
     <string name="sudoku_tut_done_title_2">Ты освоил приёмы!</string>
     <string name="sudoku_tut_done_body_2">✓ Последняя свободная клетка\n✓ Перекрёстная штриховка\n\nИспользуй их, чтобы решать без угадывания. Приятного решения!</string>
     <string name="sudoku_tut_next_tricks">Далее: Приёмы решения</string>
-    <string name="sudoku_tut_start_playing">Начать игру!</string>
+    <string name="sudoku_tut_start_playing">Играть сейчас</string>
 
     <!-- Game feel: streak / region praise + combo chip -->
     <string name="praise_nice">Отлично!</string>

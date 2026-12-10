@@ -31,6 +31,8 @@ class SfxPlayer(context: Context) {
     private val soundIds = HashMap<SfxKind, Int>()
     private val loaded = HashSet<Int>()
     private var awardPlayer: MediaPlayer? = null
+    private var preparedAward: MediaPlayer? = null
+    private var preparedReady = false
     private val catIds = ArrayList<Int>()
     private var lastCat = -1
 
@@ -110,9 +112,49 @@ class SfxPlayer(context: Context) {
         }
     }
 
-    /** One-shot award cue. Async prepare (no main-thread prepare); a stopAward() before it is ready cancels it. */
+    /** One-shot award cue. Async prepare (no main-thread prepare); a stopAward() before it is ready cancels it. Uses the pre-prepared player when ready. */
     private fun playAward() {
         stopAward()
+        val warm = preparedAward
+        if (warm != null && preparedReady) {
+            preparedAward = null
+            preparedReady = false
+            awardPlayer = warm
+            if (runCatching { warm.start() }.isFailure) stopAward()
+            return
+        }
+        val mp = newAwardPlayer() ?: return
+        mp.setOnPreparedListener { m ->
+            if (awardPlayer !== m) {
+                runCatching { m.release() }
+            } else {
+                runCatching { m.start() }.onFailure { stopAward() }
+            }
+        }
+        awardPlayer = mp
+        if (runCatching { mp.prepareAsync() }.isFailure) {
+            if (awardPlayer === mp) awardPlayer = null
+            runCatching { mp.release() }
+        }
+    }
+
+    /** Pre-prepares the award cue (idle, async) so the first [SfxKind.AWARD] starts without the prepare delay. One-shot; no-op if one is pending / playing. Main thread. */
+    fun prewarmAward() {
+        if (preparedAward != null || awardPlayer != null) return
+        val mp = newAwardPlayer() ?: return
+        mp.setOnPreparedListener { m ->
+            if (preparedAward === m) preparedReady = true else runCatching { m.release() }
+        }
+        preparedAward = mp
+        preparedReady = false
+        if (runCatching { mp.prepareAsync() }.isFailure) {
+            if (preparedAward === mp) preparedAward = null
+            runCatching { mp.release() }
+        }
+    }
+
+    /** Configured (not yet prepared) award player with completion / error cleanup for both the playing and the pre-prepared slot; null on failure. */
+    private fun newAwardPlayer(): MediaPlayer? {
         val mp = MediaPlayer()
         val ok = runCatching {
             mp.setAudioAttributes(
@@ -124,13 +166,6 @@ class SfxPlayer(context: Context) {
             appContext.resources.openRawResourceFd(R.raw.sfx_award).use { afd ->
                 mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
             }
-            mp.setOnPreparedListener { m ->
-                if (awardPlayer !== m) {
-                    runCatching { m.release() }
-                } else {
-                    runCatching { m.start() }.onFailure { stopAward() }
-                }
-            }
             mp.setOnCompletionListener {
                 runCatching { it.release() }
                 if (awardPlayer === it) awardPlayer = null
@@ -138,15 +173,18 @@ class SfxPlayer(context: Context) {
             mp.setOnErrorListener { m, _, _ ->
                 runCatching { m.release() }
                 if (awardPlayer === m) awardPlayer = null
+                if (preparedAward === m) {
+                    preparedAward = null
+                    preparedReady = false
+                }
                 true
             }
-            awardPlayer = mp
-            mp.prepareAsync()
         }.isSuccess
         if (!ok) {
-            if (awardPlayer === mp) awardPlayer = null
             runCatching { mp.release() }
+            return null
         }
+        return mp
     }
 
     private fun stopAward() {
@@ -166,6 +204,9 @@ class SfxPlayer(context: Context) {
 
     fun release() {
         stopAward()
+        preparedAward?.let { runCatching { it.release() } }
+        preparedAward = null
+        preparedReady = false
         pool?.release()
         soundIds.clear()
         catIds.clear()

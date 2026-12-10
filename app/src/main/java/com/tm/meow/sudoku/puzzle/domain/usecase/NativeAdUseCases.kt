@@ -7,6 +7,7 @@ import com.tm.meow.sudoku.puzzle.domain.ads.AdSessionTracker
 import com.tm.meow.sudoku.puzzle.domain.ads.GameNativeAdCache
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdHandle
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdRepository
+import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSize
 import com.tm.meow.sudoku.puzzle.domain.repository.AppFlagsRepository
 import com.tm.meow.sudoku.puzzle.domain.billing.AdsRemovedRepository
 import com.tm.meow.sudoku.puzzle.domain.billing.NoAdsRemoved
@@ -18,7 +19,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Screens that host a native ad; each has its own remote switch.
@@ -26,7 +26,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * switch (remote keys `levels_game_native_ad_show` / `sudoku_game_native_ad_show` -> AdPolicyConfig.levelsGameNativeShow /
  * sudokuGameNativeShow). Neither has a level gate ([LEVELS_GAME] shows from Level 1).
  */
-enum class AdPlacement { LEVELS_HOME, SUDOKU_HOME, LEVELS_GAME, SUDOKU_GAME, LEVELS_COMPLETE, SUDOKU_COMPLETE }
+enum class AdPlacement { LEVELS_HOME, LEVELS_GAME, SUDOKU_GAME, LEVELS_COMPLETE, SUDOKU_COMPLETE }
 
 /** Load the native ad for an [AdPlacement] if policy + consent allow. Null = show nothing. Never throws. */
 class LoadNativeAd(
@@ -44,7 +44,6 @@ class LoadNativeAd(
         val cfg = config.current()
         val unitOn = when (placement) {
             AdPlacement.LEVELS_HOME -> cfg.levelsHomeNativeShow
-            AdPlacement.SUDOKU_HOME -> cfg.sudokuHomeNativeShow
             AdPlacement.LEVELS_GAME -> cfg.levelsGameNativeShow
             AdPlacement.SUDOKU_GAME -> cfg.sudokuGameNativeShow
             AdPlacement.LEVELS_COMPLETE -> cfg.levelsCompleteNativeShow
@@ -52,7 +51,7 @@ class LoadNativeAd(
         }
         if (!unitOn) return false
         val format = when (placement) {
-            AdPlacement.LEVELS_HOME, AdPlacement.SUDOKU_HOME -> AdFormat.NATIVE_HOME
+            AdPlacement.LEVELS_HOME -> AdFormat.NATIVE_HOME
             AdPlacement.LEVELS_GAME, AdPlacement.SUDOKU_GAME,
             AdPlacement.LEVELS_COMPLETE, AdPlacement.SUDOKU_COMPLETE -> AdFormat.NATIVE_GAME
         }
@@ -72,13 +71,21 @@ class LoadNativeAd(
         combine(consent.state, adsRemoved.adsRemoved, repository.configuredChanges, connectivity.isOnline) { _, _, _, _ -> isAllowed(placement) }
             .distinctUntilChanged()
 
+    /** RC slot size of [placement] right now (small / xsmall / banner). Read once per decision. */
+    fun sizeFor(placement: AdPlacement): NativeAdSize = config.current().nativeSizeFor(placement)
+
     /**
      * [playerLevel] is ignored (native ads have no level gate; kept for call-site compatibility).
+     * [size] = the slot size the caller is rendering: BANNER loads the banner unit, SMALL / XSMALL load the placement's native unit.
      */
-    suspend operator fun invoke(placement: AdPlacement, playerLevel: Int = Int.MAX_VALUE): NativeAdHandle? {
+    suspend operator fun invoke(
+        placement: AdPlacement,
+        playerLevel: Int = Int.MAX_VALUE,
+        size: NativeAdSize = sizeFor(placement),
+    ): NativeAdHandle? {
         if (!isAllowedAt(placement, playerLevel)) return null
         return try {
-            repository.load()
+            if (size == NativeAdSize.BANNER) repository.loadBanner(placement) else repository.load(placement)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
@@ -104,10 +111,12 @@ class PreloadGameNativeAd(
     private val cache: GameNativeAdCache,
     private val flags: AppFlagsRepository,
 ) {
-    operator fun invoke(placement: AdPlacement) {
+    operator fun invoke(placement: AdPlacement, size: NativeAdSize = loadNative.sizeFor(placement)) {
+        // Banner rule: the request is sent on the screen that shows it (never warmed from Splash / Home). Nothing to preload.
+        if (size == NativeAdSize.BANNER) return
         if (!loadNative.isAllowed(placement)) return // cheap gate: no coroutine, no flags read
-        cache.preload(placement) {
-            loadNative(placement) // re-checks every gate right before the request
+        cache.preload(placement, size) {
+            loadNative(placement, size = size) // re-checks every gate right before the request
         }
     }
 }
@@ -120,16 +129,16 @@ class TakeGameNativeAd(
     private val loadNative: LoadNativeAd,
     private val cache: GameNativeAdCache,
 ) {
-    suspend operator fun invoke(placement: AdPlacement, playerLevel: Int): NativeAdHandle? {
+    suspend operator fun invoke(
+        placement: AdPlacement,
+        playerLevel: Int,
+        size: NativeAdSize = loadNative.sizeFor(placement),
+    ): NativeAdHandle? {
+        if (size == NativeAdSize.BANNER) return null // banners are never cached: caller loads live on this screen
         if (!loadNative.isAllowedAt(placement, playerLevel)) return null
-        cache.take(placement)?.let { return it }
-        withTimeoutOrNull(AWAIT_PRELOAD_MS) { cache.awaitPreload(placement) }
-        return cache.take(placement)
-    }
-
-    private companion object {
-        /** Same cap as the skeleton on Home. */
-        const val AWAIT_PRELOAD_MS = 6_000L
+        cache.take(placement, size)?.let { return it }
+        cache.awaitPreload(placement, size) // no timeout: ends when the in-flight preload (load + its single retry) ends
+        return cache.take(placement, size)
     }
 }
 

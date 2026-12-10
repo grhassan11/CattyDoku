@@ -32,29 +32,24 @@ enum class SudokuTier(
     val maxTechnique: SudokuTechnique,
     val scoreMultiplier: Int,
     val parSeconds: Int,
-    val unlockWins: Int,
 ) {
-    EASY(SudokuSize.S4, 8, 10, SudokuTechnique.NAKED_SINGLE, SudokuTechnique.HIDDEN_SINGLE, 1, 120, 0),
-    MEDIUM(SudokuSize.S6, 14, 17, SudokuTechnique.HIDDEN_SINGLE, SudokuTechnique.NAKED_PAIR, 2, 300, 0),
-    HARD(SudokuSize.S8, 30, 34, SudokuTechnique.HIDDEN_SINGLE, SudokuTechnique.HIDDEN_SINGLE, 3, 600, 2),
-    EXPERT(SudokuSize.S8, 26, 30, SudokuTechnique.LOCKED_CANDIDATES, SudokuTechnique.NAKED_PAIR, 4, 900, 4),
-    MASTER(SudokuSize.S9, 24, 30, SudokuTechnique.NAKED_PAIR, SudokuTechnique.HIDDEN_PAIR, 5, 1200, 10),
-    EXTREME(SudokuSize.S9, 22, 27, SudokuTechnique.HIDDEN_PAIR, SudokuTechnique.X_WING, 6, 1500, 14);
+    EASY(SudokuSize.S4, 8, 10, SudokuTechnique.NAKED_SINGLE, SudokuTechnique.HIDDEN_SINGLE, 1, 120),
+    MEDIUM(SudokuSize.S6, 14, 17, SudokuTechnique.HIDDEN_SINGLE, SudokuTechnique.NAKED_PAIR, 2, 300),
+    HARD(SudokuSize.S8, 30, 34, SudokuTechnique.HIDDEN_SINGLE, SudokuTechnique.HIDDEN_SINGLE, 3, 600),
+    EXPERT(SudokuSize.S8, 26, 30, SudokuTechnique.LOCKED_CANDIDATES, SudokuTechnique.NAKED_PAIR, 4, 900),
+    MASTER(SudokuSize.S9, 24, 30, SudokuTechnique.NAKED_PAIR, SudokuTechnique.HIDDEN_PAIR, 5, 1200),
+    EXTREME(SudokuSize.S9, 22, 27, SudokuTechnique.HIDDEN_PAIR, SudokuTechnique.X_WING, 6, 1500);
 
-    /** Tier whose wins unlock this one (null = always open). Needs [unlockWins] wins in it. */
-    val unlockTier: SudokuTier?
-        get() = when (this) {
-            EASY, MEDIUM -> null
-            HARD -> MEDIUM
-            EXPERT -> HARD
-            MASTER -> EXPERT
-            EXTREME -> MASTER
-        }
+    /**
+     * Progression gating removed: every tier is open from the start. [unlockTier] / [unlockWins] / [isUnlocked] stay as a
+     * constant "never gated" contract (null / 0 / true) so the picker, start guard and unlock analytics need no schema or API change.
+     */
+    val unlockTier: SudokuTier? get() = null
 
-    fun isUnlocked(winsByTier: Map<SudokuTier, Int>): Boolean {
-        val req = unlockTier ?: return true
-        return (winsByTier[req] ?: 0) >= unlockWins
-    }
+    val unlockWins: Int get() = 0
+
+    @Suppress("UNUSED_PARAMETER")
+    fun isUnlocked(winsByTier: Map<SudokuTier, Int>): Boolean = true
 }
 
 /** [matchedTier] false = generator hit its attempt cap and returned the closest valid unique puzzle. */

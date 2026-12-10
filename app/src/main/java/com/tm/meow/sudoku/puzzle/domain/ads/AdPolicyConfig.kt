@@ -1,5 +1,7 @@
 package com.tm.meow.sudoku.puzzle.domain.ads
 
+import com.tm.meow.sudoku.puzzle.domain.usecase.AdPlacement
+
 /** Rewarded surfaces, each with its own remote switch (see [AdPolicyConfig.rewardedShowFor]). */
 enum class RewardedPlacement {
     /** Levels booster "Need one?" dialog + empty-booster play badge (remote `levels_game_boosters_rewarded_ad_show`). */
@@ -29,26 +31,8 @@ fun interface AdPolicySource {
  * in AdsModule. Nothing else reads raw numbers. There is NO master switch: every format has its own per-surface switch.
  */
 data class AdPolicyConfig(
-    /** No longer gates anything in game ads (rewarded, interstitials, natives); kept for RC compat. Was: Levels 1..this ad-free; NOT for the Levels win / lose-retry interstitials or the game native slots (see [AdFreePolicy]). Ads start at this + 1 (default: Lv 10). */
-    val adFreeThroughLevel: Int = AdFreePolicy.AD_FREE_THROUGH_LEVEL,
-    /**
-     * Levels win interstitial frequency N (remote `levels_game_completed_interstitial_ad_frequency`, 0..50, 0 = Levels win interstitial OFF): applies ONLY
-     * to levels ABOVE 10; an ad is considered when the JUST-COMPLETED level number is a multiple of N (N=1: 11, 12, 13...;
-     * N=10: 20, 30, 40...). Levels 1..10 are governed by [levelsFirstTenInterstitialLevels] instead. The ad-free levels
-     * ([adFreeThroughLevel]) do NOT apply to this interstitial.
-     */
-    val levelsInterstitialFrequency: Int = DEFAULT_LEVELS_INTERSTITIAL_FREQUENCY,
-    /**
-     * Sudoku win interstitial frequency N (remote `sudoku_game_completed_interstitial_ad_frequency`, 0..50, 0 = Sudoku win interstitial OFF), all tiers:
-     * shown when the tier's lifetime win count is a multiple of N (from win 1; no ad-free gate).
-     */
-    val sudokuWinInterstitialFrequency: Int = DEFAULT_SUDOKU_INTERSTITIAL_FREQUENCY,
-    /** Max wait for a still-loading preloaded ad at the boundary, then fail open (continue without ad). */
-    val loadWaitTimeoutMs: Long = DEFAULT_LOAD_WAIT_TIMEOUT_MS,
     /** Levels Home bottom native ad (remote `level_home_native_ad_show`). */
     val levelsHomeNativeShow: Boolean = DEFAULT_SHOW,
-    /** Sudoku entry bottom native ad (remote `sudoku_home_native_ad_show`). */
-    val sudokuHomeNativeShow: Boolean = DEFAULT_SHOW,
     /** Levels game-screen compact native slot (remote `levels_game_native_ad_show`). */
     val levelsGameNativeShow: Boolean = DEFAULT_SHOW,
     /** Sudoku game-screen compact native slot (remote `sudoku_game_native_ad_show`). */
@@ -57,15 +41,15 @@ data class AdPolicyConfig(
     val levelsCompleteNativeShow: Boolean = DEFAULT_SHOW,
     /** Sudoku Puzzle solved (win) screen sticky bottom native (remote `sudoku_game_completed_native_ad_show`). */
     val sudokuCompleteNativeShow: Boolean = DEFAULT_SHOW,
-    /** Interstitial on Levels win (derived: remote `levels_game_completed_interstitial_ad_frequency` > 0). */
+    /** Interstitial on Levels win (remote `levels_game_completed_interstitial_ad_show`). */
     val levelsWinInterstitialShow: Boolean = DEFAULT_SHOW,
-    /** Interstitial on Sudoku win (derived: remote `sudoku_game_completed_interstitial_ad_show` AND frequency > 0), ANDed with [SudokuAdRules]. */
+    /** Interstitial on Sudoku win (remote `sudoku_game_completed_interstitial_ad_show`), ANDed with [SudokuAdRules]. */
     val sudokuWinInterstitialShow: Boolean = DEFAULT_SHOW,
     /** Interstitial on Levels lose-dialog Retry (remote `levels_game_restarted_interstitial_ad_show`). */
     val levelsRestartInterstitialShow: Boolean = DEFAULT_SHOW,
     /** Interstitial on Sudoku restart / game-over Retry (remote `sudoku_game_restarted_interstitial_ad_show`), ANDed with [SudokuAdRules]. */
     val sudokuRestartInterstitialShow: Boolean = DEFAULT_SHOW,
-    /** Interstitial on Levels / Daily gameplay BACK (remote `levels_gameplay_back_button_native_ad_show`). */
+    /** Interstitial on Levels / Daily gameplay BACK (remote `levels_gameplay_back_button_interstitial_ad_show`). */
     val levelsBackInterstitialShow: Boolean = DEFAULT_SHOW,
     /** Interstitial on Sudoku gameplay BACK (remote `sudoku_game_back_interstitial_ad_show`). */
     val sudokuBackInterstitialShow: Boolean = DEFAULT_SHOW,
@@ -77,13 +61,29 @@ data class AdPolicyConfig(
     val levelsReviveRewardedShow: Boolean = DEFAULT_SHOW,
     /** Sudoku revive rewarded (remote `sudoku_game_revive_rewarded_ad_show`). */
     val sudokuReviveRewardedShow: Boolean = DEFAULT_SHOW,
-    /**
-     * Levels 1..10 only (remote `levels_game_first_10_levels_completed_interstitial_ad_frequency`, comma list): the win
-     * interstitial shows after completing exactly these levels. Levels 1..10 ignore [levelsInterstitialFrequency].
-     */
-    val levelsFirstTenInterstitialLevels: Set<Int> = DEFAULT_LEVELS_FIRST_TEN_INTERSTITIAL_LEVELS,
+    /** Levels win interstitial cadence from Level 11 on: shows when level % N == 0 (1 = every level). Remote `levels_game_completed_interstitial_ad_frequency`. */
+    val levelsWinInterstitialFrequency: Int = DEFAULT_FREQUENCY,
+    /** Levels 1..10 that show a win interstitial. Remote `levels_game_first_10_levels_completed_interstitial_ad_frequency`. */
+    val levelsFirst10WinInterstitialLevels: Set<Int> = parseLevelList(DEFAULT_FIRST_10_LEVELS),
+    /** Sudoku win interstitial cadence on the TOTAL Sudoku win count across all tiers: shows when totalWins % N == 0 (1 = every win). Remote `sudoku_game_completed_interstitial_ad_frequency`. */
+    val sudokuWinInterstitialFrequency: Int = DEFAULT_FREQUENCY,
+    /** Slot size per native placement (remote `home_native_ad_size`, `levels_game_native_ad_size`, `sudoku_game_native_ad_size`, `levels_game_completed_native_ad_size`, `sudoku_game_completed_native_ad_size`). */
+    val levelsHomeNativeSize: NativeAdSize = DEFAULT_HOME_NATIVE_SIZE,
+    val levelsGameNativeSize: NativeAdSize = DEFAULT_GAME_NATIVE_SIZE,
+    val sudokuGameNativeSize: NativeAdSize = DEFAULT_GAME_NATIVE_SIZE,
+    val levelsCompleteNativeSize: NativeAdSize = DEFAULT_COMPLETE_NATIVE_SIZE,
+    val sudokuCompleteNativeSize: NativeAdSize = DEFAULT_COMPLETE_NATIVE_SIZE,
 ) : AdPolicySource {
     override fun current(): AdPolicyConfig = this
+
+    /** Slot size for a native [placement] (what the UI renders and which unit the load uses). */
+    fun nativeSizeFor(placement: AdPlacement): NativeAdSize = when (placement) {
+        AdPlacement.LEVELS_HOME -> levelsHomeNativeSize
+        AdPlacement.LEVELS_GAME -> levelsGameNativeSize
+        AdPlacement.SUDOKU_GAME -> sudokuGameNativeSize
+        AdPlacement.LEVELS_COMPLETE -> levelsCompleteNativeSize
+        AdPlacement.SUDOKU_COMPLETE -> sudokuCompleteNativeSize
+    }
 
     /** False = no interstitial surface is on: never preload or request one. */
     val anyInterstitialShow: Boolean
@@ -103,16 +103,39 @@ data class AdPolicyConfig(
         RewardedPlacement.SUDOKU_REVIVE -> sudokuReviveRewardedShow
     }
 
+    /** Cadence for the Levels win interstitial (non-daily): Levels 1..10 use the explicit list, Level 11+ use level % N == 0. */
+    fun levelsWinCadenceAllows(level: Int): Boolean = when {
+        level <= 0 -> true // unknown level: fail open
+        level <= 10 -> level in levelsFirst10WinInterstitialLevels
+        else -> level % levelsWinInterstitialFrequency.coerceAtLeast(1) == 0
+    }
+
+    /** Cadence for the Sudoku win interstitial: [totalWinsIncludingThis] (all tiers together, persisted) % N == 0. Unknown count (<= 0): fail open. N < 1 falls back to the default. */
+    fun sudokuWinCadenceAllows(totalWinsIncludingThis: Int): Boolean {
+        if (totalWinsIncludingThis <= 0) return true
+        val n = if (sudokuWinInterstitialFrequency >= 1) sudokuWinInterstitialFrequency else DEFAULT_FREQUENCY
+        return totalWinsIncludingThis % n == 0
+    }
+
     companion object {
-        const val DEFAULT_LEVELS_INTERSTITIAL_FREQUENCY = 1
-        const val DEFAULT_SUDOKU_INTERSTITIAL_FREQUENCY = 1
-        const val DEFAULT_LOAD_WAIT_TIMEOUT_MS = 3_000L
-
-        /** Last level governed by the first-10 list; levels above use the frequency N. */
-        const val FIRST_TEN_LAST_LEVEL = 10
-        val DEFAULT_LEVELS_FIRST_TEN_INTERSTITIAL_LEVELS: Set<Int> = setOf(2, 4, 6, 8, 10)
-
         /** Default of every per-surface show switch. */
         const val DEFAULT_SHOW = true
+
+        /** Shipped slot sizes (never banner by default): Home strip + both completion screens = 112dp native, game slots = 88dp native. */
+        val DEFAULT_HOME_NATIVE_SIZE = NativeAdSize.SMALL
+        val DEFAULT_GAME_NATIVE_SIZE = NativeAdSize.XSMALL
+        val DEFAULT_COMPLETE_NATIVE_SIZE = NativeAdSize.SMALL
+
+        /** Default cadence: every level / win. */
+        const val DEFAULT_FREQUENCY = 1
+
+        /** Default Levels 1..10 list (sheet default; the console value is all ten). */
+        const val DEFAULT_FIRST_10_LEVELS = "2,4,6,8,10"
+
+        /** "2,4,6" -> {2,4,6}. Tokens that are not ints in 1..10 are dropped. An all-invalid / blank string falls back to the default list. */
+        fun parseLevelList(raw: String): Set<Int> {
+            val parsed = raw.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..10 }.toSet()
+            return parsed.ifEmpty { DEFAULT_FIRST_10_LEVELS.split(',').map { it.toInt() }.toSet() }
+        }
     }
 }

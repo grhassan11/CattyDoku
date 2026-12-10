@@ -10,7 +10,6 @@ import com.tm.meow.sudoku.puzzle.di.DefaultDispatcher
 import com.tm.meow.sudoku.puzzle.domain.billing.AdsRemovedRepository
 import com.tm.meow.sudoku.puzzle.domain.billing.Entitlement
 import com.tm.meow.sudoku.puzzle.domain.billing.EntitlementPolicy
-import com.tm.meow.sudoku.puzzle.domain.time.TimeProvider
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -27,14 +26,12 @@ import kotlinx.coroutines.flow.stateIn
  * scope so [adsRemoved] is a plain StateFlow every ad use case can read synchronously.
  *
  * Cold start: both flows start at "not removed" and flip within a few ms when the DataStore read lands, long before any
- * ad is requested (ads only start after the splash consent + SDK init gate). Expiry is evaluated each time the cache
- * changes; every successful Play sync rewrites `verifiedAtMs`, which re-evaluates it. A long offline session therefore
- * keeps the value it had at its last sync until the next sync (app start / resume).
+ * ad is requested (ads only start after the splash consent + SDK init gate). No expiry: the cached value holds
+ * (also offline) until a successful Play sync rewrites it.
  */
 @Singleton
 class AdsRemovedRepositoryImpl @Inject constructor(
     private val dataStore: DataStore<Preferences>,
-    private val time: TimeProvider,
     @DefaultDispatcher dispatcher: CoroutineDispatcher,
 ) : AdsRemovedRepository {
 
@@ -46,7 +43,7 @@ class AdsRemovedRepositoryImpl @Inject constructor(
         .stateIn(scope, SharingStarted.Eagerly, Entitlement.NONE)
 
     override val adsRemoved: StateFlow<Boolean> = entitlement
-        .map { EntitlementPolicy.isAdsRemoved(it, time.nowMillis()) }
+        .map { EntitlementPolicy.isAdsRemoved(it) }
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, false)
 

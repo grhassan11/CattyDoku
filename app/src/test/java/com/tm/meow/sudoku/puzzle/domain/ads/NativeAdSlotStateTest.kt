@@ -36,7 +36,7 @@ class NativeAdSlotStateTest {
     }
 
     private fun removed(on: Boolean) =
-        FakeAdsRemovedRepository(if (on) Entitlement(foreverOwned = true, verifiedAtMs = 1L) else Entitlement.NONE) { 1L }
+        FakeAdsRemovedRepository(if (on) Entitlement(foreverOwned = true) else Entitlement.NONE)
 
     private fun useCase(
         repo: NativeAdRepository = Repo(),
@@ -56,9 +56,9 @@ class NativeAdSlotStateTest {
     @Test
     fun slotStaysEnabledWithoutConsentOrSdkButNotWithKillSwitchOrPurchase() {
         assertTrue(useCase(consent = false).isSlotEnabled(AdPlacement.LEVELS_HOME))
-        assertTrue(useCase(repo = Repo(isConfigured = false)).isSlotEnabled(AdPlacement.SUDOKU_HOME))
+        assertTrue(useCase(repo = Repo(isConfigured = false)).isSlotEnabled(AdPlacement.LEVELS_HOME))
         assertFalse(useCase(config = AdPolicyConfig(levelsHomeNativeShow = false)).isSlotEnabled(AdPlacement.LEVELS_HOME))
-        assertTrue(useCase(config = AdPolicyConfig(levelsHomeNativeShow = false)).isSlotEnabled(AdPlacement.SUDOKU_HOME))
+        assertTrue(useCase(config = AdPolicyConfig(levelsHomeNativeShow = false)).isSlotEnabled(AdPlacement.LEVELS_GAME))
         assertFalse(useCase(adsRemoved = true).isSlotEnabled(AdPlacement.LEVELS_HOME))
     }
 
@@ -81,17 +81,7 @@ class NativeAdSlotStateTest {
     fun placementSwitchesAreIndependent() {
         val levelsOff = AdPolicyConfig(levelsHomeNativeShow = false)
         assertFalse(useCase(config = levelsOff).isAllowed(AdPlacement.LEVELS_HOME))
-        assertTrue(useCase(config = levelsOff).isAllowed(AdPlacement.SUDOKU_HOME))
-        val sudokuOff = AdPolicyConfig(sudokuHomeNativeShow = false)
-        assertTrue(useCase(config = sudokuOff).isAllowed(AdPlacement.LEVELS_HOME))
-        assertFalse(useCase(config = sudokuOff).isAllowed(AdPlacement.SUDOKU_HOME))
-    }
-
-    @Test
-    fun bothSwitchesOffBlockBothPlacements() {
-        val off = AdPolicyConfig(levelsHomeNativeShow = false, sudokuHomeNativeShow = false)
-        assertFalse(useCase(config = off).isAllowed(AdPlacement.LEVELS_HOME))
-        assertFalse(useCase(config = off).isAllowed(AdPlacement.SUDOKU_HOME))
+        assertTrue(useCase(config = levelsOff).isAllowed(AdPlacement.LEVELS_GAME))
     }
 
     @Test

@@ -2,8 +2,9 @@ package com.tm.meow.sudoku.puzzle.ui.ads
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdHandle
+import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSize
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSlotState
-import com.tm.meow.sudoku.puzzle.domain.time.TimeProvider
 import com.tm.meow.sudoku.puzzle.domain.usecase.AdPlacement
 import com.tm.meow.sudoku.puzzle.domain.usecase.LoadNativeAd
 import com.tm.meow.sudoku.puzzle.domain.usecase.MarkStartFlowComplete
@@ -14,6 +15,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -24,8 +26,8 @@ import kotlinx.coroutines.launch
  * NativeAdHandle). [slot] drives the screen: Hidden (kill switch / Remove Ads only) = no slot; Loading and Failed = skeleton
  * (also offline / no consent / SDK not ready: no request, skeleton stays); Loaded shows the ad.
  *
- * Lifecycle: [onScreenStart] loads when no ad is held; an ad older than [MAX_AD_AGE_MS] (native ads expire after 1 h)
- * is replaced; a failed load is retried at most every [RETRY_AFTER_FAIL_MS]. [release] destroys the ad when Home leaves
+ * Lifecycle: [onScreenStart] loads when no ad is held (a held ad is kept: no age expiry); a failed load is retried ONCE after
+ * [RETRY_DELAY_MS], then it stops until the next screen entry (counter reset on success / new entry). [release] destroys the ad when Home leaves
  * the bottom chrome (and in [onCleared]); the next [onScreenStart] loads a fresh one, so a destroyed ad is never re-bound.
  * One concrete subclass (Levels Home placement), activity-scoped, hosted by the persistent bottom chrome. Also marks the start flow complete: reaching Home is what unlocks app-open ads.
  */
@@ -33,7 +35,6 @@ abstract class HomeAdsViewModel(
     private val placement: AdPlacement,
     private val loadNativeAd: LoadNativeAd,
     private val markStartFlowComplete: MarkStartFlowComplete,
-    private val time: TimeProvider,
     observeAdsRemoved: ObserveAdsRemoved,
     private val preloadGameNative: PreloadGameNativeAd,
     private var gamePlacement: AdPlacement,
@@ -44,9 +45,13 @@ abstract class HomeAdsViewModel(
     private val _slot = MutableStateFlow(idleState())
     val slot: StateFlow<NativeAdSlotState> = _slot
 
+    // Slot size (RC `home_native_ad_size`), captured whenever no ad is held so the reserved height and the loaded ad always agree;
+    // a held ad keeps its size until [release] (Home leaves the chrome) or the slot reloads.
+    private val _slotSize = MutableStateFlow(loadNativeAd.sizeFor(placement))
+    val slotSize: StateFlow<NativeAdSize> = _slotSize
+
     private var loadJob: Job? = null
-    private var loadedAtMs = 0L
-    private var lastFailAtMs: Long? = null
+    private var retriesUsed = 0
     private var screenStarted = false
     private var homeReachedSaved = false
 
@@ -92,13 +97,9 @@ abstract class HomeAdsViewModel(
             // Persisted once: later launches are "later sessions" for the splash app-open ad. Idempotent, never throws.
             viewModelScope.launch { markStartFlowComplete.persistHomeReached() }
         }
-        val now = time.monotonicMillis()
         if (_slot.value is NativeAdSlotState.Loaded) {
-            if (now - loadedAtMs < MAX_AD_AGE_MS) {
-                preloadGameNative(gamePlacement)
-                return
-            }
-            release()
+            preloadGameNative(gamePlacement)
+            return
         }
         if (!loadNativeAd.isSlotEnabled(placement)) {
             _slot.value = NativeAdSlotState.Hidden // kill switch / Remove Ads: no slot at all
@@ -107,39 +108,41 @@ abstract class HomeAdsViewModel(
         }
         if (!loadNativeAd.isAllowed(placement)) {
             // Offline / no consent / SDK not ready: skeleton stays, NO request. allowedChanges reloads when allowed again.
+            _slotSize.value = loadNativeAd.sizeFor(placement) // nothing held: skeleton takes the current RC size
             _slot.value = NativeAdSlotState.Loading
             preloadGameNative(gamePlacement)
             return
         }
         if (loadJob?.isActive == true) return // its completion kicks the game preload
-        val failedAt = lastFailAtMs
-        if (failedAt != null && now - failedAt < RETRY_AFTER_FAIL_MS) {
-            _slot.value = NativeAdSlotState.Failed // skeleton stays (NativeAdSlot renders Failed as the skeleton)
-            preloadGameNative(gamePlacement)
-            return
-        }
+        retriesUsed = 0 // new screen entry: the single retry is available again
+        val size = loadNativeAd.sizeFor(placement)
+        _slotSize.value = size // no ad held here (Loaded returned above): safe to change the reserved size
         _slot.value = NativeAdSlotState.Loading
         loadJob = viewModelScope.launch {
-            // No skeleton timeout: the skeleton stays until the ad arrives. Request time is bounded by the repo (15 s) and the preload wait.
-            val handle = try {
-                // Splash-preloaded ad first (waits for an in-flight preload); else load now.
-                takeNativeAd(placement, Int.MAX_VALUE) ?: loadNativeAd(placement)
+            // No skeleton timeout: the skeleton stays until the ad arrives (the SDK callback decides). One retry after a failure.
+            suspend fun attempt(): NativeAdHandle? = try {
+                // Splash-preloaded ad first (waits for an in-flight preload; banner is never cached); else load now.
+                takeNativeAd(placement, Int.MAX_VALUE, size) ?: loadNativeAd(placement, Int.MAX_VALUE, size)
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
                 null
+            }
+            var handle = attempt()
+            if (handle == null && isActive && retriesUsed < MAX_RETRIES) {
+                retriesUsed++
+                delay(RETRY_DELAY_MS)
+                if (isActive && loadNativeAd.isAllowed(placement)) handle = attempt()
             }
             if (!isActive) {
                 handle?.destroy() // released / cleared while loading
                 return@launch
             }
             if (handle == null) {
-                lastFailAtMs = time.monotonicMillis()
                 // Skeleton stays either way; Hidden only if the slot was switched off meanwhile.
                 _slot.value = if (loadNativeAd.isSlotEnabled(placement)) NativeAdSlotState.Failed else NativeAdSlotState.Hidden
             } else {
-                lastFailAtMs = null
-                loadedAtMs = time.monotonicMillis()
+                retriesUsed = 0
                 _slot.value = NativeAdSlotState.Loaded(handle)
             }
             // Home native settled: only now preload the game ad of this mode (never two native loads at once on the shared unit).
@@ -152,7 +155,6 @@ abstract class HomeAdsViewModel(
         loadJob?.cancel()
         loadJob = null
         (_slot.value as? NativeAdSlotState.Loaded)?.ad?.destroy()
-        lastFailAtMs = null
         _slot.value = NativeAdSlotState.Loading
     }
 
@@ -161,7 +163,6 @@ abstract class HomeAdsViewModel(
         loadJob?.cancel()
         loadJob = null
         (_slot.value as? NativeAdSlotState.Loaded)?.ad?.destroy()
-        lastFailAtMs = null
         _slot.value = NativeAdSlotState.Hidden
     }
 
@@ -171,6 +172,7 @@ abstract class HomeAdsViewModel(
         loadJob?.cancel()
         loadJob = null
         (_slot.value as? NativeAdSlotState.Loaded)?.ad?.destroy()
+        _slotSize.value = loadNativeAd.sizeFor(placement)
         _slot.value = idleState()
     }
 
@@ -182,25 +184,24 @@ abstract class HomeAdsViewModel(
     }
 
     private companion object {
-        /** Native ads expire after 1 hour; replace a little earlier. */
-        const val MAX_AD_AGE_MS = 50 * 60 * 1000L
-        const val RETRY_AFTER_FAIL_MS = 60_000L
+        /** One retry after a failed load, then stop until the next screen entry. */
+        const val MAX_RETRIES = 1
+        const val RETRY_DELAY_MS = 2_000L
     }
 }
 
 /**
  * The ONE persistent bottom native ad shared by every top-level tab (Store / Home / Sudoku / Settings), hosted by AppNavHost.
- * Remote switch: `level_home_native_ad_show` (the separate `sudoku_home_native_ad_show` no longer gates a slot).
+ * Remote switch: `level_home_native_ad_show`.
  */
 @HiltViewModel
 class LevelsHomeAdsViewModel @Inject constructor(
     loadNativeAd: LoadNativeAd,
     markStartFlowComplete: MarkStartFlowComplete,
-    time: TimeProvider,
     observeAdsRemoved: ObserveAdsRemoved,
     preloadGameNative: PreloadGameNativeAd,
     takeNativeAd: TakeGameNativeAd,
 ) : HomeAdsViewModel(
-    AdPlacement.LEVELS_HOME, loadNativeAd, markStartFlowComplete, time, observeAdsRemoved,
+    AdPlacement.LEVELS_HOME, loadNativeAd, markStartFlowComplete, observeAdsRemoved,
     preloadGameNative, AdPlacement.LEVELS_GAME, takeNativeAd,
 )

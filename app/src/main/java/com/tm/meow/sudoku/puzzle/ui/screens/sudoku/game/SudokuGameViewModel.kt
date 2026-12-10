@@ -24,7 +24,6 @@ import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.SaveOrDiscardSudokuGame
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.SaveSudokuGame
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.ShowSudokuInterstitialIfAllowed
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.StartOrResumeSudoku
-import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.SudokuIdleExit
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.SudokuCompletion
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.SudokuHintResult
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.SudokuStartResult
@@ -54,7 +53,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Sudoku game. Owns the [SudokuGameState] (pure reducer: [SudokuGameEngine]) and the clock.
@@ -70,7 +68,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 @HiltViewModel
 class SudokuGameViewModel @Inject constructor(
-    savedState: SavedStateHandle,
+    private val savedState: SavedStateHandle,
     private val startOrResume: StartOrResumeSudoku,
     private val saveGame: SaveSudokuGame,
     private val saveOrDiscard: SaveOrDiscardSudokuGame,
@@ -104,10 +102,21 @@ class SudokuGameViewModel @Inject constructor(
     /** True from the winning move until the win interstitial closed / failed / was skipped / timed out. Hides the win dialog; back + buttons are ignored. */
     private var winAdHeld = false
 
+    /**
+     * True once the game-over Retry interstitial was SHOWN for this tier's failed game (at most once per failed game; the Restart
+     * dialog is not limited). Saved (process death safe); cleared on a win. A skipped / failed ad does not consume it.
+     */
+    private var retryAdShown: Boolean = savedState.get<Boolean>(KEY_RETRY_AD_SHOWN) ?: false
+
+    private fun setRetryAdShown(value: Boolean) {
+        retryAdShown = value
+        savedState[KEY_RETRY_AD_SHOWN] = value
+    }
+
     /** Lost state whose `level_end` (lose) is held back: the rewarded continue can still revive it. Logged when the loss truly ends. */
     private var pendingLoss: SudokuGameState? = null
 
-    /** Lifetime wins in this tier INCLUDING the win now on screen (from [CompleteSudoku]); read by the win ad rule. */
+    /** Persisted all-tier Sudoku win total including this win (win-interstitial cadence); null = unknown / not a win. */
     private var winCount: Int? = null
 
     private var clockJob: Job? = null
@@ -460,10 +469,13 @@ class SudokuGameViewModel @Inject constructor(
         restartBusy = true
         val before = dialog
         val t = g.tier
+        // Game-over Retry: ad at most once per failed game. Restart dialog (voluntary): always eligible.
+        val isRetry = before is SudokuDialogUi.GameOver
+        val skipAd = isRetry && retryAdShown
         viewModelScope.launch {
             try {
                 try {
-                    showInterstitial.onRestart(t)
+                    if (!skipAd && showInterstitial.onRestart(t) && isRetry) setRetryAdShown(true)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -536,7 +548,8 @@ class SudokuGameViewModel @Inject constructor(
                     // best effort
                 }
             }
-            winCount = if (won) result.progress?.wins else null
+            winCount = if (won) result.totalWins else null
+            if (won) setRetryAdShown(false) // next failure may show the Retry ad again
             // The win is already persisted ([CompleteSudoku] above). Win ad fires NOW (winning move), eligibility rules unchanged;
             // the win dialog stays hidden until it closes / fails / is skipped. Always released (fail open).
             val holdForAd = won && showWinAd
@@ -554,8 +567,8 @@ class SudokuGameViewModel @Inject constructor(
     /** Win interstitial at the winning move (once per win: [finish] runs once per [completed] cycle). Always releases the hold. */
     private suspend fun showWinAd(tier: SudokuTier) {
         try {
-            // Hard cap so a hung ad can never strand the win screen; normal path returns when the ad closes / fails.
-            withTimeoutOrNull(WIN_AD_MAX_HOLD_MS) { showInterstitial.onWin(tier, winCount) }
+            // No time cap: returns when the ad closes / fails / is not ready (SDK callbacks end it).
+            showInterstitial.onWin(tier, winCount)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -636,14 +649,16 @@ class SudokuGameViewModel @Inject constructor(
         // Back ad for any live game (no progress requirement), never over a win / loss
         // (those flows have their own ad rules). Decided before the holds change anything.
         val backAd = canShowBackAd()
-        android.util.Log.d("BackAdTrace", "sudoku leave() source=SUDOKU_BACK backAd=$backAd completed=$completed winAdHeld=$winAdHeld status=${game?.status} hasMoves=${game?.let { SudokuIdleExit.hasMoves(it) }}") // TEMP-LOG: remove before release
+        // Home / Quit / system back on the out-of-hearts dialog: Home interstitial (own trigger, sudoku restart switch).
+        val homeAd = !backAd && dialog is SudokuDialogUi.GameOver
+        val homeTier = game?.tier
         logPendingLoss()
         maybeLogQuit(QuitReason.SYSTEM_BACK)
         applyHolds()
         viewModelScope.launch {
             persist(idleExit = true) // idle (no moves, < 5 s): clears the save, so no CONTINUE
             if (backAd) showBackAd() // preloaded ad, no load wait; always falls through to exit
-            android.util.Log.d("BackAdTrace", "sudoku leave() invoked afterAd=$backAd -> exit") // TEMP-LOG: remove before release
+            if (homeAd && homeTier != null) showHomeAd(homeTier)
             exit(SudokuExitReason.NONE)
         }
     }
@@ -653,11 +668,21 @@ class SudokuGameViewModel @Inject constructor(
         return !completed && !winAdHeld && g.status == SudokuStatus.PLAYING
     }
 
-    /** Back interstitial (rules + cool-down in the policy). Hard-capped; every outcome falls through to the exit. */
+    /** Back interstitial (rules in the policy). No time cap; every outcome falls through to the exit. */
     private suspend fun showBackAd() {
         try {
-            val shown = withTimeoutOrNull(WIN_AD_MAX_HOLD_MS) { showInterstitial.onBack() }
-            android.util.Log.d("BackAdTrace", "sudoku showBackAd result shown=$shown (null=timeout)") // TEMP-LOG: remove before release
+            showInterstitial.onBack(game?.tier ?: return)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // fail open
+        }
+    }
+
+    /** Out-of-hearts Home interstitial (ready ad only). Every outcome falls through to the exit. */
+    private suspend fun showHomeAd(tier: SudokuTier) {
+        try {
+            showInterstitial.onHome(tier)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -718,6 +743,6 @@ class SudokuGameViewModel @Inject constructor(
     private companion object {
         const val TICK_MS = 1_000L
         const val SAVE_DEBOUNCE_MS = 1_000L
-        const val WIN_AD_MAX_HOLD_MS = 120_000L
+        const val KEY_RETRY_AD_SHOWN = "retry_ad_shown"
     }
 }

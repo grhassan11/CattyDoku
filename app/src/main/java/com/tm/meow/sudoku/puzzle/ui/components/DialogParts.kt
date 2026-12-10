@@ -87,9 +87,7 @@ fun PillButton(
                     res = leadingIconRes,
                     size = 22.dp,
                     tint = content,
-                    shadowAlpha = 0.4f,
-                    shadowOffsetY = 2.dp,
-                    shadowBlur = 3.dp,
+                    shadow = CtaTextShadow,
                 )
             } else {
                 IconImage(leadingIconRes, size = 22.dp, tint = content)
@@ -104,9 +102,7 @@ fun PillButton(
             maxLines = 1,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             style = if (style.textShadow) {
-                androidx.compose.ui.text.TextStyle(
-                    shadow = androidx.compose.ui.graphics.Shadow(Color(0x80000000), Offset(0f, 2f), 3.5f),
-                )
+                androidx.compose.ui.text.TextStyle(shadow = CtaTextShadow)
             } else {
                 androidx.compose.ui.text.TextStyle.Default
             },

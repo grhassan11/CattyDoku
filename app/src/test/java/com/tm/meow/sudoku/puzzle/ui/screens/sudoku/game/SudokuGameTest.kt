@@ -14,6 +14,8 @@ import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuTechnique
 import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuTier
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.CompleteSudoku
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.FakeSudokuRepository
+import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.FakeSudokuWinCounterRepository
+import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.RecordSudokuTotalWin
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.SaveOrDiscardSudokuGame
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.SaveSudokuGame
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.ShowSudokuInterstitialIfAllowed
@@ -29,8 +31,10 @@ import com.tm.meow.sudoku.puzzle.domain.usecase.RecordSudokuWon
 import com.tm.meow.sudoku.puzzle.domain.usecase.RecordPlayedToday
 import com.tm.meow.sudoku.puzzle.ui.navigation.Routes
 import com.tm.meow.sudoku.puzzle.ui.screens.game.FakeSettingsRepository
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -147,6 +151,7 @@ class SudokuGameTest {
         }
         private val tracker = AdSessionTracker(time)
         val ads = mockk<ShowSudokuInterstitialIfAllowed>(relaxed = true)
+        val counter = FakeSudokuWinCounterRepository()
         val analytics = RecordingAnalyticsLogger()
         val vm = SudokuGameViewModel(
             savedState = SavedStateHandle(mapOf(Routes.ARG_SUDOKU_TIER to SudokuTier.EASY.name)),
@@ -154,7 +159,7 @@ class SudokuGameTest {
             saveGame = SaveSudokuGame(repo),
             saveOrDiscard = SaveOrDiscardSudokuGame(repo),
             useHint = UseSudokuHint(ConsumeBooster(inv)),
-            completeSudoku = CompleteSudoku(repo, RecordPlayedToday(FakeStreakRepository(), time), RecordSudokuWon(tracker)),
+            completeSudoku = CompleteSudoku(repo, RecordPlayedToday(FakeStreakRepository(), time), RecordSudokuWon(tracker), RecordSudokuTotalWin(counter)),
             showInterstitial = ads,
             observeBoosters = ObserveBoosterBalances(inv),
             observeSettings = ObserveSettings(FakeSettingsRepository()),
@@ -222,6 +227,100 @@ class SudokuGameTest {
         assertTrue(ui.inputEnabled)
         assertNotNull(r.repo.saves.value[SudokuTier.EASY])
         r.vm.onPauseToggle()
+    }
+
+    private fun SudokuGameViewModel.failGame() {
+        onCellTap(0)
+        onDigit(2)
+        onDigit(3)
+        onDigit(4)
+    }
+
+    @Test
+    fun winInterstitialRunsAtSolveBeforeTheWinDialogIsReleased() = vmTest { r ->
+        val gate = CompletableDeferred<Unit>()
+        var heldDuringAd: Boolean? = null
+        var dialogDuringAd: SudokuDialogUi? = null
+        coEvery { r.ads.onWin(any(), any()) } coAnswers {
+            heldDuringAd = r.vm.state.value.winAdHeld
+            dialogDuringAd = r.vm.state.value.dialog
+            gate.await()
+            true
+        }
+        r.vm.onCellTap(0)
+        r.vm.onDigit(1)
+        r.vm.onCellTap(15)
+        r.vm.onDigit(1)
+
+        // Ad requested at the winning move; win dialog exists but is held; buttons ignored.
+        coVerify(exactly = 1) { r.ads.onWin(SudokuTier.EASY, 1) } // counted total (this win = 1) feeds the cadence
+        assertEquals(true, heldDuringAd)
+        assertTrue(dialogDuringAd is SudokuDialogUi.Won)
+        assertTrue(r.vm.state.value.winAdHeld)
+        r.vm.onWinDone()
+        r.vm.onWinNext()
+        assertTrue(r.vm.state.value.dialog is SudokuDialogUi.Won)
+
+        gate.complete(Unit) // ad closed
+        assertFalse(r.vm.state.value.winAdHeld)
+        assertTrue(r.vm.state.value.dialog is SudokuDialogUi.Won)
+        // Continue taps never show a second win ad.
+        r.vm.onWinNext()
+        coVerify(exactly = 1) { r.ads.onWin(any(), any()) }
+        assertEquals(1, r.repo.progress.value.getValue(SudokuTier.EASY).wins)
+    }
+
+    @Test
+    fun winAdFailureNeverBlocksTheWinDialog() = vmTest { r ->
+        coEvery { r.ads.onWin(any(), any()) } throws IllegalStateException("boom")
+        r.vm.onCellTap(0)
+        r.vm.onDigit(1)
+        r.vm.onCellTap(15)
+        r.vm.onDigit(1)
+        assertFalse(r.vm.state.value.winAdHeld)
+        assertTrue(r.vm.state.value.dialog is SudokuDialogUi.Won)
+    }
+
+    @Test
+    fun gameOverRetryAdShowsAtMostOncePerFailedGame() = vmTest { r ->
+        coEvery { r.ads.onRestart(any()) } returns true
+        r.vm.failGame()
+        r.vm.onRestart()
+        coVerify(exactly = 1) { r.ads.onRestart(SudokuTier.EASY) }
+        r.vm.failGame()
+        assertTrue(r.vm.state.value.dialog is SudokuDialogUi.GameOver)
+        r.vm.onRestart() // second Retry on the same failed game: no ad, still restarts
+        coVerify(exactly = 1) { r.ads.onRestart(any()) }
+        assertEquals(SudokuDialogUi.None, r.vm.state.value.dialog)
+        // The voluntary Restart dialog is not limited.
+        r.vm.onRestartClick()
+        r.vm.onRestart()
+        coVerify(exactly = 2) { r.ads.onRestart(any()) }
+    }
+
+    @Test
+    fun skippedRetryAdDoesNotConsumeTheOncePerFailedGameAllowance() = vmTest { r ->
+        // relaxed mock: onRestart returns false (policy skipped / ad not ready)
+        r.vm.failGame()
+        r.vm.onRestart()
+        r.vm.failGame()
+        r.vm.onRestart()
+        coVerify(exactly = 2) { r.ads.onRestart(any()) }
+    }
+
+    @Test
+    fun gameOverHomeShowsHomeAdNotBackAd() = vmTest { r ->
+        r.vm.failGame()
+        r.vm.onQuit()
+        coVerify(exactly = 1) { r.ads.onHome(SudokuTier.EASY) }
+        coVerify(exactly = 0) { r.ads.onBack(any()) }
+    }
+
+    @Test
+    fun gameplayBackShowsBackAdNotHomeAd() = vmTest { r ->
+        r.vm.onBack()
+        coVerify(exactly = 1) { r.ads.onBack(SudokuTier.EASY) }
+        coVerify(exactly = 0) { r.ads.onHome(any()) }
     }
 
     @Test
@@ -302,14 +401,15 @@ class SudokuGameTest {
     }
 
     @Test
-    fun winAdUsesWinCountIncludingTheWinJustRecorded() = vmTest { r ->
-        r.repo.setWins(SudokuTier.EASY, 4)
+    fun winAdUsesTotalWinCountIncludingTheWinJustRecorded() = vmTest { r ->
+        r.repo.setWins(SudokuTier.EASY, 1) // tier wins are irrelevant: the cadence counts ALL tiers (persisted total)
+        r.counter.total = 4
         r.vm.onCellTap(0)
         r.vm.onDigit(1)
         r.vm.onCellTap(15)
         r.vm.onDigit(1)
         assertTrue(r.vm.state.value.dialog is SudokuDialogUi.Won)
-        coVerify(exactly = 1) { r.ads.onWin(SudokuTier.EASY, 5) } // 5th win: ad fires at the winning move
+        coVerify(exactly = 1) { r.ads.onWin(SudokuTier.EASY, 5) } // 5th win overall: ad fires at the winning move
         assertFalse(r.vm.state.value.winAdHeld) // relaxed mock returns at once: dialog released
         r.vm.onWinDone()
         coVerify(exactly = 1) { r.ads.onWin(any(), any()) } // Back button: no second ad
@@ -336,14 +436,14 @@ class SudokuGameTest {
     @Test
     fun backAfterAMoveShowsBackAdOnceThenExits() = vmTest { r ->
         val gate = kotlinx.coroutines.CompletableDeferred<Boolean>()
-        io.mockk.coEvery { r.ads.onBack() } coAnswers { gate.await() }
+        io.mockk.coEvery { r.ads.onBack(any()) } coAnswers { gate.await() }
         val exits = mutableListOf<SudokuGameEvent>()
         val job = launch(UnconfinedTestDispatcher(testScheduler)) { r.vm.events.collect { exits += it } }
         r.vm.onCellTap(0)
         r.vm.onDigit(1)
         r.vm.onBack()
         r.vm.onBack() // re-entry ignored: still one ad
-        coVerify(exactly = 1) { r.ads.onBack() }
+        coVerify(exactly = 1) { r.ads.onBack(any()) }
         assertTrue(exits.none { it is SudokuGameEvent.Exit }) // held until the ad returns
         gate.complete(true)
         assertEquals(1, exits.count { it is SudokuGameEvent.Exit })
@@ -353,7 +453,7 @@ class SudokuGameTest {
     @Test
     fun backWithoutAnyMoveNeverShowsBackAd() = vmTest { r ->
         r.vm.onBack()
-        coVerify(exactly = 0) { r.ads.onBack() }
+        coVerify(exactly = 0) { r.ads.onBack(any()) }
     }
 
     @Test
@@ -364,7 +464,7 @@ class SudokuGameTest {
         r.vm.onDigit(1)
         assertTrue(r.vm.state.value.dialog is SudokuDialogUi.Won)
         r.vm.onBack()
-        coVerify(exactly = 0) { r.ads.onBack() }
+        coVerify(exactly = 0) { r.ads.onBack(any()) }
     }
 
     // ---- analytics ----

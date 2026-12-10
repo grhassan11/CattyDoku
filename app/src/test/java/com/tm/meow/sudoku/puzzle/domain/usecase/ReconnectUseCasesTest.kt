@@ -3,6 +3,7 @@ package com.tm.meow.sudoku.puzzle.domain.usecase
 import com.tm.meow.sudoku.puzzle.domain.ads.AdSessionTracker
 import com.tm.meow.sudoku.puzzle.domain.ads.AdsRepository
 import com.tm.meow.sudoku.puzzle.domain.ads.AdShowResult
+import com.tm.meow.sudoku.puzzle.domain.ads.InterstitialSlot
 import com.tm.meow.sudoku.puzzle.domain.config.AppRemoteConfig
 import com.tm.meow.sudoku.puzzle.domain.config.RemoteConfigRepository
 import com.tm.meow.sudoku.puzzle.domain.consent.ConsentRepository
@@ -56,8 +57,8 @@ class ReconnectUseCasesTest {
             up = true
         }
 
-        override fun preloadInterstitial() = Unit
-        override suspend fun showIfReady(loadWaitTimeoutMs: Long): AdShowResult = AdShowResult.NOT_READY
+        override fun preloadInterstitial(slot: InterstitialSlot?) = Unit
+        override suspend fun showIfReady(slot: InterstitialSlot): AdShowResult = AdShowResult.NOT_READY
     }
 
     private class Rc : RemoteConfigRepository {

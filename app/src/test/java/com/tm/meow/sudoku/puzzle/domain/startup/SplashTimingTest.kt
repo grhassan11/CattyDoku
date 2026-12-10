@@ -24,16 +24,18 @@ class SplashTimingTest {
     }
 
     @Test
-    fun neverProceedsWithoutConsentBeforeTheHardCap() {
+    fun neverProceedsWithoutConsentAtAnyElapsedTime() {
         assertFalse(proceed(SplashTiming.MIN_FIRST_MS, consent = false, warm = true, returning = false))
-        assertFalse(proceed(SplashTiming.MAX_MS - 1, consent = false, warm = true, returning = true))
+        assertFalse(proceed(SplashTiming.MAX_MS * 10, consent = false, warm = true, returning = true))
+        assertFalse(proceed(SplashTiming.MAX_MS * 10, consent = false, warm = false, returning = false))
     }
 
     @Test
-    fun hardCapForcesProceedEvenIfConsentAndWarmUpHang() {
-        assertFalse(proceed(SplashTiming.MAX_MS - 1, consent = false, warm = false, returning = false))
-        assertTrue(proceed(SplashTiming.MAX_MS, consent = false, warm = false, returning = false))
-        assertTrue(proceed(SplashTiming.MAX_MS, consent = false, warm = false, returning = true))
+    fun adBudgetIsTwelveSecondsFromAdLoadStart() {
+        assertTrue(SplashTiming.MAX_MS == 12_000L)
+        assertTrue(SplashTiming.appOpenWaitMs(0L) == 12_000L)
+        assertTrue(SplashTiming.appOpenWaitMs(1_200L) == 10_800L)
+        assertTrue(SplashTiming.appOpenWaitMs(20_000L) == 0L)
     }
 
     @Test

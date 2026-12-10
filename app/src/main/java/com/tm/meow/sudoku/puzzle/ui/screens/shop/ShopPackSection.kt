@@ -34,7 +34,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import com.tm.meow.sudoku.puzzle.ui.preload.cachedPainterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -284,7 +284,7 @@ private fun PackBanner(
             },
     ) {
         Image(
-            painter = painterResource(art),
+            painter = cachedPainterResource(art),
             contentDescription = null,
             modifier = Modifier.align(Alignment.Center).fillMaxSize(artScale),
             contentScale = ContentScale.Fit,

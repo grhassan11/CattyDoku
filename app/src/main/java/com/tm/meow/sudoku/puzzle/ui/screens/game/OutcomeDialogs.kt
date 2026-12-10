@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
+import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSize
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSlotState
 import com.tm.meow.sudoku.puzzle.domain.ads.RewardedLoadState
 import com.tm.meow.sudoku.puzzle.domain.model.AnimalSet
@@ -91,6 +93,7 @@ import com.tm.meow.sudoku.puzzle.ui.components.PillButton
 import com.tm.meow.sudoku.puzzle.ui.components.ShadowedIcon
 import com.tm.meow.sudoku.puzzle.ui.components.StatusBarIconsEffect
 import com.tm.meow.sudoku.puzzle.ui.components.Sunburst
+import com.tm.meow.sudoku.puzzle.ui.components.CtaTextShadow
 import com.tm.meow.sudoku.puzzle.ui.components.ctaTextStyle
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
@@ -127,6 +130,7 @@ internal fun OutcomeOverlay(
     /** Level Completed sticky bottom native (remote `levels_game_completed_native_ad_show`): slot reserved + its content. */
     nativeReserved: Boolean = false,
     nativeSlot: NativeAdSlotState = NativeAdSlotState.Hidden,
+    nativeSize: NativeAdSize = NativeAdSize.SMALL,
 ) {
     val last = remember { LastOutcome() }
     if (outcome != null) last.value = outcome
@@ -143,9 +147,9 @@ internal fun OutcomeOverlay(
                 daily = daily,
                 pieceSkin = if (daily) PieceSkin.cats() else pieceSkin,
                 onNextLevel = onNextLevel,
-                onWinHome = onWinHome,
                 nativeReserved = nativeReserved,
                 nativeSlot = nativeSlot,
+                nativeSize = nativeSize,
             )
             is OutcomeUi.Lost -> LoseDialog(
                 onRetry = onRetry,
@@ -188,9 +192,9 @@ private fun WinDialog(
     daily: Boolean,
     pieceSkin: PieceSkin,
     onNextLevel: () -> Unit,
-    onWinHome: () -> Unit,
     nativeReserved: Boolean,
     nativeSlot: NativeAdSlotState,
+    nativeSize: NativeAdSize,
 ) {
     val animalSet = pieceSkin.set
     val headline = stringResource(OutcomeLogic.headline(level, daily).res())
@@ -251,9 +255,7 @@ private fun WinDialog(
             stringResource(R.string.win_next_level, level + 1)
         },
         onCta = onNextLevel,
-        showHome = !daily,
-        onHome = onWinHome,
-        bottomAd = if (nativeReserved && nativeSlot.reservesSlot) ({ NativeAdSlot(nativeSlot) }) else null,
+        bottomAd = if (nativeReserved && nativeSlot.reservesSlot) ({ NativeAdSlot(nativeSlot, nativeSize) }) else null,
     )
 }
 
@@ -272,9 +274,6 @@ internal fun WinScreenLayout(
     stats: @Composable RowScope.() -> Unit,
     ctaText: String,
     onCta: () -> Unit,
-    showHome: Boolean,
-    onHome: () -> Unit,
-    homeDescription: String = stringResource(R.string.win_home),
     confetti: Boolean = true,
     inputArmed: Boolean = true,
     /**
@@ -335,17 +334,6 @@ internal fun WinScreenLayout(
                 Modifier.fillMaxWidth().widthIn(max = 360.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (showHome) {
-                    Button3D(
-                        onClick = { if (inputArmed) onHome() },
-                        style = ButtonStyle.Secondary,
-                        contentDescription = homeDescription,
-                        horizontalPadding = 0.dp,
-                        modifier = Modifier.width(Button3DHeight),
-                    ) {
-                        IconImage(R.drawable.ic_home, size = 28.dp, tint = ButtonStyle.Secondary.content)
-                    }
-                }
                 PillButton(
                     text = ctaText,
                     onClick = { if (inputArmed) onCta() },
@@ -582,7 +570,7 @@ internal fun RowScope.StatChip(
  *  b) one row: HOME (secondary, [onHome]) left, RETRY (primary, [onRetry]) right.
  * [onRetry] is the seam for restarting the level (an interstitial may sit in front via AdsViewModel.beforeRetry).
  * The reward is granted by the caller only on the earned-reward result. The revive CTA is inert while the ad loads /
- * a request is in flight, "Try Again" after a load failure.
+ * a request is in flight / offline. It always stays red with the "Watch Ad" label; a failed load silently retries on tap.
  */
 @Composable
 private fun LoseDialog(
@@ -678,69 +666,50 @@ internal fun LoseScreenLayout(
                 color = GameColors.WinMessage,
                 fontSize = 20.sp,
                 lineHeight = 26.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 320.dp),
             )
             Spacer(Modifier.height(28.dp))
             if (onWatchRevive != null) {
                 val offline = rewardedLoad == RewardedLoadState.OFFLINE
-                val ready = rewardedLoad == RewardedLoadState.READY && !rewardedBusy
-                val failed = rewardedLoad == RewardedLoadState.FAILED && !rewardedBusy
-                val style = when {
-                    ready -> ButtonStyle.Red
-                    failed -> ButtonStyle.Blue
-                    else -> ButtonStyle.Locked
-                }
+                val style = ButtonStyle.Red // always red, every state
+                val loadingAdLabel = stringResource(R.string.lose_loading_ad)
                 Button3D(
                     onClick = {
-                        if (inputArmed) when {
-                            ready -> onWatchRevive()
-                            failed -> onRetryRewardedLoad()
-                            else -> Unit // loading / busy: inert
-                        }
+                        // Handler loads (if needed) then shows; busy = request pending, offline = inert.
+                        if (inputArmed && !rewardedBusy && !offline) onWatchRevive()
                     },
                     style = style,
-                    contentDescription = if (ready) reviveDescription else null,
+                    contentDescription = if (rewardedBusy) loadingAdLabel else reviveDescription,
                     modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
                 ) {
-                    when {
-                        failed -> Text(
-                            stringResource(R.string.reward_try_again),
-                            color = style.content,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
-                        ready || offline -> {
-                            ShadowedIcon(
-                                res = R.drawable.ic_watch_ad,
-                                size = 22.dp,
-                                tint = style.content,
-                                shadowAlpha = 0.4f,
-                                shadowOffsetY = 2.dp,
-                                shadowBlur = 3.dp,
-                            )
-                            Text(
-                                reviveLabel,
+                    if (rewardedBusy) {
+                        // Same 22dp slot as the icon: no layout jump.
+                        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
                                 color = style.content,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FredokaFamily,
-                                maxLines = 1,
-                                style = ctaTextStyle(),
+                                strokeWidth = 2.dp,
                             )
                         }
-                        else -> Text(
-                            stringResource(R.string.reward_loading),
-                            color = style.content,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FredokaFamily,
-                            maxLines = 1,
-                            style = ctaTextStyle(),
+                    } else {
+                        ShadowedIcon(
+                            res = R.drawable.ic_watch_ad,
+                            size = 22.dp,
+                            tint = style.content,
+                            shadow = CtaTextShadow,
                         )
                     }
+                    Text(
+                        if (rewardedBusy) loadingAdLabel else reviveLabel,
+                        color = style.content,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FredokaFamily,
+                        maxLines = 1,
+                        style = ctaTextStyle(),
+                    )
                 }
                 if (offline) {
                     Spacer(Modifier.height(6.dp))
@@ -758,21 +727,22 @@ internal fun LoseScreenLayout(
                 Modifier.fillMaxWidth().widthIn(max = 360.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // HOME: secondary (cream) so RETRY stays the primary action.
+                // HOME: blue.
                 Button3D(
                     onClick = { if (inputArmed) onHome() },
-                    style = ButtonStyle.Secondary,
+                    style = ButtonStyle.Blue,
                     horizontalPadding = 12.dp,
                     modifier = Modifier.weight(1f),
                 ) {
-                    HomePlaceholder(color = ButtonStyle.Secondary.content)
+                    HomePlaceholder(color = ButtonStyle.Blue.content, shadow = CtaTextShadow)
                     Text(
                         homeLabel,
-                        color = ButtonStyle.Secondary.content,
+                        color = ButtonStyle.Blue.content,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FredokaFamily,
                         maxLines = 1,
+                        style = ctaTextStyle(),
                     )
                 }
                 PillButton(
@@ -780,7 +750,7 @@ internal fun LoseScreenLayout(
                     onClick = { if (inputArmed) onRetry() },
                     leadingIconRes = R.drawable.ic_reloading,
                     iconShadow = true,
-                    style = ButtonStyle.Primary,
+                    style = ButtonStyle.Green,
                     textSize = 20.sp,
                     horizontalPadding = 12.dp,
                     modifier = Modifier.weight(1f),

@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * In-memory, per-PROCESS ad bookkeeping (resets on every cold start by design: "session" = process).
- * Not persisted: the only persisted ad flags are lastInterstitialLevel and sessionAdCount (see AppFlags).
+ * Not persisted.
  * Created when first injected, which is the consent step at startup, i.e. process start.
  * Main-thread use; fields are @Volatile for safety.
  */
@@ -94,15 +94,15 @@ class AdSessionTracker(private val time: TimeProvider) {
         adClickedAtMs = time.monotonicMillis()
     }
 
-    /** True once per click (clears it) and only if [windowMs] has not passed, so a stale click cannot suppress a later ad. */
-    fun consumeAdClicked(windowMs: Long = CLICK_WINDOW_MS): Boolean {
+    /** True once per click (clears it). No time window: the next foreground after the click is skipped, however long the click-out lasted. */
+    fun consumeAdClicked(): Boolean {
         val at = adClickedAtMs
         adClickedAtMs = NONE
-        return at != NONE && time.monotonicMillis() - at <= windowMs
+        return at != NONE
     }
 
     /**
-     * App-open shown: starts the shared full-screen cool-down ([lastAdShownMs], read by app-open and Rate us) but does
+     * App-open shown: starts the shared full-screen cool-down ([lastAdShownMs], read by the splash) but does
      * NOT reset [winsSinceLastAd].
      */
     fun recordAppOpenShown() {
@@ -110,7 +110,7 @@ class AdSessionTracker(private val time: TimeProvider) {
     }
 
     /**
-     * Rewarded ad shown (user opted in): starts the shared full-screen cool-down ([lastAdShownMs], read by Rate us) but does NOT reset [winsSinceLastAd].
+     * Rewarded ad shown (user opted in): starts the shared full-screen cool-down ([lastAdShownMs], read by the splash) but does NOT reset [winsSinceLastAd].
      */
     fun recordRewardedShown() {
         lastAdShownMs = time.monotonicMillis()
@@ -130,20 +130,9 @@ class AdSessionTracker(private val time: TimeProvider) {
         sudokuWinsSinceLastAd = 0
     }
 
-    /** When a gameplay-BACK interstitial was last shown this process (null = none). Read by the win-after-back guard. */
-    @Volatile var lastBackAdShownMs: Long? = null
-        private set
-
-    /** Call after [recordShown] when the shown ad was a gameplay-BACK interstitial. */
-    fun recordBackAdShown() {
-        lastBackAdShownMs = time.monotonicMillis()
-    }
-
     fun now(): Long = time.monotonicMillis()
 
     private companion object {
         const val NONE = -1L
-        /** Click-out (browser / store) can last minutes; a click older than this no longer suppresses an app-open. */
-        const val CLICK_WINDOW_MS = 5 * 60_000L
     }
 }

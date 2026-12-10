@@ -2,6 +2,7 @@ package com.tm.meow.sudoku.puzzle.ui.screens.home
 
 import android.Manifest
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,7 +17,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -63,6 +66,22 @@ fun HomeRoute(
     val errItem = stringResource(R.string.shop_err_item_unavailable)
     val errOwned = stringResource(R.string.shop_err_already_owned)
     val errGeneric = stringResource(R.string.shop_err_generic)
+    // Locked node tap: one Toast at a time (cancel the previous so rapid taps never stack).
+    val context = LocalContext.current
+    val lockedHint = stringResource(R.string.world_node_locked_toast)
+    val lockedToast = remember { arrayOfNulls<Toast>(1) }
+    val onLockedNodeClick = remember(context, lockedHint) {
+        {
+            lockedToast[0]?.cancel()
+            lockedToast[0] = Toast.makeText(context, lockedHint, Toast.LENGTH_SHORT).also { it.show() }
+        }
+    }
+
+    // After Home's first drawn frame: low-priority art pre-warm (tiers 2 + 3). Fire-and-forget, idempotent.
+    LaunchedEffect(viewModel) {
+        withFrameNanos { }
+        viewModel.onHomeDrawn()
+    }
 
     // Remove ads badge could not open the Play sheet: tell the player instead of failing silently.
     LaunchedEffect(viewModel) {
@@ -142,6 +161,7 @@ fun HomeRoute(
         onRemoveAds = viewModel::onRemoveAdsClick,
         onLanguage = { showLanguage = true },
         languageTag = languageTag,
+        onLockedNodeClick = onLockedNodeClick,
         modifier = Modifier.fillMaxSize(),
     )
     profile?.let { p ->

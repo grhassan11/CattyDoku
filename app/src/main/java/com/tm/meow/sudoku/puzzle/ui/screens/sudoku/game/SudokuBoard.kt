@@ -81,7 +81,7 @@ internal fun SudokuBoard(
 ) {
     if (cells.size != n * n) return
     val cell = size / n
-    val digitSp = with(LocalDensity.current) { (cell * 0.58f).toSp() }
+    val digitSp = with(LocalDensity.current) { (cell * 0.68f).toSp() }
     val noteSp = with(LocalDensity.current) { (cell * (if (n >= 8) 0.26f else 0.3f)).toSp() }
     val box = remember(boxRows, boxCols) { BoxShape(boxRows, boxCols) }
     val theme = LocalSudokuTierTheme.current
@@ -104,29 +104,35 @@ internal fun SudokuBoard(
             .size(size)
             .clip(BoardShape)
             .background(SudokuColors.Board)
+            // Outer border is the outer modifier: it draws after (above) everything drawn by the inner draw block.
+            .border(2.5.dp, theme.ink, BoardShape)
             .drawWithContent {
                 drawContent()
                 val px = this.size.width / n
                 val thin = 1.dp.toPx()
                 val thick = 2.5.dp.toPx()
+                // Pass 1: thin grey lines. Pass 2: thick box lines on top, so grey never overdraws them.
                 for (i in 1 until n) {
-                    val onBox = i % boxCols == 0
-                    drawLine(
-                        if (onBox) theme.ink else theme.line,
-                        Offset(i * px, 0f), Offset(i * px, this.size.height),
-                        strokeWidth = if (onBox) thick else thin,
-                    )
+                    if (i % boxCols != 0) {
+                        drawLine(theme.line, Offset(i * px, 0f), Offset(i * px, this.size.height), strokeWidth = thin)
+                    }
                 }
                 for (i in 1 until n) {
-                    val onBox = i % boxRows == 0
-                    drawLine(
-                        if (onBox) theme.ink else theme.line,
-                        Offset(0f, i * px), Offset(this.size.width, i * px),
-                        strokeWidth = if (onBox) thick else thin,
-                    )
+                    if (i % boxRows != 0) {
+                        drawLine(theme.line, Offset(0f, i * px), Offset(this.size.width, i * px), strokeWidth = thin)
+                    }
                 }
-            }
-            .border(2.5.dp, theme.ink, BoardShape),
+                for (i in 1 until n) {
+                    if (i % boxCols == 0) {
+                        drawLine(theme.ink, Offset(i * px, 0f), Offset(i * px, this.size.height), strokeWidth = thick)
+                    }
+                }
+                for (i in 1 until n) {
+                    if (i % boxRows == 0) {
+                        drawLine(theme.ink, Offset(0f, i * px), Offset(this.size.width, i * px), strokeWidth = thick)
+                    }
+                }
+            },
     ) {
         Column(Modifier.fillMaxSize()) {
             for (r in 0 until n) {
@@ -221,11 +227,11 @@ private fun BoardCell(
                 },
                 color = when {
                     ui.wrong -> SudokuColors.WrongDigit
-                    ui.given -> theme.ink
-                    else -> SudokuColors.PlayerDigit
+                    ui.given -> Color.Black
+                    else -> theme.accentStrong
                 },
                 fontSize = digitSp,
-                fontWeight = if (ui.given) FontWeight.Bold else FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 fontFamily = FredokaFamily,
                 maxLines = 1,
                 softWrap = false,

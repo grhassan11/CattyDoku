@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.tm.meow.sudoku.puzzle.domain.config.NoopRemoteConfigRepository
 import com.tm.meow.sudoku.puzzle.domain.network.AlwaysOnline
 import com.tm.meow.sudoku.puzzle.domain.startup.SplashTiming
+import com.tm.meow.sudoku.puzzle.domain.startup.WarmAssets
 import com.tm.meow.sudoku.puzzle.domain.usecase.AdPlacement
 import com.tm.meow.sudoku.puzzle.domain.usecase.GatherConsentAndInitAds
 import com.tm.meow.sudoku.puzzle.domain.usecase.IsConsentFormShowing
@@ -23,6 +24,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,14 +38,14 @@ sealed interface SplashEvent {
     /** Splash started with no validated internet connection: the screen shows a Toast. At most once per splash. */
     data object Offline : SplashEvent
 
-    /** Consent + ads init done (or timed out / failed open), splash ad step over: move on to the next start step. */
+    /** Consent + ads init done (or failed open), splash ad step over: move on to the next start step. */
     data object Finished : SplashEvent
 }
 
 /**
  * In-app splash and startup gate. Order (consent first, unchanged): UMP consent -> ads SDK init ([GatherConsentAndInitAds],
- * fail-open) -> Remote Config await (bounded) -> splash app-open load. Alongside, best-effort warm-up of the puzzle cache. The gate
- * loop ([SplashTiming]) holds until consent is done + the brand minimum + warm-up (capped); hard cap [SplashTiming.MAX_MS]. Then the
+ * fail-open); Remote Config fetch runs in parallel (never behind consent, never awaited) -> splash app-open load (the 12 s ad clock starts here). Alongside, best-effort warm-up of the puzzle cache. The gate
+ * loop ([SplashTiming]) holds until consent is done + the brand minimum + warm-up (capped); consent itself has no app-side cap. Then the
  * splash app-open wait / show ([ShowAppOpenOnSplash], own slot, first / later session unit), then the Home native preloads, then
  * [SplashEvent.Finished]. Home / Tutorial never appears under the ad.
  *
@@ -68,6 +70,7 @@ class SplashViewModel @Inject constructor(
     private val refreshRemoteConfig: RefreshRemoteConfig = RefreshRemoteConfig(NoopRemoteConfigRepository),
     private val observeOnline: ObserveOnline = ObserveOnline(AlwaysOnline),
     private val splashEvents: SplashEventLogger = SplashEventLogger(),
+    private val warmAssets: WarmAssets = WarmAssets.NONE,
 ) : ViewModel() {
 
     private val eventChannel = Channel<SplashEvent>(Channel.BUFFERED)
@@ -121,6 +124,17 @@ class SplashViewModel @Inject constructor(
             } catch (t: Throwable) {
                 false
             }
+            // Remote Config: fire-and-forget on the app scope, started at once, NEVER behind consent (Rule 1). Nothing awaits it;
+            // the splash never waits for it. Values activate into the repository cache whenever the fetch lands.
+            try {
+                refreshRemoteConfig()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                // defaults stay
+            }
+            // Foreground elapsed when the splash app-open load actually started (after consent + ads init). The 12 s ad clock runs from here.
+            var adLoadStartElapsed = 0L
             val consent: Job = viewModelScope.launch {
                 try {
                     gather()
@@ -130,28 +144,40 @@ class SplashViewModel @Inject constructor(
                     // fail open: ads stay off
                 }
                 splashEvents.step("consent_done", elapsed)
-                // Remote Config: fetched whatever UMP answered. Await it briefly BEFORE the first policy read below, so a freshly
-                // published value applies on this very launch. Bounded (RC_AWAIT_MS), not awaited offline; timeout or failure =
-                // cached / default values. Inside the consent job: covered by MAX_MS.
-                try {
-                    refreshRemoteConfig.awaitFirst(SplashTiming.RC_AWAIT_MS)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (t: Throwable) {
-                    // defaults stay
-                }
-                splashEvents.step("rc_done", elapsed)
                 // Consent + SDK init done: start the splash app-open load now, in parallel with the min splash / warm-up.
                 // Gated inside (RC flags, Remove Ads, offline, consent, SDK), idempotent, never throws.
+                adLoadStartElapsed = elapsed
                 showAppOpenOnSplash.preload(firstSession)
             }
             val warm: Job = viewModelScope.launch {
-                try {
-                    prefetchLevel(resolveStartLevel())
+                // Puzzle prefetch + tier-1 art / font warm-up run in parallel inside this one job: the gate still waits for it
+                // only until WARM_CAP_MS, so the art warm-up never extends the splash past the cap. Each child swallows its own failure.
+                val startLevel = try {
+                    resolveStartLevel()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
-                    // best effort: the game screen loads (and reports failure) by itself
+                    null // best effort: the game screen loads (and reports failure) by itself
+                }
+                coroutineScope {
+                    launch {
+                        try {
+                            warmAssets.warmCritical(startLevel ?: 1)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (t: Throwable) {
+                            // best effort: screens decode their own art
+                        }
+                    }
+                    if (startLevel != null) {
+                        try {
+                            prefetchLevel(startLevel)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (t: Throwable) {
+                            // best effort
+                        }
+                    }
                 }
             }
             while (!SplashTiming.shouldProceed(elapsed, consent.isCompleted, warm.isCompleted, returning)) {
@@ -162,10 +188,11 @@ class SplashViewModel @Inject constructor(
                 elapsed += SplashTiming.countedTickMs(foreground.value, isConsentFormShowing())
             }
             splashEvents.step("gate_done", elapsed)
-            // Splash app-open: wait (foreground time, rest of the 15 s budget, floor 5 s) + show. Returns when dismissed / failed /
-            // skipped / timed out; Finished only follows, so Home / Tutorial never appears under the ad. Never throws.
+            // Splash app-open: wait (foreground time, rest of the 12 s budget counted from the ad load start; consent / UMP time is
+            // not counted) + show. Offline = leaves at once. Returns when dismissed / failed / skipped / timed out; Finished only
+            // follows, so Home / Tutorial never appears under the ad. Never throws.
             val outcome = try {
-                showAppOpenOnSplash(SplashTiming.appOpenWaitMs(returning, elapsed), firstSession, foreground)
+                showAppOpenOnSplash(SplashTiming.appOpenWaitMs(elapsed - adLoadStartElapsed), firstSession, foreground)
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {

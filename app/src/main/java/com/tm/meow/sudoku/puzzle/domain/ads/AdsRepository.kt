@@ -1,5 +1,8 @@
 package com.tm.meow.sudoku.puzzle.domain.ads
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
 enum class AdShowResult {
     /** Ad was shown and dismissed by the user. */
     SHOWN,
@@ -11,6 +14,11 @@ enum class AdShowResult {
     FAILED,
 }
 
+/** Interstitial preload state (domain mirror; the SDK preloader lives in data/ads). */
+enum class AdLoadState { IDLE, LOADING, READY, FAILED }
+
+private val IdleLoadState: StateFlow<AdLoadState> = MutableStateFlow(AdLoadState.IDLE)
+
 /** Ads SDK boundary. Domain stays free of Android / SDK types; impl lives in data/ads. */
 interface AdsRepository {
     /** Idempotent, once per process, off the main thread. Call ONLY when consent allows ads. */
@@ -20,11 +28,15 @@ interface AdsRepository {
     val isSdkInitialized: Boolean get() = true
 
     /**
-     * Idempotent readiness kick for the interstitial: starts loading when idle, never double-loads while loading or cached,
-     * refreshes an expired cached ad, retries after a failure with bounded backoff. Default no-op (fakes). Never throws.
+     * Idempotent readiness kick for [slot] (one interstitial unit per slot): starts loading when idle, never double-loads while
+     * loading or cached, restarts after a failure on the next trigger (no backoff). Only the focused slot stays loaded: asking for
+     * another slot stops the others. `null` = re-kick the last requested slot (reconnect recovery). Default no-op (fakes). Never throws.
      */
-    fun preloadInterstitial() = Unit
+    fun preloadInterstitial(slot: InterstitialSlot? = null) = Unit
 
-    /** Shows a preloaded interstitial if available (waits up to [loadWaitTimeoutMs] when one is still loading). Never throws. */
-    suspend fun showIfReady(loadWaitTimeoutMs: Long): AdShowResult
+    /** Interstitial preload state of [slot] (slots sharing a unit share the state). Default: always IDLE (fakes / no-op impls). */
+    fun interstitialLoadState(slot: InterstitialSlot): StateFlow<AdLoadState> = IdleLoadState
+
+    /** Shows the preloaded interstitial of [slot] if one is ready right now (no wait for one still loading). Never throws. */
+    suspend fun showIfReady(slot: InterstitialSlot): AdShowResult
 }

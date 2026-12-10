@@ -22,7 +22,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.CatPuzzle">
 
-        <!-- AdMob app ID (required by the SDK and UMP; missing = crash). All build types currently use the REAL app id, see app/build.gradle.kts (swap to Google TEST id for dev). -->
+        <!-- AdMob app ID (required by the SDK and UMP; missing = crash). All build types currently use the Google TEST app id (see app/build.gradle.kts); real app id required for release. -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="${admobAppId}" />
@@ -30,7 +30,20 @@
         <!--
             Firebase: Analytics / Crashlytics collect from process start (SDK defaults, so no meta-data here), so every
             install logs first_open. The app sets no consent-mode signals itself; UMP does when enabled in AdMob.
+            The 4 meta-data below set Google Consent Mode DEFAULTS to granted (applied until UMP/app overrides them).
         -->
+        <meta-data
+            android:name="google_analytics_default_allow_analytics_storage"
+            android:value="true" />
+        <meta-data
+            android:name="google_analytics_default_allow_ad_storage"
+            android:value="true" />
+        <meta-data
+            android:name="google_analytics_default_allow_ad_user_data"
+            android:value="true" />
+        <meta-data
+            android:name="google_analytics_default_allow_ad_personalization_signals"
+            android:value="true" />
 
         <!-- Per-app language: API < 33 persists the chosen locale for AppCompat (API 33+ uses the system store). -->
         <service

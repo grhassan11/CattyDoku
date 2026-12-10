@@ -2,13 +2,17 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.test)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.baselineprofile)
 }
 
 android {
     namespace = "com.tm.meow.sudoku.puzzle.baselineprofile"
-    compileSdk = 36
+    // Keep equal to :app (37.1).
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         // Macrobenchmark needs API 28+ on the device (profile capture). :app minSdk stays 24.

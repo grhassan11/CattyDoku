@@ -38,12 +38,9 @@ class RateUsUseCasesTest {
     }
 
     @Test
-    fun heldBackRightAfterAnAdAndNotMarkedShown() = runTest {
+    fun notHeldBackRightAfterAnAd() = runTest {
         win(6)
         tracker.recordShown()
-        assertFalse(tryShow()())
-        assertFalse(flags.flags.first().rateUsShown)
-        time.now += 130_000L
         assertTrue(tryShow()())
     }
 

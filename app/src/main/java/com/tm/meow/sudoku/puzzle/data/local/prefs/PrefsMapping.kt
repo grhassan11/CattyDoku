@@ -39,13 +39,14 @@ internal object PrefKeys {
     val NOTIFICATION_PROMPT_ASKED = booleanPreferencesKey("notification_prompt_asked")
     val LAST_PLAYED_LEVEL = intPreferencesKey("last_played_level")
     val INSTALL_DATE_EPOCH_DAY = longPreferencesKey("install_date_epoch_day")
-    val LAST_INTERSTITIAL_LEVEL = intPreferencesKey("last_interstitial_level")
-    val SESSION_AD_COUNT = intPreferencesKey("session_ad_count")
     val RATE_US_SHOWN = booleanPreferencesKey("rate_us_shown")
     val RATE_US_DISMISSED_COUNT = intPreferencesKey("rate_us_dismissed_count")
     val RATE_US_RATED = booleanPreferencesKey("rate_us_rated")
     val PAYER = booleanPreferencesKey("payer")
     val NOTIFICATION_PERMISSION_GRANTED = booleanPreferencesKey("notification_permission_granted")
+
+    /** Total Sudoku wins across all tiers (win-interstitial cadence). Absent = 0. */
+    val SUDOKU_TOTAL_WINS = intPreferencesKey("sudoku_total_wins")
 
     /** Home reached once (splash first vs later session). Absent on upgraded installs: derived, see LaunchSessionPolicy. */
     val HOME_REACHED = booleanPreferencesKey("home_reached")
@@ -64,10 +65,9 @@ internal object PrefKeys {
         SudokuSize.S9 -> SUDOKU_TUTORIAL_DONE_9
     }
 
-    // Ads-removal entitlement CACHE (source of truth = Play query). See EntitlementPolicy for expiry.
+    // Ads-removal entitlement CACHE (source of truth = Play query). No expiry: trusted until a Play query changes it.
     val ADS_REMOVED_MONTHLY = booleanPreferencesKey("ads_removed_monthly")
     val ADS_REMOVED_FOREVER = booleanPreferencesKey("ads_removed_forever")
-    val ADS_REMOVED_VERIFIED_AT = longPreferencesKey("ads_removed_verified_at")
 }
 
 /** A corrupt/unreadable store reads as defaults instead of crashing. */
@@ -109,8 +109,6 @@ internal fun Preferences.toAppFlags(): AppFlags {
         notificationPromptAsked = this[PrefKeys.NOTIFICATION_PROMPT_ASKED] ?: d.notificationPromptAsked,
         lastPlayedLevel = this[PrefKeys.LAST_PLAYED_LEVEL] ?: d.lastPlayedLevel,
         installDateEpochDay = this[PrefKeys.INSTALL_DATE_EPOCH_DAY],
-        lastInterstitialLevel = this[PrefKeys.LAST_INTERSTITIAL_LEVEL] ?: d.lastInterstitialLevel,
-        sessionAdCount = this[PrefKeys.SESSION_AD_COUNT] ?: d.sessionAdCount,
         termsVersion = this[PrefKeys.TERMS_VERSION] ?: d.termsVersion,
         rateUsShown = this[PrefKeys.RATE_US_SHOWN] ?: d.rateUsShown,
         rateUsDismissedCount = this[PrefKeys.RATE_US_DISMISSED_COUNT] ?: d.rateUsDismissedCount,
@@ -130,8 +128,6 @@ internal fun MutablePreferences.write(f: AppFlags) {
     this[PrefKeys.LAST_PLAYED_LEVEL] = f.lastPlayedLevel
     val install = f.installDateEpochDay
     if (install != null) this[PrefKeys.INSTALL_DATE_EPOCH_DAY] = install else remove(PrefKeys.INSTALL_DATE_EPOCH_DAY)
-    this[PrefKeys.LAST_INTERSTITIAL_LEVEL] = f.lastInterstitialLevel
-    this[PrefKeys.SESSION_AD_COUNT] = f.sessionAdCount
     this[PrefKeys.TERMS_VERSION] = f.termsVersion
     this[PrefKeys.RATE_US_SHOWN] = f.rateUsShown
     this[PrefKeys.RATE_US_DISMISSED_COUNT] = f.rateUsDismissedCount
@@ -146,11 +142,9 @@ internal fun MutablePreferences.write(f: AppFlags) {
 internal fun Preferences.toEntitlement(): Entitlement = Entitlement(
     monthlyActive = this[PrefKeys.ADS_REMOVED_MONTHLY] ?: false,
     foreverOwned = this[PrefKeys.ADS_REMOVED_FOREVER] ?: false,
-    verifiedAtMs = this[PrefKeys.ADS_REMOVED_VERIFIED_AT] ?: 0L,
 )
 
 internal fun MutablePreferences.write(e: Entitlement) {
     this[PrefKeys.ADS_REMOVED_MONTHLY] = e.monthlyActive
     this[PrefKeys.ADS_REMOVED_FOREVER] = e.foreverOwned
-    this[PrefKeys.ADS_REMOVED_VERIFIED_AT] = e.verifiedAtMs
 }

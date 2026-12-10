@@ -3,17 +3,18 @@ package com.tm.meow.sudoku.puzzle.ui.components
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
-import android.graphics.BitmapFactory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import com.tm.meow.sudoku.puzzle.ui.preload.ArtCache
+import com.tm.meow.sudoku.puzzle.ui.preload.ArtDecoder
+import com.tm.meow.sudoku.puzzle.ui.preload.cachedPainterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tm.meow.sudoku.puzzle.R
@@ -78,7 +79,7 @@ object IconArt {
 
     /**
      * Round flag badge (WebP 160 px, alpha, drawable-nodpi) for an app language tag: Home shortcut and language dialog.
-     * Never tinted. New language: add it here and in preloadScreenArt. Unknown tags get the English flag.
+     * Never tinted. New language: add it here and in AssetPreloader tier 3. Unknown tags get the English flag.
      */
     @DrawableRes
     fun flagFor(languageTag: String): Int = when (languageTag) {
@@ -151,7 +152,7 @@ fun IconImage(
     tint: Color? = null,
 ) {
     Image(
-        painter = painterResource(res),
+        painter = cachedPainterResource(res),
         contentDescription = null,
         modifier = modifier.size(size),
         colorFilter = tint?.let { ColorFilter.tint(it) },
@@ -182,14 +183,10 @@ fun DownsampledIconImage(@DrawableRes res: Int, modifier: Modifier = Modifier, s
     val resources = LocalContext.current.resources
     val targetPx = with(LocalDensity.current) { size.roundToPx() }
     val painter = remember(resources, res, targetPx) {
-        runCatching {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
-            BitmapFactory.decodeResource(resources, res, bounds)
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= targetPx) sample *= 2
-            val opts = BitmapFactory.Options().apply { inScaled = false; inSampleSize = sample }
-            BitmapFactory.decodeResource(resources, res, opts)?.let { BitmapPainter(it.asImageBitmap()) }
-        }.getOrNull()
+        // Preloader / earlier use may already hold this size; a miss decodes here exactly as before and shares the result.
+        val bitmap = ArtCache.get(res, targetPx) ?: runCatching { ArtDecoder.decodeDownsampled(resources, res, targetPx) }.getOrNull()
+            ?.also { ArtCache.putIfAbsent(res, targetPx, it) }
+        bitmap?.let { BitmapPainter(it) }
     } ?: painterResource(res)
     Image(painter = painter, contentDescription = null, modifier = modifier.size(size))
 }

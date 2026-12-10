@@ -291,6 +291,8 @@
     <string name="lose_message">Kediler hâlâ saklanıyor. Bir daha dene!</string>
     <string name="lose_retry">Yeniden Başla</string>
     <string name="lose_watch_ad">Devam Etmek İçin Reklam İzle</string>
+    <string name="lose_loading_ad">Reklam yükleniyor…</string>
+    <string name="rewarded_loading_title">Ödüllerin hazırlanıyor</string>
     <string name="lose_home">Ana Sayfa</string>
     <string name="lose_fish_bone_description">Ağlayan üzgün bir kedi: canların bitti</string>
     <string name="lose_watch_ad_description">Bir can daha kazanıp oynamaya devam etmek için reklam izle</string>
@@ -416,6 +418,7 @@
     <string name="world_node_done">Seviye %1$d, tamamlandı, 3 yıldızdan %2$d tanesi. Ayrıntılar için dokun</string>
     <string name="world_node_current">Seviye %1$d, mevcut seviye. Ayrıntılar için dokun</string>
     <string name="world_node_locked">Seviye %1$d, kilitli</string>
+    <string name="world_node_locked_toast">Kilidi açmak için önceki seviyeleri tamamla</string>
     <string name="world_tail_title">Yeni Dünyaların kilidini açmak için seviyeleri geç</string>
     <string name="world_tail_description">Yeni Dünyaların kilidini açmak için seviyeleri geç</string>
     <string name="home_node_play_tag">Oyna</string>
@@ -542,17 +545,14 @@
     <string name="sudoku_tut_trick_digit">Buldun — hiçbir şey bu hücreyi engellemiyor.\n%1$d\'e dokun!</string>
     <string name="sudoku_tut_intro_title_1">İlk Sudoku dersine hazır mısın?</string>
     <string name="sudoku_tut_intro_body_1">3 kuralı oynayarak öğren — sadece bir dakika sürer!</string>
-    <string name="sudoku_tut_intro_title_2">Gerçek çözüm püf noktalarına hazır mısın?</string>
-    <string name="sudoku_tut_intro_body_2">Profesyoneller sayıları nasıl buluyor öğren — tahmin gerekmez!</string>
     <string name="sudoku_tut_start_lesson">Derse Başla</string>
     <string name="sudoku_tut_skip_all">Sudoku Oynamayı Biliyorum</string>
-    <string name="sudoku_tut_skip_tricks">Püf Noktalarını Atla</string>
     <string name="sudoku_tut_done_title_1">Ders Tamamlandı!</string>
     <string name="sudoku_tut_done_body_1">3 kuralın hepsini biliyorsun:\n✓ Her satırda 1–%1$d\n✓ Her sütunda 1–%1$d\n✓ Her blokta 1–%1$d</string>
     <string name="sudoku_tut_done_title_2">Püf Noktalarında Ustalaştın!</string>
     <string name="sudoku_tut_done_body_2">✓ Kalan Son Hücre\n✓ Çapraz Tarama\n\nBunları tahmin etmeden çözmek için kullan. İyi çözümler!</string>
     <string name="sudoku_tut_next_tricks">Sonraki: Çözüm Püf Noktaları</string>
-    <string name="sudoku_tut_start_playing">Oynamaya Başla!</string>
+    <string name="sudoku_tut_start_playing">Şimdi Oyna</string>
 
     <!-- Game feel: streak / region praise + combo chip -->
     <string name="praise_nice">Güzel!</string>

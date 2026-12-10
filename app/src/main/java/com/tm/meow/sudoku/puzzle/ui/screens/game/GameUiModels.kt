@@ -259,6 +259,9 @@ data class GameAdsUi(
     /** Level Completed screen sticky native reserved (remote `levels_game_completed_native_ad_show`; Remove Ads folds it to false). */
     val completeNativeReserved: Boolean = false,
     val completeNativeSlot: com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSlotState = com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSlotState.Hidden,
+    /** RC slot sizes (xsmall / small native or adaptive banner) of the game-screen slot and the Level Completed slot. */
+    val nativeSize: com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSize = com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSize.XSMALL,
+    val completeNativeSize: com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSize = com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSize.SMALL,
 )
 
 /** Marks the given cell indices as red wrong-cat X's (UI-only flag). Returns this when empty. */

@@ -3,9 +3,9 @@ package com.tm.meow.sudoku.puzzle.domain.usecase
 import com.tm.meow.sudoku.puzzle.domain.ads.AdPolicyConfig
 import com.tm.meow.sudoku.puzzle.domain.ads.AdSessionTracker
 import com.tm.meow.sudoku.puzzle.domain.ads.AdShowResult
+import com.tm.meow.sudoku.puzzle.domain.ads.InterstitialSlot
 import com.tm.meow.sudoku.puzzle.domain.ads.AdTrigger
 import com.tm.meow.sudoku.puzzle.domain.ads.AdsRepository
-import com.tm.meow.sudoku.puzzle.domain.ads.InterstitialPolicy
 import com.tm.meow.sudoku.puzzle.domain.consent.ConsentRepository
 import com.tm.meow.sudoku.puzzle.domain.consent.ConsentState
 import com.tm.meow.sudoku.puzzle.domain.model.AppFlags
@@ -59,7 +59,8 @@ private class FakeAds(
     var initCalls = 0
     var showCalls = 0
     var preloadCalls = 0
-    var lastWait = -1L
+    val preloadedSlots = mutableListOf<InterstitialSlot?>()
+    val shownSlots = mutableListOf<InterstitialSlot>()
 
     override suspend fun initialize() {
         log.calls += "init"
@@ -67,13 +68,14 @@ private class FakeAds(
         if (initThrows) error("boom")
     }
 
-    override fun preloadInterstitial() {
+    override fun preloadInterstitial(slot: InterstitialSlot?) {
         preloadCalls++
+        preloadedSlots += slot
     }
 
-    override suspend fun showIfReady(loadWaitTimeoutMs: Long): AdShowResult {
+    override suspend fun showIfReady(slot: InterstitialSlot): AdShowResult {
         showCalls++
-        lastWait = loadWaitTimeoutMs
+        shownSlots += slot
         return result
     }
 }
@@ -88,8 +90,7 @@ class AdsUseCasesTest {
     @Test
     fun consentIsGatheredBeforeAdsInitialise() = runTest {
         val log = CallLog()
-        val flags = FakeAppFlagsRepository()
-        GatherConsentAndInitAds(FakeConsent(log, allow), FakeAds(log), flags)()
+        GatherConsentAndInitAds(FakeConsent(log, allow), FakeAds(log))()
         assertEquals(listOf("consent", "init"), log.calls)
     }
 
@@ -97,7 +98,7 @@ class AdsUseCasesTest {
     fun noConsentMeansAdsNeverInitialise() = runTest {
         val log = CallLog()
         val ads = FakeAds(log)
-        GatherConsentAndInitAds(FakeConsent(log, deny), ads, FakeAppFlagsRepository())()
+        GatherConsentAndInitAds(FakeConsent(log, deny), ads)()
         assertEquals(listOf("consent"), log.calls)
         assertEquals(0, ads.initCalls)
     }
@@ -107,25 +108,15 @@ class AdsUseCasesTest {
         val log = CallLog()
         val ads = FakeAds(log)
         // gather throws: use case returns normally, state stayed at the fail-closed default
-        GatherConsentAndInitAds(FakeConsent(log, allow, gatherThrows = true), ads, FakeAppFlagsRepository())()
+        GatherConsentAndInitAds(FakeConsent(log, allow, gatherThrows = true), ads)()
         assertEquals(0, ads.initCalls)
     }
 
     @Test
     fun adInitErrorDoesNotPropagate() = runTest {
         val log = CallLog()
-        GatherConsentAndInitAds(FakeConsent(log, allow), FakeAds(log, initThrows = true), FakeAppFlagsRepository())()
+        GatherConsentAndInitAds(FakeConsent(log, allow), FakeAds(log, initThrows = true))()
         assertEquals(listOf("consent", "init"), log.calls)
-    }
-
-    @Test
-    fun sessionAdCountResetsOnEveryStart() = runTest {
-        val log = CallLog()
-        val flags = FakeAppFlagsRepository(AppFlags(sessionAdCount = 5, lastInterstitialLevel = 12))
-        GatherConsentAndInitAds(FakeConsent(log, deny), FakeAds(log), flags)()
-        val f = flags.flags.first()
-        assertEquals(0, f.sessionAdCount)
-        assertEquals("lastInterstitialLevel is persisted across sessions", 12, f.lastInterstitialLevel)
     }
 
     // ---------------------------------------------------------------- restored-back-stack fallback (A-016)
@@ -143,7 +134,7 @@ class AdsUseCasesTest {
         val log = CallLog()
         val tracker = AdSessionTracker(FakeTimeProvider())
         val rc = CountingRemoteConfig()
-        val gather = GatherConsentAndInitAds(FakeConsent(log, allow), FakeAds(log), FakeAppFlagsRepository(), tracker)
+        val gather = GatherConsentAndInitAds(FakeConsent(log, allow), FakeAds(log), tracker)
         val ensure = EnsureConsentAndAdsInit(gather, RefreshRemoteConfig(rc), tracker)
         assertTrue(ensure())
         assertEquals(listOf("consent", "init"), log.calls)
@@ -156,7 +147,7 @@ class AdsUseCasesTest {
     fun fallbackSkipsWhenSplashAlreadyStartedTheGather() = runTest {
         val log = CallLog()
         val tracker = AdSessionTracker(FakeTimeProvider())
-        val gather = GatherConsentAndInitAds(FakeConsent(log, allow), FakeAds(log), FakeAppFlagsRepository(), tracker)
+        val gather = GatherConsentAndInitAds(FakeConsent(log, allow), FakeAds(log), tracker)
         gather() // what the splash does
         assertTrue(tracker.startupGatherStarted)
         log.calls.clear()
@@ -170,7 +161,7 @@ class AdsUseCasesTest {
         val log = CallLog()
         val tracker = AdSessionTracker(FakeTimeProvider())
         val gather = GatherConsentAndInitAds(
-            FakeConsent(log, allow, gatherThrows = true), FakeAds(log), FakeAppFlagsRepository(), tracker,
+            FakeConsent(log, allow, gatherThrows = true), FakeAds(log), tracker,
         )
         assertTrue(EnsureConsentAndAdsInit(gather, RefreshRemoteConfig(CountingRemoteConfig()), tracker)())
     }
@@ -218,7 +209,7 @@ class AdsUseCasesTest {
         val consent = FakeConsent(log, consentState).also { it.set(consentState) }
         val ads = FakeAds(log, adResult)
         val flags = FakeAppFlagsRepository(initialFlags)
-        val show = ShowInterstitialIfAllowed(consent, ads, tracker, flags, config)
+        val show = ShowInterstitialIfAllowed(consent, ads, tracker, config)
     }
 
     /** Rig with wins recorded and the clock advanced (session age no longer matters to the policy). */
@@ -239,29 +230,22 @@ class AdsUseCasesTest {
         val r = rig()
         assertTrue(r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 20))
         assertEquals(1, r.ads.showCalls)
-        assertEquals(AdPolicyConfig.DEFAULT_LOAD_WAIT_TIMEOUT_MS, r.ads.lastWait)
         assertEquals(0, r.tracker.winsSinceLastAd)
         assertEquals(r.time.now, r.tracker.lastAdShownMs)
-        val f = r.flags.flags.first()
-        assertEquals(20, f.lastInterstitialLevel)
-        assertEquals(1, f.sessionAdCount)
     }
 
     @Test
     fun policyDenialNeverTouchesTheSdk() = runTest {
-        val r = rig(wins = 1, flags = AppFlags(lastInterstitialLevel = 12), config = AdPolicyConfig(levelsInterstitialFrequency = 5)) // level 16 is not a multiple of 5
+        val r = rig(wins = 1, config = AdPolicyConfig(levelsWinInterstitialShow = false))
         assertFalse(r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 16))
         assertEquals(0, r.ads.showCalls)
     }
 
     @Test
-    fun loseRetryShowsByDefaultButDoesNotMarkTheLevelAsHavingHadItsAd() = runTest {
+    fun loseRetryShowsByDefault() = runTest {
         val r = rig()
-        assertTrue(r.show(AdTrigger.LOSE_RETRY, level = 11)) // frequency does not apply to Retry
+        assertTrue(r.show(AdTrigger.LOSE_RETRY, level = 11)) // no cadence
         assertEquals(1, r.ads.showCalls)
-        val f = r.flags.flags.first()
-        assertEquals(0, f.lastInterstitialLevel)
-        assertEquals(1, f.sessionAdCount)
     }
 
     @Test
@@ -302,7 +286,6 @@ class AdsUseCasesTest {
             assertFalse("$res", r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 20))
             assertEquals(1, r.ads.showCalls)
             assertEquals(2, r.tracker.winsSinceLastAd)
-            assertEquals(0, r.flags.flags.first().lastInterstitialLevel)
         }
     }
 
@@ -313,7 +296,6 @@ class AdsUseCasesTest {
         r.tracker.recordWin(); r.tracker.recordWin()
         assertTrue(r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 25))
         assertTrue(r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 30))
-        assertEquals(3, r.flags.flags.first().sessionAdCount)
     }
 
     @Test
@@ -321,9 +303,9 @@ class AdsUseCasesTest {
         val r = rig()
         val throwing = object : AdsRepository {
             override suspend fun initialize() = Unit
-            override suspend fun showIfReady(loadWaitTimeoutMs: Long): AdShowResult = error("sdk boom")
+            override suspend fun showIfReady(slot: InterstitialSlot): AdShowResult = error("sdk boom")
         }
-        val uc = ShowInterstitialIfAllowed(r.consent, throwing, r.tracker, r.flags, AdPolicyConfig())
+        val uc = ShowInterstitialIfAllowed(r.consent, throwing, r.tracker, AdPolicyConfig())
         assertFalse(uc(AdTrigger.LEVEL_WON_CONTINUE, level = 20))
     }
 
@@ -348,63 +330,103 @@ class AdsUseCasesTest {
     }
 
     @Test
-    fun levelsWinIgnoresAdFreeLevelsAndFollowsFrequencyOnly() = runTest {
-        val r5 = rig()
-        assertTrue(r5.show(AdTrigger.LEVEL_WON_CONTINUE, level = 6)) // default first-10 list 2,4,6,8,10
-        assertEquals(1, r5.ads.showCalls)
-        val r3 = rig()
-        assertFalse(r3.show(AdTrigger.LEVEL_WON_CONTINUE, level = 3)) // not in default first-10 list
-        assertEquals(0, r3.ads.showCalls)
-        val r11 = rig()
-        assertTrue(r11.show(AdTrigger.LEVEL_WON_CONTINUE, level = 11)) // default frequency 1 above level 10
-        assertEquals(1, r11.ads.showCalls)
-        val rF = rig(config = AdPolicyConfig(levelsInterstitialFrequency = 5))
-        assertFalse(rF.show(AdTrigger.LEVEL_WON_CONTINUE, level = 13))
-        assertEquals(0, rF.ads.showCalls)
+    fun levelsWinShowsEveryLevelNoCadence() = runTest {
+        for (level in listOf(1, 3, 6, 11, 13)) {
+            val r = rig()
+            assertTrue("L$level", r.show(AdTrigger.LEVEL_WON_CONTINUE, level = level))
+            assertEquals("L$level", 1, r.ads.showCalls)
+        }
     }
 
     @Test
-    fun backAdUsesReadyAdOnlyAndStartsCooldownThatBlocksBackAndWin() = runTest {
+    fun backAdUsesReadyAdOnlyAndNeverCapped() = runTest {
         val r = rig()
         assertTrue(r.show(AdTrigger.LEVELS_GAME_BACK, level = 20))
-        assertEquals("no load wait on back", 0L, r.ads.lastWait)
-        r.time.now += InterstitialPolicy.BACK_COOLDOWN_MS - 5_000L
-        assertFalse("second back inside cool-down", r.show(AdTrigger.LEVELS_GAME_BACK, level = 20))
-        assertFalse("win right after a back ad", r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 20))
-        assertFalse(r.show(AdTrigger.SUDOKU_WON_CONTINUE, level = 0, persistLevel = false))
-        r.time.now += InterstitialPolicy.BACK_COOLDOWN_MS
-        assertTrue("cool-down over", r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 20))
-        assertEquals("win ad still waits for a loading ad", AdPolicyConfig().loadWaitTimeoutMs, r.ads.lastWait)
+        assertTrue("second back right away", r.show(AdTrigger.LEVELS_GAME_BACK, level = 20))
+        assertTrue("win right after a back ad", r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 20))
     }
 
     @Test
-    fun backAdSkippedRightAfterAnyOtherFullScreenAdAndWhenOffOrFailed() = runTest {
+    fun backAdNotCappedAfterOtherFullScreenAdsButKeepsSwitchReadyConsent() = runTest {
         val afterWin = rig()
         assertTrue(afterWin.show(AdTrigger.LEVEL_WON_CONTINUE, level = 20))
-        assertFalse("back right after a win ad", afterWin.show(AdTrigger.LEVELS_GAME_BACK, level = 20))
+        assertTrue("back right after a win ad", afterWin.show(AdTrigger.LEVELS_GAME_BACK, level = 20))
         afterWin.tracker.recordRewardedShown()
-        assertFalse(afterWin.show(AdTrigger.SUDOKU_GAME_BACK, level = 0, persistLevel = false))
+        assertTrue(afterWin.show(AdTrigger.SUDOKU_GAME_BACK, level = 0))
         assertFalse(rig(config = AdPolicyConfig(levelsBackInterstitialShow = false)).show(AdTrigger.LEVELS_GAME_BACK, level = 20))
         assertFalse(rig(adResult = AdShowResult.NOT_READY).show(AdTrigger.LEVELS_GAME_BACK, level = 20))
         assertFalse(rig(consentState = ConsentState(canRequestAds = false)).show(AdTrigger.LEVELS_GAME_BACK, level = 20))
     }
 
     @Test
+    fun levelWinUsesTheSlotOfTheLevelPlayed() = runTest {
+        val r = rig()
+        for (level in listOf(1, 5, 10, 11, 30)) assertTrue(r.show(AdTrigger.LEVEL_WON_CONTINUE, level = level))
+        assertEquals(
+            listOf(InterstitialSlot.LEVEL_1, InterstitialSlot.LEVEL_5, InterstitialSlot.LEVEL_10, InterstitialSlot.LEVEL_11_PLUS, InterstitialSlot.LEVEL_11_PLUS),
+            r.ads.shownSlots,
+        )
+    }
+
+    @Test
+    fun levelRetryHomeBackAndDailyUseLevelSlots() = runTest {
+        val r = rig()
+        assertTrue(r.show(AdTrigger.LOSE_RETRY, level = 3))
+        assertTrue(r.show(AdTrigger.LOSE_HOME, level = 4))
+        assertTrue(r.show(AdTrigger.LEVELS_GAME_BACK, level = 7))
+        assertTrue(r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 0, isDaily = true)) // daily = level 0 = catch-all unit
+        assertEquals(
+            listOf(InterstitialSlot.LEVEL_3, InterstitialSlot.LEVEL_4, InterstitialSlot.LEVEL_7, InterstitialSlot.LEVEL_11_PLUS),
+            r.ads.shownSlots,
+        )
+    }
+
+    @Test
+    fun sudokuTriggersShowOnlyWithATierSlot() = runTest {
+        val r = rig()
+        assertTrue(r.show(AdTrigger.SUDOKU_RESTART, level = 0, slot = InterstitialSlot.SUDOKU_HARD))
+        assertTrue(r.show(AdTrigger.SUDOKU_GAME_BACK, level = 0, slot = InterstitialSlot.SUDOKU_EXTREME))
+        assertEquals(listOf(InterstitialSlot.SUDOKU_HARD, InterstitialSlot.SUDOKU_EXTREME), r.ads.shownSlots)
+        // no slot: never fall back to a Levels unit for a Sudoku boundary
+        assertFalse(r.show(AdTrigger.SUDOKU_RESTART, level = 0))
+        assertEquals(2, r.ads.showCalls)
+    }
+
+    @Test
+    fun sudokuWinCadenceAppliesOnTotalWinsThroughTheUseCase() = runTest {
+        val r = rig(config = AdPolicyConfig(sudokuWinInterstitialFrequency = 2))
+        val slot = InterstitialSlot.SUDOKU_MASTER
+        assertFalse(r.show(AdTrigger.SUDOKU_WON_CONTINUE, level = 0, slot = slot, sudokuTotalWins = 1))
+        assertTrue(r.show(AdTrigger.SUDOKU_WON_CONTINUE, level = 0, slot = slot, sudokuTotalWins = 2))
+        assertFalse(r.show(AdTrigger.SUDOKU_WON_CONTINUE, level = 0, slot = InterstitialSlot.SUDOKU_HARD, sudokuTotalWins = 3))
+        assertTrue(r.show(AdTrigger.SUDOKU_WON_CONTINUE, level = 0, slot = InterstitialSlot.SUDOKU_HARD, sudokuTotalWins = 4))
+        assertEquals(listOf(slot, InterstitialSlot.SUDOKU_HARD), r.ads.shownSlots) // skipped wins never reach the SDK
+    }
+
+    @Test
+    fun preloadPassesTheRequestedSlot() {
+        val log = CallLog()
+        val ads = FakeAds(log, AdShowResult.SHOWN)
+        val consent = ConsentState(canRequestAds = true)
+        val uc = PreloadInterstitialAd(FakeConsent(log, consent).also { it.set(consent) }, ads, AdPolicyConfig())
+        uc(InterstitialSlot.LEVEL_4)
+        uc(InterstitialSlot.SUDOKU_EXPERT)
+        uc() // reconnect recovery: repo re-kicks its last slot
+        assertEquals(listOf<InterstitialSlot?>(InterstitialSlot.LEVEL_4, InterstitialSlot.SUDOKU_EXPERT, null), ads.preloadedSlots)
+    }
+
+    @Test
     fun preloadInterstitialRespectsGates() {
-        fun preloads(playerLevel: Int?, consent: ConsentState = ConsentState(canRequestAds = true), config: AdPolicyConfig = AdPolicyConfig()): Int {
+        fun preloads(consent: ConsentState = ConsentState(canRequestAds = true), config: AdPolicyConfig = AdPolicyConfig()): Int {
             val log = CallLog()
             val ads = FakeAds(log, AdShowResult.SHOWN)
-            PreloadInterstitialAd(FakeConsent(log, consent).also { it.set(consent) }, ads, config)(playerLevel)
+            PreloadInterstitialAd(FakeConsent(log, consent).also { it.set(consent) }, ads, config)()
             return ads.preloadCalls
         }
-        assertEquals("sudoku no level gate", 1, preloads(null))
-        assertEquals("levels past ad-free", 1, preloads(10))
-        assertEquals("levels ad-free, win interstitial on", 1, preloads(9))
-        assertEquals("levels ad-free, only retry on", 1, preloads(9, config = AdPolicyConfig(levelsWinInterstitialShow = false)))
-        assertEquals("levels ad-free, only sudoku on", 0, preloads(9, config = AdPolicyConfig(levelsWinInterstitialShow = false, levelsRestartInterstitialShow = false, levelsBackInterstitialShow = false)))
-        assertEquals("levels ad-free, only back on", 1, preloads(9, config = AdPolicyConfig(levelsWinInterstitialShow = false, levelsRestartInterstitialShow = false)))
-        assertEquals("no consent", 0, preloads(10, ConsentState(canRequestAds = false)))
-        assertEquals("all switches off", 0, preloads(10, config = AdPolicyConfig(
+        assertEquals("default", 1, preloads())
+        assertEquals("only back on", 1, preloads(config = AdPolicyConfig(levelsWinInterstitialShow = false, levelsRestartInterstitialShow = false)))
+        assertEquals("no consent", 0, preloads(ConsentState(canRequestAds = false)))
+        assertEquals("all switches off", 0, preloads(config = AdPolicyConfig(
             levelsWinInterstitialShow = false, sudokuWinInterstitialShow = false,
             levelsRestartInterstitialShow = false, sudokuRestartInterstitialShow = false,
             levelsBackInterstitialShow = false, sudokuBackInterstitialShow = false,

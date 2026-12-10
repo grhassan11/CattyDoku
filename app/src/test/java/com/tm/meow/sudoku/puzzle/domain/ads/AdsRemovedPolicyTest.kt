@@ -41,7 +41,6 @@ class AdsRemovedPolicyTest {
         canRequestAds = true,
         level = 20,
         winsSinceLastAd = 2,
-        lastInterstitialLevel = 0,
         adsRemoved = adsRemoved,
     )
 
@@ -121,7 +120,7 @@ class AdsRemovedPolicyTest {
     }
 
     private fun removed(on: Boolean) =
-        FakeAdsRemovedRepository(if (on) Entitlement(foreverOwned = true, verifiedAtMs = 1L) else Entitlement.NONE) { 1L }
+        FakeAdsRemovedRepository(if (on) Entitlement(foreverOwned = true) else Entitlement.NONE)
 
     @Test
     fun surfacesGameNativeOffRewardedOnWhenAdsRemoved() = runTest {
@@ -166,7 +165,7 @@ class AdsRemovedPolicyTest {
             FakeAppFlagsRepository(AppFlags(lastPlayedLevel = 20)), Consent(), Sdk(), Rewarded(), Native(), AdPolicyConfig(), ads,
         )(MutableStateFlow(20))
         assertTrue(flow.first().levelsGameNative)
-        ads.apply(Entitlement(foreverOwned = true, verifiedAtMs = 1L))
+        ads.apply(Entitlement(foreverOwned = true))
         assertFalse(flow.first().levelsGameNative)
     }
 

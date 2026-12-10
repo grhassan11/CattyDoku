@@ -12,7 +12,6 @@ import com.tm.meow.sudoku.puzzle.domain.repository.AppFlagsRepository
 import com.tm.meow.sudoku.puzzle.domain.repository.InventoryRepository
 import com.tm.meow.sudoku.puzzle.domain.repository.PurchaseGrantRepository
 import com.tm.meow.sudoku.puzzle.domain.repository.ShopRepository
-import com.tm.meow.sudoku.puzzle.domain.time.TimeProvider
 import com.tm.meow.sudoku.puzzle.domain.usecase.BuyProduct
 import com.tm.meow.sudoku.puzzle.domain.usecase.LoadShopCatalog
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveAdsRemoved
@@ -62,13 +61,11 @@ object BillingModule {
         gateway: BillingGateway,
         processor: PurchaseProcessor,
         adsRemoved: AdsRemovedRepository,
-        time: TimeProvider,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ): ShopRepository = ShopRepositoryImpl(
         gateway = gateway,
         processor = processor,
         adsRemoved = adsRemoved,
-        time = time,
         scope = CoroutineScope(SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, _ -> /* never crash on billing */ }),
     )
 

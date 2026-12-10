@@ -1,11 +1,9 @@
 package com.tm.meow.sudoku.puzzle.ui.screens.game
 
 import android.content.res.Resources
-import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
@@ -13,6 +11,8 @@ import androidx.compose.ui.res.painterResource
 import com.tm.meow.sudoku.puzzle.domain.engine.CatVariants
 import com.tm.meow.sudoku.puzzle.domain.model.AnimalSet
 import com.tm.meow.sudoku.puzzle.ui.components.IconArt
+import com.tm.meow.sudoku.puzzle.ui.preload.ArtCache
+import com.tm.meow.sudoku.puzzle.ui.preload.ArtDecoder
 
 /** Pure sampling math for downsampled cat decoding (unit tested). */
 internal object CatBitmapSampling {
@@ -50,13 +50,10 @@ internal fun rememberBoardCatPainters(board: BoardUi, targetPx: Int): Array<Pain
 }
 
 private fun decodeDownsampledPainter(resources: Resources, @DrawableRes id: Int, targetPx: Int): Painter? = runCatching {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
-    BitmapFactory.decodeResource(resources, id, bounds)
-    val opts = BitmapFactory.Options().apply {
-        inScaled = false
-        inSampleSize = CatBitmapSampling.sampleSize(bounds.outWidth, targetPx)
-    }
-    BitmapFactory.decodeResource(resources, id, opts)?.let { BitmapPainter(it.asImageBitmap()) }
+    // Same decode as before (shared in ArtDecoder), now reused across boards / sessions through ArtCache (key = id + targetPx).
+    val bitmap = ArtCache.get(id, targetPx)
+        ?: ArtDecoder.decodeDownsampled(resources, id, targetPx)?.also { ArtCache.putIfAbsent(id, targetPx, it) }
+    bitmap?.let { BitmapPainter(it) }
 }.getOrNull()
 
 /**

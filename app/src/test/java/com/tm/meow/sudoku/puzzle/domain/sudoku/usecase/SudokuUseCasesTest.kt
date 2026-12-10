@@ -5,6 +5,7 @@ import com.tm.meow.sudoku.puzzle.domain.model.Booster
 import com.tm.meow.sudoku.puzzle.domain.sudoku.engine.SUDOKU_GENERATOR_VERSION
 import com.tm.meow.sudoku.puzzle.domain.sudoku.engine.SudokuGameEngine
 import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuGameState
+import com.tm.meow.sudoku.puzzle.domain.sudoku.repository.SudokuWinCounterRepository
 import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuProgress
 import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuPuzzle
 import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuStatus
@@ -31,6 +32,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+class FakeSudokuWinCounterRepository(var total: Int = 0, var fail: Boolean = false) : SudokuWinCounterRepository {
+    override suspend fun incrementAndGet(): Int {
+        if (fail) error("datastore down")
+        return ++total
+    }
+}
 
 class FakeSudokuRepository : SudokuRepository {
     val progress = MutableStateFlow<Map<SudokuTier, SudokuProgress>>(emptyMap())
@@ -110,30 +118,10 @@ class SudokuUseCasesTest {
     }
 
     @Test
-    fun unlockChainThresholds() = runTest {
-        val repo = FakeSudokuRepository()
-        val start = starter(repo)
-        val locked = start(SudokuTier.HARD) as SudokuStartResult.Locked
-        assertEquals(SudokuTier.MEDIUM, locked.requiredTier)
-        assertEquals(2, locked.winsNeeded)
-        assertEquals(0, locked.winsHave)
-        repo.setWins(SudokuTier.MEDIUM, 1)
-        assertEquals(1, (start(SudokuTier.HARD) as SudokuStartResult.Locked).winsHave)
-        repo.setWins(SudokuTier.MEDIUM, 2)
-        assertTrue(start(SudokuTier.HARD) is SudokuStartResult.Started)
-
-        val expert = start(SudokuTier.EXPERT) as SudokuStartResult.Locked
-        assertEquals(SudokuTier.HARD, expert.requiredTier)
-        assertEquals(4, expert.winsNeeded)
-        repo.setWins(SudokuTier.HARD, 4)
-        assertTrue(start(SudokuTier.EXPERT) is SudokuStartResult.Started)
-
-        assertEquals(10, (start(SudokuTier.MASTER) as SudokuStartResult.Locked).winsNeeded)
-        assertEquals(14, (start(SudokuTier.EXTREME) as SudokuStartResult.Locked).winsNeeded)
-        repo.setWins(SudokuTier.EXPERT, 10)
-        repo.setWins(SudokuTier.MASTER, 14)
-        assertTrue(start(SudokuTier.MASTER) is SudokuStartResult.Started)
-        assertTrue(start(SudokuTier.EXTREME) is SudokuStartResult.Started)
+    fun everyTierOpenWithZeroWins() = runTest {
+        SudokuTier.entries.forEach { tier ->
+            assertTrue(starter(FakeSudokuRepository())(tier) is SudokuStartResult.Started)
+        }
     }
 
     @Test
@@ -318,11 +306,39 @@ class SudokuUseCasesTest {
         val time = FakeTimeProvider(today = 100L)
         val streak = FakeStreakRepository()
         val tracker = AdSessionTracker(time)
-        val complete = CompleteSudoku(repo, RecordPlayedToday(streak, time), RecordSudokuWon(tracker))
+        val counter = FakeSudokuWinCounterRepository()
+        val complete = CompleteSudoku(repo, RecordPlayedToday(streak, time), RecordSudokuWon(tracker), RecordSudokuTotalWin(counter))
     }
 
     private fun solved(tier: SudokuTier, elapsed: Long = 50_000L, score: Int = 200): SudokuGameState =
         SudokuGameEngine.newGame(puzzleFor(tier, 1L)).copy(status = SudokuStatus.SOLVED, elapsedMs = elapsed, score = score)
+
+    @Test
+    fun totalWinsCountAcrossAllTiersTogether() = runTest {
+        val r = Rig()
+        assertEquals(1, r.complete(solved(SudokuTier.MASTER)).totalWins)
+        assertEquals(2, r.complete(solved(SudokuTier.HARD)).totalWins) // Master win then Hard win = 2 together
+        assertEquals(3, r.complete(solved(SudokuTier.HARD)).totalWins)
+        assertEquals(3, r.counter.total)
+    }
+
+    @Test
+    fun lossDoesNotCountTowardTotalWins() = runTest {
+        val r = Rig()
+        val lost = SudokuGameEngine.newGame(puzzleFor(SudokuTier.EASY, 1L)).copy(status = SudokuStatus.GAME_OVER)
+        assertEquals(null, r.complete(lost).totalWins)
+        assertEquals(0, r.counter.total)
+    }
+
+    @Test
+    fun counterFailureNeverBlocksTheWinAndReportsUnknownTotal() = runTest {
+        val r = Rig()
+        r.counter.fail = true
+        val out = r.complete(solved(SudokuTier.EASY))
+        assertTrue(out.won)
+        assertEquals(null, out.totalWins) // unknown: the ad cadence fails open
+        assertEquals(1, out.progress!!.wins)
+    }
 
     @Test
     fun winUpdatesProgressStreakPacingAndClearsSave() = runTest {
@@ -371,14 +387,10 @@ class SudokuUseCasesTest {
     }
 
     @Test
-    fun secondMediumWinUnlocksHard() = runTest {
+    fun winsNeverReportJustUnlocked() = runTest {
         val r = Rig()
-        val first = r.complete(solved(SudokuTier.MEDIUM))
-        assertTrue(first.justUnlocked.isEmpty())
-        val second = r.complete(solved(SudokuTier.MEDIUM))
-        assertEquals(listOf(SudokuTier.HARD), second.justUnlocked)
-        val third = r.complete(solved(SudokuTier.MEDIUM))
-        assertTrue(third.justUnlocked.isEmpty())
+        assertTrue(r.complete(solved(SudokuTier.MEDIUM)).justUnlocked.isEmpty())
+        assertTrue(r.complete(solved(SudokuTier.MEDIUM)).justUnlocked.isEmpty())
     }
 
     @Test
@@ -407,7 +419,7 @@ class SudokuUseCasesTest {
     // ---- observe ----
 
     @Test
-    fun observeProgressReportsUnlockAndActiveFlags() = runTest {
+    fun observeProgressReportsAllUnlockedAndActiveFlags() = runTest {
         val repo = FakeSudokuRepository()
         repo.setWins(SudokuTier.MEDIUM, 2)
         repo.saveActiveGame(SudokuGameEngine.newGame(puzzleFor(SudokuTier.EASY, 1L)))
@@ -416,8 +428,9 @@ class SudokuUseCasesTest {
         assertTrue(rows.getValue(SudokuTier.EASY).unlocked)
         assertTrue(rows.getValue(SudokuTier.EASY).hasActiveGame)
         assertTrue(rows.getValue(SudokuTier.HARD).unlocked)
-        assertFalse(rows.getValue(SudokuTier.EXPERT).unlocked)
-        assertEquals(2, rows.getValue(SudokuTier.HARD).requirementWins)
+        assertTrue(rows.getValue(SudokuTier.EXPERT).unlocked)
+        assertTrue(rows.values.all { it.unlocked })
+        assertEquals(0, rows.getValue(SudokuTier.HARD).requirementWins)
         assertEquals(0, rows.getValue(SudokuTier.EASY).requirementWins)
     }
 }

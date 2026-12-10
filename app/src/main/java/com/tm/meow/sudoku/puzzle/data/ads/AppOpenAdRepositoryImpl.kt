@@ -34,9 +34,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * GMA Next-Gen app-open (com.google.android.libraries.ads.mobile.sdk.appopen). Holds at most one loaded ad; each ad is
@@ -145,18 +143,16 @@ class AppOpenAdRepositoryImpl @Inject constructor(
         ad = null // single-use: consumed even if the show fails
         return try {
             withContext(main) {
-                val activity = awaitResumedActivity()
+                val activity = currentHostActivity()
                 if (activity == null) {
-                    dbg("show FAILED: no RESUMED activity within ${RESUME_WAIT_MS}ms")
+                    dbg("show FAILED: no started activity")
                     taken.destroy()
                     return@withContext AdShowResult.FAILED
                 }
-                val showed = CompletableDeferred<Unit>()
                 val result = CompletableDeferred<AdShowResult>()
                 taken.adEventCallback = object : AppOpenAdEventCallback {
                     override fun onAdShowedFullScreenContent() {
                         funnel.shown(AdFormat.APP_OPEN, BuildConfig.ADMOB_APP_OPEN_ID)
-                        showed.complete(Unit)
                     }
 
                     // Click-out (browser / store): the matching foreground must not trigger another app-open ad.
@@ -183,12 +179,8 @@ class AppOpenAdRepositoryImpl @Inject constructor(
                     taken.destroy()
                     return@withContext AdShowResult.FAILED
                 }
-                // Watchdog: if the SDK never reports showed / failed, do not leave the "ad showing" flag stuck.
-                val started = withTimeoutOrNull(SHOW_START_TIMEOUT_MS) {
-                    while (!showed.isCompleted && !result.isCompleted) delay(POLL_MS)
-                    true
-                }
-                val outcome = if (started == null) AdShowResult.FAILED else result.await()
+                // No show watchdog: the outcome comes from the SDK callbacks (dismissed / failed to show).
+                val outcome = result.await()
                 taken.destroy()
                 outcome
             }
@@ -200,17 +192,14 @@ class AppOpenAdRepositoryImpl @Inject constructor(
         }
     }
 
-    /** Process ON_START fires before Activity.onResume: wait briefly for a RESUMED app activity. */
-    private suspend fun awaitResumedActivity(): Activity? {
-        var waited = 0L
-        while (waited <= RESUME_WAIT_MS) {
-            val a = activities.current()
-            val resumed = (a as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
-            if (a != null && resumed) return a
-            delay(POLL_MS)
-            waited += POLL_MS
-        }
-        return null
+    /**
+     * Current app activity, no waiting (the 1.5 s resumed-activity poll was removed): must be at least STARTED (process ON_START fires
+     * before Activity.onResume; the SDK ad activity covers it either way). Null = nothing to host the ad, the show fails.
+     */
+    private fun currentHostActivity(): Activity? {
+        val a = activities.current() ?: return null
+        val ok = (a as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
+        return if (ok) a else null
     }
 
     private fun dbg(msg: String) {
@@ -219,9 +208,6 @@ class AppOpenAdRepositoryImpl @Inject constructor(
 
     private companion object {
         const val TAG = "MeowAds"
-        const val POLL_MS = 50L
-        const val RESUME_WAIT_MS = 1_500L
-        const val SHOW_START_TIMEOUT_MS = 8_000L
 
         /** Release placeholder IDs contain this (see app/build.gradle.kts). */
         const val PLACEHOLDER_MARK = "0000000000000000"

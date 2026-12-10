@@ -16,9 +16,13 @@ import com.tm.meow.sudoku.puzzle.domain.model.Booster
 import com.tm.meow.sudoku.puzzle.domain.model.GameState
 import com.tm.meow.sudoku.puzzle.domain.model.GameStatus
 import com.tm.meow.sudoku.puzzle.ui.screens.game.FakeAppFlagsRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +51,21 @@ private class GaSdk(initialized: Boolean = true) : AdsSdkStatus {
     fun set(value: Boolean) {
         _init.value = value
     }
+}
+
+/** Rewarded fake for the request-on-tap flow: [retryNow] = the tap-time request (state goes LOADING). */
+private class AwRewarded(initial: RewardedLoadState = RewardedLoadState.IDLE) : RewardedAdRepository {
+    override val isConfigured = true
+    val state = MutableStateFlow(initial)
+    override val loadState: StateFlow<RewardedLoadState> = state
+    var retryCalls = 0
+    override fun preload() = Unit
+    override fun retryNow() {
+        retryCalls++
+        state.value = RewardedLoadState.LOADING
+    }
+    override fun isAdAvailable() = state.value == RewardedLoadState.READY
+    override suspend fun show() = RewardedResult.EARNED
 }
 
 private class GaRewarded(
@@ -175,7 +194,7 @@ class GameAdUseCasesTest {
             20,
             config = AdPolicyConfig(
                 levelsWinInterstitialShow = false, sudokuWinInterstitialShow = false, levelsRestartInterstitialShow = false,
-                sudokuRestartInterstitialShow = false, levelsHomeNativeShow = false, sudokuHomeNativeShow = false,
+                sudokuRestartInterstitialShow = false, levelsHomeNativeShow = false,
             ),
         )(level).first()
         assertTrue(unrelated.levelsBoosters && unrelated.sudokuBoosters)
@@ -310,6 +329,93 @@ class GameAdUseCasesTest {
         assertFalse(r.tracker.fullScreenAdShowing)
     }
 
+    // ---------------------------------------------------------------- ShowRewardedAd.awaitReady (request on tap)
+
+    private fun awaitRig(
+        repo: AwRewarded,
+        consent: GaConsent = GaConsent(),
+        config: AdPolicyConfig = AdPolicyConfig(),
+    ) = ShowRewardedAd(consent, GaSdk(), repo, AdSessionTracker(FakeTimeProvider(now = 1_000_000L)), config)
+
+    @Test
+    fun awaitReadyReturnsAtOnceWhenAlreadyLoaded() = runTest {
+        val repo = AwRewarded(RewardedLoadState.READY)
+        assertTrue(awaitRig(repo).awaitReady(RewardedPlacement.LEVELS_REVIVE))
+        assertEquals("no new request", 0, repo.retryCalls)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun awaitReadyRequestsOnTapThenWaitsForLoad() = runTest {
+        val repo = AwRewarded(RewardedLoadState.IDLE)
+        val result = async { awaitRig(repo).awaitReady(RewardedPlacement.LEVELS_REVIVE) }
+        runCurrent()
+        assertEquals("request sent by the tap", 1, repo.retryCalls)
+        assertFalse(result.isCompleted)
+        advanceTimeBy(3_000)
+        repo.state.value = RewardedLoadState.READY
+        runCurrent()
+        assertTrue(result.await())
+        assertEquals(1, repo.retryCalls)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun awaitReadyRetriesOnceAfterTwoSecondsThenSucceeds() = runTest {
+        val repo = AwRewarded(RewardedLoadState.IDLE)
+        val result = async { awaitRig(repo).awaitReady(RewardedPlacement.SUDOKU_REVIVE) }
+        runCurrent()
+        repo.state.value = RewardedLoadState.FAILED
+        runCurrent()
+        advanceTimeBy(ShowRewardedAd.RETRY_DELAY_MS - 1)
+        runCurrent()
+        assertEquals("retry waits 2 s", 1, repo.retryCalls)
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(2, repo.retryCalls)
+        repo.state.value = RewardedLoadState.READY
+        runCurrent()
+        assertTrue(result.await())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun awaitReadyGivesUpAfterTheSingleRetryFails() = runTest {
+        val repo = AwRewarded(RewardedLoadState.IDLE)
+        val result = async { awaitRig(repo).awaitReady(RewardedPlacement.LEVELS_REVIVE) }
+        runCurrent()
+        repo.state.value = RewardedLoadState.FAILED
+        runCurrent()
+        advanceTimeBy(ShowRewardedAd.RETRY_DELAY_MS + 1)
+        runCurrent()
+        repo.state.value = RewardedLoadState.FAILED
+        runCurrent()
+        assertFalse(result.await())
+        assertEquals("exactly one retry", 2, repo.retryCalls)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun awaitReadyTimesOutWhileStillLoading() = runTest {
+        val repo = AwRewarded(RewardedLoadState.IDLE)
+        val result = async { awaitRig(repo).awaitReady(RewardedPlacement.LEVELS_REVIVE) }
+        runCurrent()
+        advanceTimeBy(ShowRewardedAd.LOAD_TIMEOUT_MS + 1)
+        runCurrent()
+        assertFalse(result.await())
+        assertEquals(1, repo.retryCalls)
+    }
+
+    @Test
+    fun awaitReadyNeverRequestsWithoutConsentOrSwitch() = runTest {
+        val noConsent = AwRewarded(RewardedLoadState.IDLE)
+        assertFalse(awaitRig(noConsent, consent = GaConsent(false)).awaitReady(RewardedPlacement.LEVELS_REVIVE))
+        assertEquals(0, noConsent.retryCalls)
+        val switchedOff = AwRewarded(RewardedLoadState.IDLE)
+        assertFalse(awaitRig(switchedOff, config = AdPolicyConfig(sudokuReviveRewardedShow = false)).awaitReady(RewardedPlacement.SUDOKU_REVIVE))
+        assertEquals(0, switchedOff.retryCalls)
+    }
+
     // ---------------------------------------------------------------- GrantBoosterReward / ReviveGame
 
     @Test
@@ -389,7 +495,6 @@ class GameAdUseCasesTest {
         val off = AdPolicyConfig(levelsGameNativeShow = false, sudokuGameNativeShow = false)
         val uc = LoadNativeAd(GaConsent(), GaNative(), off)
         assertTrue(uc.isAllowed(AdPlacement.LEVELS_HOME))
-        assertTrue(uc.isAllowed(AdPlacement.SUDOKU_HOME))
         assertFalse(uc.isAllowed(AdPlacement.LEVELS_GAME))
         assertFalse(uc.isAllowed(AdPlacement.SUDOKU_GAME))
     }

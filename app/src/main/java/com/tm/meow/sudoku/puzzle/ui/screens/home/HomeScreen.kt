@@ -8,7 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import com.tm.meow.sudoku.puzzle.ui.preload.cachedPainterResource
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
@@ -121,6 +121,7 @@ fun HomeScreen(
     onRestartLevel: (Int) -> Unit = {},
     onLanguage: () -> Unit = {},
     languageTag: String = "en",
+    onLockedNodeClick: () -> Unit = {},
 ) {
     // Bottom nav bar + native ad are hosted OUTSIDE the NavHost (AppNavHost chrome), which owns the bottom inset: content keeps status bar + side insets.
     val contentInsets = WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
@@ -163,6 +164,7 @@ fun HomeScreen(
                     bandTop = bandTop,
                     bandHeight = bandHeight,
                     onNodeClick = onNodeClick,
+                    onLockedNodeClick = onLockedNodeClick,
                     onWorldChange = { worldIndex = it },
                     jumpPill = { direction, onJump ->
                         JumpToCurrentPill(
@@ -343,16 +345,19 @@ private fun WorldNameLabel(worldIndex: () -> Int, modifier: Modifier = Modifier)
         if (index >= 0) {
             val theme = WorldThemes.forThemeIndex(index)
             val description = stringResource(R.string.home_world_name_description, theme.name)
-            Box(
+            // Themed glass pill: world-tinted translucent fill, white hairline, accent dot, deep world-hue text.
+            Row(
                 Modifier
                     .shadow(2.dp, CircleShape)
-                    .background(theme.pillFill, CircleShape)
-                    .border(1.5.dp, theme.pillBorder, CircleShape)
-                    .defaultMinSize(minHeight = 48.dp) // = shop button height
+                    .background(theme.pillFill.copy(alpha = 0.75f), CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
+                    .defaultMinSize(minHeight = 44.dp)
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .semantics { contentDescription = description },
-                contentAlignment = Alignment.Center,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Box(Modifier.size(10.dp).background(theme.accent, CircleShape).border(1.dp, Color.White, CircleShape))
                 Text(
                     theme.name,
                     color = theme.pillText,
@@ -363,6 +368,7 @@ private fun WorldNameLabel(worldIndex: () -> Int, modifier: Modifier = Modifier)
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
         }
@@ -446,7 +452,7 @@ private fun LanguageButton(languageTag: String, onClick: () -> Unit, size: Dp, m
         contentAlignment = Alignment.Center,
     ) {
         Image(
-            painterResource(IconArt.flagFor(languageTag)),
+            cachedPainterResource(IconArt.flagFor(languageTag)),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier

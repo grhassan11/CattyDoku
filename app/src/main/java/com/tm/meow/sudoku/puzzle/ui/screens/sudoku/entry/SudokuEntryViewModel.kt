@@ -97,10 +97,13 @@ class SudokuEntryViewModel @Inject constructor(
         }
     }
 
-    fun onContinue() {
-        if (!latest.canContinue) return
-        analytics.log(AnalyticsEvent.SudokuContinue(latest.selected.name.lowercase()))
-        eventChannel.trySend(SudokuEntryEvent.OpenGame(latest.selected, resume = true))
+    /** CONTINUE on any tier card that has a saved game (saves are per tier). Default = the selected tier. */
+    fun onContinue(tier: SudokuTier = latest.selected) {
+        val row = latest.rows.firstOrNull { it.tier == tier } ?: return
+        if (row.locked || !row.hasActiveGame) return
+        analytics.log(AnalyticsEvent.SudokuContinue(tier.name.lowercase()))
+        savedState[KEY_TIER] = tier.name
+        eventChannel.trySend(SudokuEntryEvent.OpenGame(tier, resume = true))
     }
 
     fun onConfirmNewGame() {

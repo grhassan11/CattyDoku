@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
@@ -54,10 +53,10 @@ class ConsentRepositoryImpl @Inject constructor(
     override val state: StateFlow<ConsentState> = _state
 
     override suspend fun gatherConsent() {
-        // Pending until an info update succeeds (offline / no Activity / timeout all leave it set: late-online recovery re-gathers).
+        // Pending until an info update succeeds (offline / no Activity all leave it set: late-online recovery re-gathers).
         tracker.consentGatherPending = true
         try {
-            // Offline: the UMP info request cannot succeed and may hang up to UPDATE_TIMEOUT_MS. Skip it, publish the cached state
+            // Offline: the UMP info request cannot succeed and may hang with no app-side timeout. Skip it, publish the cached state
             // (no ad can load offline anyway; the next online launch asks normally).
             if (!connectivity.isOnline.value) return // finally publishes the cached state
             val activity = activities.current()
@@ -70,7 +69,7 @@ class ConsentRepositoryImpl @Inject constructor(
                 return
             }
             withContext(Dispatchers.Main.immediate) {
-                val updated = withTimeoutOrNull(UPDATE_TIMEOUT_MS) { requestInfoUpdate(activity) } ?: false
+                val updated = requestInfoUpdate(activity) // no app-side timeout: the UMP callback ends it
                 if (updated) {
                     tracker.consentGatherPending = false
                     loadAndShowFormIfRequired(activity)
@@ -179,10 +178,5 @@ class ConsentRepositoryImpl @Inject constructor(
             builder.setConsentDebugSettings(debug.build())
         }
         return builder.build()
-    }
-
-    private companion object {
-        /** Info update only. The form is never time-boxed (user may read it). Past this, app continues, ads stay as UMP cached. */
-        const val UPDATE_TIMEOUT_MS = 5_000L
     }
 }

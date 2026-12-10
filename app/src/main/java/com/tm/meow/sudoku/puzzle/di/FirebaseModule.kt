@@ -105,11 +105,6 @@ object FirebaseModule {
     )
 
     @Provides
-    fun provideRefreshRemoteConfig(
-        repository: RemoteConfigRepository,
-        connectivity: com.tm.meow.sudoku.puzzle.domain.network.ConnectivityObserver,
-    ): RefreshRemoteConfig = RefreshRemoteConfig(
-        repository,
-        online = { connectivity.isOnline.value },
-    )
+    fun provideRefreshRemoteConfig(repository: RemoteConfigRepository): RefreshRemoteConfig =
+        RefreshRemoteConfig(repository)
 }

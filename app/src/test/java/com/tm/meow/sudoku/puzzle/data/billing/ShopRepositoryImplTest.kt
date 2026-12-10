@@ -32,13 +32,12 @@ class ShopRepositoryImplTest {
     private val grants = FakePurchaseGrants()
     private val time = FakeTimeProvider(now = 5_000L)
 
-    private fun newAds(initial: Entitlement = Entitlement.NONE) = FakeAdsRemovedRepository(initial) { time.now }
+    private fun newAds(initial: Entitlement = Entitlement.NONE) = FakeAdsRemovedRepository(initial)
 
     private fun TestScope.repo(ads: FakeAdsRemovedRepository = newAds()) = ShopRepositoryImpl(
         gateway = gateway,
         processor = PurchaseProcessor(gateway, grants),
         adsRemoved = ads,
-        time = time,
         // Runs eagerly on the test scheduler; cancelled with the test (child of backgroundScope).
         scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
     )
@@ -102,7 +101,7 @@ class ShopRepositoryImplTest {
 
     @Test
     fun failedQueryNeverTouchesTheCachedEntitlement() = runTest {
-        val ads = newAds(Entitlement(foreverOwned = true, verifiedAtMs = 1_000L))
+        val ads = newAds(Entitlement(foreverOwned = true))
         gateway.purchasesResult = StoreResult.Failure(BillingFailure.NETWORK)
         repo(ads).refresh()
         assertEquals(0, ads.applyCalls)
@@ -111,11 +110,11 @@ class ShopRepositoryImplTest {
 
     @Test
     fun successfulEmptyQueryClearsEntitlement_refundOrExpiry() = runTest {
-        val ads = newAds(Entitlement(foreverOwned = true, monthlyActive = true, verifiedAtMs = 1_000L))
+        val ads = newAds(Entitlement(foreverOwned = true, monthlyActive = true))
         gateway.purchasesResult = StoreResult.Success(emptyList())
         repo(ads).refresh()
         assertFalse(ads.adsRemoved.value)
-        assertEquals(Entitlement(verifiedAtMs = time.now), ads.entitlement.value)
+        assertEquals(Entitlement(), ads.entitlement.value)
     }
 
     // ---------------------------------------------------------------- purchase updates
@@ -233,7 +232,7 @@ class ShopRepositoryImplTest {
 
     @Test
     fun buyingWhatIsAlreadyOwnedNeverOpensTheSheet() = runTest {
-        val r = repo(newAds(Entitlement(foreverOwned = true, verifiedAtMs = 1_000L)))
+        val r = repo(newAds(Entitlement(foreverOwned = true)))
         r.events.test {
             assertTrue(r.buy("remove_ads_forever") is StoreResult.Failure)
             assertTrue(r.buy("remove_ads_monthly") is StoreResult.Failure) // forever covers the monthly too
@@ -253,7 +252,7 @@ class ShopRepositoryImplTest {
 
     @Test
     fun consumablesCanBeBoughtRepeatedly() = runTest {
-        val r = repo(newAds(Entitlement(foreverOwned = true, verifiedAtMs = 1_000L)))
+        val r = repo(newAds(Entitlement(foreverOwned = true)))
         assertTrue(r.buy("cat_pack_5") is StoreResult.Success)
         assertTrue(r.buy("cat_pack_5") is StoreResult.Success)
         assertEquals(2, gateway.launched.size)

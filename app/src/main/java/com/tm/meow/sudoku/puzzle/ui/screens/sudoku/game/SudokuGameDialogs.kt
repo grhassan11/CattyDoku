@@ -37,9 +37,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
+import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSize
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSlotState
 import com.tm.meow.sudoku.puzzle.domain.ads.RewardedLoadState
 import com.tm.meow.sudoku.puzzle.ui.ads.NativeAdSlot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuTier
+import com.tm.meow.sudoku.puzzle.ui.components.Button3D
+import com.tm.meow.sudoku.puzzle.ui.components.ChunkyDialog
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.entry.buttonContent
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.entry.buttonFace
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.entry.buttonLip
 import com.tm.meow.sudoku.puzzle.ui.components.ButtonStyle
 import com.tm.meow.sudoku.puzzle.ui.components.Confetti
 import com.tm.meow.sudoku.puzzle.ui.components.DialogScrim
@@ -104,10 +115,10 @@ internal fun rememberInputArmed(): Boolean {
 private const val ARM_DELAY_MS = 700L
 
 @Composable
-internal fun DialogTitle(text: String) {
+internal fun DialogTitle(text: String, color: Color = GameColors.Title) {
     Text(
         text,
-        color = GameColors.Title,
+        color = color,
         fontSize = 24.sp,
         fontWeight = FontWeight.Bold,
         fontFamily = FredokaFamily,
@@ -116,41 +127,90 @@ internal fun DialogTitle(text: String) {
 }
 
 @Composable
-internal fun DialogBody(text: String) {
-    Text(text, color = GameColors.Body, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
+internal fun DialogBody(text: String, color: Color = GameColors.Body) {
+    Text(text, color = color, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
 }
 
-/** "Restart <tier>?" - teal Restart, Keep playing. Board stays dimmed behind. */
+/**
+ * "Restart <tier>?" - chunky dialog (same [ChunkyDialog] as the App Language picker). Restart = tier PLAY-button colours
+ * (HARD = standard orange, like the entry card), Keep playing = Brown (GameColors.Wordmark). Board stays dimmed behind.
+ */
 @Composable
 internal fun SudokuRestartDialog(
+    tier: SudokuTier,
     tierName: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val title = stringResource(R.string.sudoku_restart_title, tierName)
-    DialogCard(title, onScrimTap = onDismiss) {
-        IconImage(R.drawable.ic_reloading, size = 44.dp, tint = GameColors.Primary)
-        Spacer(Modifier.height(10.dp))
-        DialogTitle(title)
-        Spacer(Modifier.height(6.dp))
-        DialogBody(stringResource(R.string.sudoku_restart_body))
-        Spacer(Modifier.height(20.dp))
-        PillButton(
-            text = stringResource(R.string.sudoku_restart_confirm),
-            onClick = onConfirm,
-            style = ButtonStyle.Teal,
-            textSize = 18.sp,
-            horizontalPadding = 16.dp,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(10.dp))
-        PillButton(
-            text = stringResource(R.string.sudoku_keep_playing),
-            onClick = onDismiss,
-            filled = false,
-            textSize = 18.sp,
-            horizontalPadding = 16.dp,
-            modifier = Modifier.fillMaxWidth(),
+    ChunkyDialog(
+        title = title,
+        onDismiss = onDismiss,
+        closeDescription = stringResource(R.string.reward_dialog_close),
+        actions = {
+            DialogActionButton(
+                text = stringResource(R.string.sudoku_restart_confirm),
+                onClick = onConfirm,
+                style = ButtonStyle.Primary,
+                faceColor = if (tier == SudokuTier.HARD) Color.Unspecified else tier.buttonFace(),
+                lipColor = if (tier == SudokuTier.HARD) Color.Unspecified else tier.buttonLip(),
+                contentColor = if (tier == SudokuTier.HARD) ButtonStyle.Primary.content else tier.buttonContent(),
+            )
+            Spacer(Modifier.height(10.dp))
+            DialogActionButton(
+                text = stringResource(R.string.sudoku_keep_playing),
+                onClick = onDismiss,
+                style = ButtonStyle.Green,
+                // Brown (app brown token GameColors.Wordmark); lip = same hue, 25% darker. White label ~6:1 on face.
+                faceColor = GameColors.Wordmark,
+                lipColor = androidx.compose.ui.graphics.lerp(GameColors.Wordmark, Color.Black, 0.25f),
+                contentColor = Color.White,
+            )
+        },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            IconImage(R.drawable.ic_reloading, size = 44.dp, tint = LocalSudokuTierTheme.current.accentStrong)
+            Spacer(Modifier.height(10.dp))
+            DialogBody(stringResource(R.string.sudoku_restart_body))
+        }
+    }
+}
+
+/** Full-width [Button3D] with PillButton's label look and optional face / lip / label overrides (tier colours). */
+@Composable
+private fun DialogActionButton(
+    text: String,
+    onClick: () -> Unit,
+    style: ButtonStyle,
+    contentColor: Color,
+    faceColor: Color = Color.Unspecified,
+    lipColor: Color = Color.Unspecified,
+) {
+    val shadowed = contentColor == Color.White
+    Button3D(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        style = style,
+        horizontalPadding = 16.dp,
+        faceColor = faceColor,
+        lipColor = lipColor,
+    ) {
+        Text(
+            text,
+            color = contentColor,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FredokaFamily,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+            style = if (shadowed) {
+                TextStyle(shadow = Shadow(Color(0x80000000), Offset(0f, 2f), 3.5f))
+            } else {
+                TextStyle.Default
+            },
         )
     }
 }
@@ -162,6 +222,7 @@ internal fun SudokuWinDialog(
     onDone: () -> Unit,
     nativeReserved: Boolean = false,
     nativeSlot: NativeAdSlotState = NativeAdSlotState.Hidden,
+    nativeSize: NativeAdSize = NativeAdSize.SMALL,
 ) {
     val title = stringResource(R.string.sudoku_win_title)
     val armed = rememberInputArmed()
@@ -208,12 +269,9 @@ internal fun SudokuWinDialog(
             },
             ctaText = stringResource(R.string.sudoku_win_next),
             onCta = onNext,
-            showHome = true,
-            onHome = onDone,
-            homeDescription = stringResource(R.string.sudoku_win_done),
             confetti = rememberAnimationsEnabled(null),
             inputArmed = armed,
-            bottomAd = if (nativeReserved && nativeSlot.reservesSlot) ({ NativeAdSlot(nativeSlot) }) else null,
+            bottomAd = if (nativeReserved && nativeSlot.reservesSlot) ({ NativeAdSlot(nativeSlot, nativeSize) }) else null,
         )
     }
 }

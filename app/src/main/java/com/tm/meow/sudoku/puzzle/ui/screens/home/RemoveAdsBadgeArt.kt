@@ -9,10 +9,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.imageResource
+import com.tm.meow.sudoku.puzzle.ui.preload.cachedImageBitmap
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -95,7 +94,7 @@ internal fun rememberRemoveAdsBadgeLayout(title: String, maxWidth: Dp): RemoveAd
 /** Remove Ads badge art with the translated title drawn on it. Silent for accessibility: the button names itself. */
 @Composable
 internal fun RemoveAdsBadgeArt(layout: RemoveAdsBadgeLayout, modifier: Modifier = Modifier) {
-    val art = ImageBitmap.imageResource(IconArt.RemoveAds)
+    val art = cachedImageBitmap(IconArt.RemoveAds)
     val textLeft = ArtPixel * TEXT_LEFT.toFloat()
     // The paw sits level with the lower line (and reaches into a single line), so those stop short of it.
     val besidePaw = layout.textWidth - ArtPixel * PAW_RESERVE.toFloat()

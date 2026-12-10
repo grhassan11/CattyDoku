@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
@@ -90,6 +91,8 @@ fun BoardView(
     wrongMove: WrongMoveUi? = null,
     /** Latest region completed by a clean placement (tint wave + confetti burst). Each new token plays once. Null (tutorial) = none. */
     regionCleared: RegionClearedUi? = null,
+    /** False when a parent draws one shared shadow around tab + card (Levels game screen). */
+    ownShadow: Boolean = true,
 ) {
     val n = board.size
     val gridSideDp = metrics.gridSideDp(n)
@@ -218,18 +221,18 @@ fun BoardView(
     val stateX = stringResource(R.string.cell_state_x)
     val stateCat = stringResource(PieceWording.cellState(pieceSkin.word()))
 
+    val cardShape = RoundedCornerShape(
+        topStart = BoardLayoutCalc.cardTopCornerDp(n, metrics).dp,
+        topEnd = BoardLayoutCalc.cardTopCornerDp(n, metrics).dp,
+        bottomEnd = BoardLayoutCalc.cardCornerDp(n, metrics).dp,
+        bottomStart = BoardLayoutCalc.cardCornerDp(n, metrics).dp,
+    )
     Box(
         modifier
             .size(metrics.cardSideDp(n).dp)
-            .background(
-                LocalGameSurface.current.boardCard,
-                RoundedCornerShape(
-                    topStart = BoardLayoutCalc.cardTopCornerDp(n).dp,
-                    topEnd = BoardLayoutCalc.cardTopCornerDp(n).dp,
-                    bottomEnd = BoardLayoutCalc.cardCornerDp(n).dp,
-                    bottomStart = BoardLayoutCalc.cardCornerDp(n).dp,
-                ),
-            )
+            // Levels game screen only (opt-in via metrics): soft drop shadow; clip=false so placement FX are not cut.
+            .then(if (metrics.concentricCard && ownShadow) Modifier.shadow(3.dp, cardShape, clip = false) else Modifier)
+            .background(LocalGameSurface.current.boardCard, cardShape)
             .padding(metrics.cardPaddingDp.dp),
     ) {
         Column(

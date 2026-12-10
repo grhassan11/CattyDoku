@@ -188,16 +188,12 @@ class SudokuEngineTest {
     }
 
     @Test
-    fun unlockRules() {
-        assertTrue(SudokuTier.EASY.isUnlocked(emptyMap()))
-        assertTrue(SudokuTier.MEDIUM.isUnlocked(emptyMap()))
-        assertFalse(SudokuTier.HARD.isUnlocked(mapOf(SudokuTier.MEDIUM to 1)))
-        assertTrue(SudokuTier.HARD.isUnlocked(mapOf(SudokuTier.MEDIUM to 2)))
-        assertFalse(SudokuTier.EXPERT.isUnlocked(mapOf(SudokuTier.HARD to 3)))
-        assertTrue(SudokuTier.EXPERT.isUnlocked(mapOf(SudokuTier.HARD to 4)))
-        assertTrue(SudokuTier.MASTER.isUnlocked(mapOf(SudokuTier.EXPERT to 10)))
-        assertFalse(SudokuTier.EXTREME.isUnlocked(mapOf(SudokuTier.MASTER to 13, SudokuTier.EXPERT to 99)))
-        assertTrue(SudokuTier.EXTREME.isUnlocked(mapOf(SudokuTier.MASTER to 14)))
+    fun noTierIsGated() {
+        SudokuTier.entries.forEach {
+            assertTrue(it.isUnlocked(emptyMap()))
+            assertNull(it.unlockTier)
+            assertEquals(0, it.unlockWins)
+        }
     }
 
     @Test

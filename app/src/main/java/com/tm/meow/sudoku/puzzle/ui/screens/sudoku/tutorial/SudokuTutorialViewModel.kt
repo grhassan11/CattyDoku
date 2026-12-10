@@ -66,10 +66,10 @@ class SudokuTutorialViewModel @Inject constructor(
 
     fun onDigit(digit: Int) = apply(SudokuTutorialEngine.enterDigit(tutorial, digit))
 
-    /** "Next: Solving Tricks". Past the last lesson it behaves like finish. */
+    /** "Next: Solving Tricks". Skips the next lesson's intro dialog (goes straight to its first step). Past the last lesson it behaves like finish. */
     fun onNextLesson() {
         val next = SudokuTutorialEngine.nextLesson(tutorial)
-        if (next == null) onExit() else apply(next)
+        if (next == null) onExit() else apply(SudokuTutorialEngine.start(next))
     }
 
     /** Finish, skip, back and system back all end here: save the flag once, then leave. */

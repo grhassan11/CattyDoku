@@ -30,6 +30,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -67,7 +68,14 @@ import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
 private val CardShape = RoundedCornerShape(20.dp)
+private val TierCardShape = RoundedCornerShape(24.dp)
 private val ContentMaxWidth = 420.dp
+
+// Shared PLAY label shadow (text + play icon). Text Shadow takes raw px; the icon converts the same px values to dp.
+private val PlayShadowColor = Color(0x66000000)
+private const val PlayShadowOffsetPx = 2f
+private const val PlayShadowBlurPx = 3f
+private val PlayShadowText = Shadow(PlayShadowColor, Offset(0f, PlayShadowOffsetPx), PlayShadowBlurPx)
 private val ContinueTextStyle = TextStyle(
     fontFamily = FredokaFamily,
     fontWeight = FontWeight.Bold,
@@ -105,7 +113,7 @@ fun SudokuEntryScreen(
     state: SudokuEntryUiState,
     snackbarHostState: SnackbarHostState,
     onPlayTier: (SudokuTier) -> Unit,
-    onContinue: () -> Unit,
+    onContinue: (SudokuTier) -> Unit,
     onConfirmNewGame: () -> Unit,
     onDismissConfirm: () -> Unit,
     modifier: Modifier = Modifier,
@@ -118,46 +126,21 @@ fun SudokuEntryScreen(
         val contentInsets = WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
         Column(Modifier.fillMaxSize()) {
           Column(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(contentInsets)) {
+            // Scroll region runs full height (its bottom edge meets the ad's top); the nav pill floats over it, so the
+            // bottom padding = nav height + margin lets the last item scroll fully clear of the pill.
             Column(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + navBarOverlap),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // Store / Settings live in the bottom nav bar. Title scrolls with the content; system back still pops to Home.
                 HeadingImage(HeadingBanner.SUDOKU, stringResource(R.string.sudoku_heading_title))
-                DifficultyCards(state, onPlayTier, Modifier.widthIn(max = ContentMaxWidth))
-                StatsCard(state, tierName, Modifier.widthIn(max = ContentMaxWidth))
-            }
-            if (state.canContinue) {
-                Column(
-                    // Small bottom gap only: the nav bar's own top padding (Home icon overhang) already spaces the button from it.
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp + navBarOverlap),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Button3D(
-                        onClick = onContinue,
-                        modifier = Modifier.fillMaxWidth().widthIn(max = ContentMaxWidth),
-                        style = ButtonStyle.Pink,
-                        horizontalPadding = 22.dp,
-                    ) {
-                        // One row: "Continue - tier" on the left (shrinks to fit long translations), saved timer on the right.
-                        BasicText(
-                            stringResource(R.string.sudoku_continue_detail, stringResource(R.string.sudoku_continue), tierName),
-                            modifier = Modifier.weight(1f),
-                            style = ContinueTextStyle.copy(color = ButtonStyle.Pink.content, textAlign = TextAlign.Start),
-                            autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = cappedSp(19f), stepSize = 1.sp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        PillText(state.continueTimer.orEmpty(), cappedSp(18f), ButtonStyle.Pink.content, shadow = true)
-                    }
-                }
-            } else {
-                Spacer(Modifier.height(16.dp + navBarOverlap))
+                DifficultyCards(state, onPlayTier, onContinue, Modifier.widthIn(max = ContentMaxWidth))
+                state.stats?.let { StatsCard(it, tierName, Modifier.widthIn(max = ContentMaxWidth)) }
             }
           }
         }
@@ -193,7 +176,7 @@ private fun PillText(
         textAlign = TextAlign.Center,
         style = if (shadow) {
             androidx.compose.ui.text.TextStyle(
-                shadow = androidx.compose.ui.graphics.Shadow(Color(0x66000000), androidx.compose.ui.geometry.Offset(0f, 2f), 3f),
+                shadow = PlayShadowText,
             )
         } else {
             androidx.compose.ui.text.TextStyle.Default
@@ -201,8 +184,152 @@ private fun PillText(
     )
 }
 
+/** 2-column grid of pastel difficulty cards (2 x 3). Non-lazy: the screen already scrolls. */
 @Composable
 private fun DifficultyCards(
+    state: SudokuEntryUiState,
+    onPlayTier: (SudokuTier) -> Unit,
+    onContinue: (SudokuTier) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        state.rows.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { row ->
+                    key(row.tier) {
+                        // Saves are per tier: every unlocked tier with a saved game reads CONTINUE and resumes that tier.
+                        val isContinue = row.hasActiveGame && !row.locked
+                        TierGridCard(
+                            row,
+                            isContinue = isContinue,
+                            onClick = if (isContinue) ({ onContinue(row.tier) }) else ({ onPlayTier(row.tier) }),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** One pastel card: icon tile + name + size on top, full-width orange PLAY below. Locked = dimmed, button disabled. */
+@Composable
+private fun TierGridCard(
+    row: SudokuTierRowUi,
+    isContinue: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tier = row.tier
+    val name = stringResource(tier.labelRes())
+    val size = stringResource(R.string.sudoku_grid_size, row.gridSize)
+    val play = stringResource(if (isContinue) R.string.sudoku_continue else R.string.level_sheet_play)
+    val semanticsModifier = if (row.locked) {
+        val locked = stringResource(R.string.sudoku_tier_locked_description, name, size, row.winsHave, row.winsNeeded)
+        Modifier.clearAndSetSemantics {
+            contentDescription = locked
+            disabled()
+        }
+    } else {
+        Modifier
+    }
+    Surface(modifier, shape = TierCardShape, color = tier.cardColor(), shadowElevation = 3.dp) {
+        Column(
+            Modifier
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)
+                .then(semanticsModifier)
+                .alpha(if (row.locked) 0.55f else 1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.size(46.dp).background(tier.tileColor(), RoundedCornerShape(13.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    IconImage(tier.cardIconRes(), size = 33.dp)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText(
+                        name,
+                        style = TextStyle(
+                            fontFamily = FredokaFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            color = GameColors.Title,
+                        ),
+                        autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = cappedSp(20f), stepSize = 1.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (row.locked) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            IconImage(R.drawable.ic_lock, size = 14.dp, tint = GameColors.Body)
+                            Text(
+                                stringResource(R.string.sudoku_unlock_counter, row.winsHave, row.winsNeeded),
+                                color = GameColors.Body,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    } else {
+                        Text(size, color = GameColors.Body, fontSize = 15.sp, maxLines = 1)
+                    }
+                }
+            }
+            val style = if (row.locked) ButtonStyle.Locked else ButtonStyle.Primary
+            // HARD uses the app's standard orange (ButtonStyle.Primary face/lip/white content) instead of its tier colour.
+            val useStyleColors = row.locked || tier == SudokuTier.HARD
+            Button3D(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth(),
+                style = style,
+                horizontalPadding = 8.dp,
+                totalHeight = 48.dp,
+                lipHeight = 5.dp,
+                enabled = !row.locked,
+                contentDescription = if (row.locked) null else "$play, $name, $size",
+                faceColor = if (useStyleColors) Color.Unspecified else tier.buttonFace(),
+                lipColor = if (useStyleColors) Color.Unspecified else tier.buttonLip(),
+            ) {
+                val content = if (useStyleColors) style.content else tier.buttonContent()
+                val darkText = !useStyleColors && tier.buttonContent() != Color.White
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                ShadowedIcon(
+                    R.drawable.ic_play,
+                    size = 14.dp,
+                    tint = content,
+                    shadowAlpha = if (darkText) 0f else PlayShadowColor.alpha,
+                    shadowOffsetY = with(density) { PlayShadowOffsetPx.toDp() },
+                    shadowBlur = with(density) { PlayShadowBlurPx.toDp() },
+                )
+                if (isContinue) {
+                    // Longer label in a half-width button: shrink to fit instead of ellipsizing.
+                    BasicText(
+                        play,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = ContinueTextStyle.copy(
+                            color = content,
+                            textAlign = TextAlign.Center,
+                            shadow = if (darkText) null else PlayShadowText,
+                        ),
+                        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = cappedSp(17f), stepSize = 1.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    PillText(play, cappedSp(17f), content, shadow = !darkText)
+                }
+            }
+        }
+    }
+}
+
+// BACKLOG: legacy list style (one full-width row per tier). Unused; kept compiling so it can be restored by swapping the call in
+// SudokuEntryScreen from DifficultyCards to SudokuTierListLegacy.
+@Suppress("unused")
+@Composable
+private fun SudokuTierListLegacy(
     state: SudokuEntryUiState,
     onPlayTier: (SudokuTier) -> Unit,
     modifier: Modifier = Modifier,
@@ -216,13 +343,13 @@ private fun DifficultyCards(
             fontWeight = FontWeight.Bold,
             fontFamily = FredokaFamily,
         )
-        state.rows.forEach { row -> TierCard(row, onPlay = { onPlayTier(row.tier) }) }
+        state.rows.forEach { row -> TierRowLegacy(row, onPlay = { onPlayTier(row.tier) }) }
     }
 }
 
-/** One difficulty: dot + name + grid size (+ lock and wins counter when locked) and its own PLAY. Locked = dimmed, button has no click. */
+/** Legacy list row: dot + name + grid size (+ lock and wins counter when locked) and its own PLAY. Locked = dimmed, button has no click. */
 @Composable
-private fun TierCard(row: SudokuTierRowUi, onPlay: () -> Unit) {
+private fun TierRowLegacy(row: SudokuTierRowUi, onPlay: () -> Unit) {
     val name = stringResource(row.tier.labelRes())
     val size = stringResource(R.string.sudoku_grid_size, row.gridSize)
     val play = stringResource(R.string.level_sheet_play)
@@ -295,40 +422,26 @@ private fun TierCard(row: SudokuTierRowUi, onPlay: () -> Unit) {
 }
 
 @Composable
-private fun StatsCard(state: SudokuEntryUiState, tierName: String, modifier: Modifier = Modifier) {
+private fun StatsCard(stats: SudokuStatsUi, tierName: String, modifier: Modifier = Modifier) {
     Surface(modifier.fillMaxWidth(), shape = CardShape, color = GameColors.Card, shadowElevation = 1.dp) {
-        val stats = state.stats
         Row(
             Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             DownsampledIconImage(IconArt.Trophy, size = 40.dp)
-            if (stats == null) {
-                Column {
-                    Text(
-                        stringResource(R.string.sudoku_stats_empty_title),
-                        color = GameColors.Title,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FredokaFamily,
-                    )
-                    Text(stringResource(R.string.sudoku_stats_empty_body), color = GameColors.Body, fontSize = 14.sp)
-                }
-            } else {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        stringResource(R.string.sudoku_stats_title, tierName),
-                        color = GameColors.Title,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FredokaFamily,
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        StatCell(stringResource(R.string.sudoku_stat_best_time), stats.bestTime)
-                        StatCell(stringResource(R.string.sudoku_stat_best_score), stats.bestScore.toString())
-                        StatCell(stringResource(R.string.sudoku_stat_wins), stats.wins.toString())
-                    }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    stringResource(R.string.sudoku_stats_title, tierName),
+                    color = GameColors.Title,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FredokaFamily,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    StatCell(stringResource(R.string.sudoku_stat_best_time), stats.bestTime)
+                    StatCell(stringResource(R.string.sudoku_stat_best_score), stats.bestScore.toString())
+                    StatCell(stringResource(R.string.sudoku_stat_wins), stats.wins.toString())
                 }
             }
         }

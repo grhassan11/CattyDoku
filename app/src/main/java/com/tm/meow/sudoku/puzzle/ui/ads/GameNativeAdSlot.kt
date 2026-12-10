@@ -1,51 +1,47 @@
 package com.tm.meow.sudoku.puzzle.ui.ads
 
-import android.view.LayoutInflater
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAdView
 import com.tm.meow.sudoku.puzzle.R
-import com.tm.meow.sudoku.puzzle.ads.GmaNativeAdHandle
+import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdHandle
+import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSize
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSlotState
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
 /**
- * Compact native ad row for the bottom of both game screens (Levels + Sudoku). Two-row bar: icon at start, title row
- * (Ad badge + headline) over a full-width CTA pill. FIXED height [GAME_NATIVE_AD_HEIGHT] (88dp), full width, so the board never resizes when the ad arrives, fails, or is hidden behind a dialog. The caller
+ * Bottom ad row of both game screens (Levels + Sudoku). [size] (remote `*_game_native_ad_size`) picks the content: XSMALL (default) = the
+ * compact two-row native (88dp: icon at start, Ad badge + headline over a full-width CTA pill), SMALL = the Home-style native (112dp),
+ * BANNER = adaptive banner. FIXED height for the chosen size ([NativeAdSize.contentHeight]; the banner height is known before
+ * its load), full width, so the board never resizes when the ad arrives, fails, or is hidden behind a dialog. The caller
  * applies the nav-bar inset and the clearance above the slot.
  *
  * [state] drives the content (owned by AdsViewModel, never destroyed here): Loading = shimmer skeleton, Loaded = the ad
- * ([R.layout.admob_native_banner] bound via [bind], shared with the Home bar), anything else = blank slot of the same height.
+ * (bound via [bind], shared with the Home bar), anything else = blank slot of the same height. An ad of the wrong kind for
+ * [size] is never rendered (skeleton instead).
  * Policy: "Ad" badge always visible, AdChoices drawn by the SDK top-right (end padding keeps assets clear), icon / headline /
  * CTA registered with the NativeAdView, nothing overlaps an asset, CTA text is the advertiser's.
  */
-/** Fixed slot height (56dp icon + paddings; title row + 40dp CTA). Skeleton + blank states share it. */
+/** Fixed height of the XSMALL slot (56dp icon + paddings; title row + 40dp CTA). Skeleton + blank states share it. */
 val GAME_NATIVE_AD_HEIGHT: Dp = 88.dp
 
 @Composable
-fun GameNativeAdSlot(state: NativeAdSlotState, modifier: Modifier = Modifier) {
+fun GameNativeAdSlot(state: NativeAdSlotState, size: NativeAdSize = NativeAdSize.XSMALL, modifier: Modifier = Modifier) {
+    val bannerHeight = rememberBannerHeight()
     // Loaded -> keyed on the handle (new ad = fresh view); Loading / Failed -> skeleton (also offline); Hidden -> blank, same
     // height (the caller passes Hidden only while a dialog covers the slot; the whole slot is dropped by nativeReserved = false).
     val phase: Any = when (state) {
-        is NativeAdSlotState.Loaded -> state.ad
+        is NativeAdSlotState.Loaded -> if (adMatchesSize(state.ad, size)) state.ad else NativeAdSlotState.Loading
         NativeAdSlotState.Failed -> NativeAdSlotState.Loading
         else -> state
     }
@@ -53,59 +49,26 @@ fun GameNativeAdSlot(state: NativeAdSlotState, modifier: Modifier = Modifier) {
         targetState = phase,
         modifier = modifier
             .fillMaxWidth()
-            .height(GAME_NATIVE_AD_HEIGHT)
+            .height(size.contentHeight(bannerHeight))
             .background(GameColors.ScreenBackground),
         animationSpec = tween(durationMillis = 200),
         label = "gameNativeAdSlot",
     ) { p ->
         when {
-            p is GmaNativeAdHandle -> GameNativeAdRow(p)
-            p is NativeAdSlotState.Loading -> GameNativeAdSkeleton()
+            p is NativeAdHandle -> LoadedAdContent(p, size, bannerHeight)
+            p is NativeAdSlotState.Loading -> GameNativeAdSkeleton(size)
             else -> Box(Modifier.fillMaxSize())
         }
     }
 }
 
+/** Loading placeholder: same container + background as the loaded row. Decorative only (no "Ad" badge, no text, not clickable, hidden from accessibility). */
 @Composable
-private fun GameNativeAdRow(handle: GmaNativeAdHandle) {
-    key(handle) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                LayoutInflater.from(context).inflate(R.layout.admob_native_banner, null, false) as NativeAdView
-            },
-            update = { view -> bind(view, handle.ad) },
-        )
-    }
-}
-
-/**
- * Loading placeholder: same container + background as the loaded row. Decorative only (no "Ad" badge, no text, not
- * clickable, hidden from accessibility). Blocks mimic badge, icon, headline, CTA pill; the shimmer sweep is shared with
- * the Home skeleton.
- */
-@Composable
-private fun GameNativeAdSkeleton() {
-    val progress = rememberShimmerProgress("gameNativeAdShimmer")
+private fun GameNativeAdSkeleton(size: NativeAdSize) {
     Box(
         Modifier
             .fillMaxSize()
             .background(colorResource(R.color.native_ad_background))
             .clearAndSetSemantics { },
-    ) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colorResource(R.color.native_ad_top_stroke)))
-        Row(
-            Modifier.fillMaxSize().padding(start = 12.dp, top = 6.dp, end = 12.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ShimmerBlock(progress, Modifier.size(50.dp), 10.dp)
-            Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                Row(Modifier.fillMaxWidth().height(24.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ShimmerBlock(progress, Modifier.size(width = 22.dp, height = 20.dp), 4.dp)
-                    ShimmerBlock(progress, Modifier.padding(start = 6.dp).weight(1f).height(14.dp), 7.dp)
-                }
-                ShimmerBlock(progress, Modifier.padding(top = 4.dp).fillMaxWidth().height(40.dp), 20.dp)
-            }
-        }
-    }
+    ) { AdSkeletonContent(size) }
 }

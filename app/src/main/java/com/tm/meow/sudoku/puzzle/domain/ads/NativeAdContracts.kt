@@ -1,5 +1,6 @@
 package com.tm.meow.sudoku.puzzle.domain.ads
 
+import com.tm.meow.sudoku.puzzle.domain.usecase.AdPlacement
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -23,6 +24,15 @@ interface NativeAdRepository {
 
     /** One native ad, or null (SDK not ready, placeholder ID, no fill, timeout). Never throws. */
     suspend fun load(): NativeAdHandle?
+
+    /** Same as [load] but with the placement's own ad unit. Default = [load] (fakes / single-unit impls). */
+    suspend fun load(placement: AdPlacement): NativeAdHandle? = load()
+
+    /**
+     * Adaptive Banner (banner unit) for a placement whose RC size is [NativeAdSize.BANNER]. Same gates as [load]. Null = not
+     * ready / placeholder id / no fill. Never throws. Default null (fakes / impls without banner support).
+     */
+    suspend fun loadBanner(placement: AdPlacement): NativeAdHandle? = null
 }
 
 /**

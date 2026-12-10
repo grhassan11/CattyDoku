@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -40,15 +43,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -68,14 +72,18 @@ import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.sudoku.tutorial.SudokuTutorialPhase
 import com.tm.meow.sudoku.puzzle.ui.components.ButtonStyle
 import com.tm.meow.sudoku.puzzle.ui.components.CatIcon
+import com.tm.meow.sudoku.puzzle.ui.components.ChunkyDialog
+import com.tm.meow.sudoku.puzzle.ui.components.ChunkyDialogBlue
 import com.tm.meow.sudoku.puzzle.ui.components.DownsampledIconImage
 import com.tm.meow.sudoku.puzzle.ui.components.IconArt
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.components.PillButton
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.CellHighlight
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.CircleButton
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.TopBarButtonSize
+import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuTier
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.entry.cardIconRes
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.DialogBody
-import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.DialogCard
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.DialogTitle
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.SudokuBoard
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.SudokuCellUi
@@ -87,6 +95,7 @@ import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 import kotlinx.coroutines.delay
 
 private val ContentMaxWidth = 480.dp
+private val InstructionCardHeight = 216.dp // fits ~10 lines of the longest Russian steps at 14sp/18sp on ~360dp width
 private const val DIM_ALPHA = 0.74f
 private const val MARK_FILL_ALPHA = 0.16f
 private val BoardShape = RoundedCornerShape(14.dp)
@@ -96,11 +105,15 @@ private val FingerHeight = 71.dp // paw art aspect 0.9
 private const val PawTipX = 0.5f
 private const val PawTipY = 0.22f
 
+/** Tier whose (blue) palette themes every tutorial lesson. Reuses the existing MEDIUM tier theme, no new colours. */
+private val TutorialTheme = SudokuTier.MEDIUM
+
 /**
  * Sudoku tutorial screen (2 lessons, one fixed board per size: 4x4, 6x6, 8x8, 9x9). Stateless: state + lambdas only
- * ([SudokuTutorialRoute] owns the VM). Looks like gameplay: it provides the gameplay theme (colours + ink) of the lowest
- * tier that plays on the size ([SudokuTutorialUiState.themeTier]). Reuses [SudokuBoard], the game dialog card and
- * [PillButton]; adds a dim / x-mark overlay and a hand cue on top.
+ * ([SudokuTutorialRoute] owns the VM). Looks like gameplay: it provides the gameplay theme (colours + ink) via
+ * [LocalSudokuTierTheme]. Reuses [SudokuBoard], the game dialog card and [PillButton]; adds a dim / x-mark overlay and a
+ * hand cue on top. Always the blue theme (= [sudokuTierTheme] of [TutorialTheme], the MEDIUM tier palette) for every
+ * lesson and size; [SudokuTutorialUiState.themeTier] only picks the header icon.
  * [onExit] = Skip, the top-left back and system back (the flag is saved either way).
  */
 @Composable
@@ -123,12 +136,12 @@ fun SudokuTutorialScreen(
         }
     }
 
-    val theme = remember(state.themeTier) { sudokuTierTheme(state.themeTier) }
+    val theme = remember { sudokuTierTheme(TutorialTheme) }
     CompositionLocalProvider(LocalSudokuTierTheme provides theme) {
     Box(
         modifier
             .fillMaxSize()
-            .background(GameColors.ScreenBackground),
+            .background(Brush.verticalGradient(listOf(theme.backgroundTop, theme.backgroundBottom))),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -139,7 +152,7 @@ fun SudokuTutorialScreen(
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TopRow(state.lesson, onExit)
+            TopRow(state.lesson, state.themeTier, onExit)
             Spacer(Modifier.height(12.dp))
             InstructionCard(state)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -152,7 +165,7 @@ fun SudokuTutorialScreen(
         }
 
         when (state.phase) {
-            SudokuTutorialPhase.INTRO -> IntroDialog(state.lesson, onStart = onStartLesson, onSkip = onExit)
+            SudokuTutorialPhase.INTRO -> IntroDialog(onStart = onStartLesson, onSkip = onExit)
             SudokuTutorialPhase.LESSON_COMPLETE -> CompleteDialog(state.lesson, state.size.n, onNext = onNextLesson, onFinish = onExit)
             SudokuTutorialPhase.TAP_CELL, SudokuTutorialPhase.ENTER_DIGIT -> Unit
         }
@@ -163,24 +176,32 @@ fun SudokuTutorialScreen(
 // ------------------------------------------------------------------ frame
 
 @Composable
-private fun TopRow(lesson: Int, onExit: () -> Unit) {
+private fun TopRow(lesson: Int, tier: SudokuTier, onExit: () -> Unit) {
     val theme = LocalSudokuTierTheme.current
     val name = stringResource(if (lesson == 1) R.string.sudoku_tut_lesson_1_name else R.string.sudoku_tut_lesson_2_name)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        CircleButton(stringResource(R.string.sudoku_back), onExit) {
-            IconImage(R.drawable.ic_back, size = 22.dp, tint = theme.ink)
+        CircleButton(stringResource(R.string.sudoku_back), onExit, size = TopBarButtonSize) {
+            IconImage(R.drawable.ic_back, size = 18.dp, tint = theme.ink)
         }
-        Text(
-            stringResource(R.string.sudoku_tut_lesson_title, lesson, name),
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { heading() },
-            color = theme.title,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FredokaFamily,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            Modifier.weight(1f).padding(start = 8.dp, end = 8.dp),
+            horizontalArrangement = Arrangement.Start,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconImage(tier.cardIconRes(), size = 28.dp)
+            Box(Modifier.width(8.dp))
+            Text(
+                stringResource(R.string.sudoku_tut_lesson_title, lesson, name),
+                modifier = Modifier.weight(1f, fill = false).semantics { heading() }
+                    .basicMarquee(iterations = Int.MAX_VALUE),
+                color = theme.title,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FredokaFamily,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+            )
+        }
         Box(
             Modifier
                 .heightIn(min = 48.dp)
@@ -203,8 +224,8 @@ private fun InstructionCard(state: SudokuTutorialUiState) {
             .fillMaxWidth()
             .background(theme.accent.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
             .border(2.dp, theme.accent, RoundedCornerShape(20.dp))
-            .heightIn(min = 124.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .height(InstructionCardHeight) // fixed: text length per step must never resize the card (board would shift)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -224,15 +245,28 @@ private fun InstructionCard(state: SudokuTutorialUiState) {
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            stringResource(state.textRes, *state.textArgs.toTypedArray()),
-            color = theme.ink,
-            fontSize = 17.sp,
-            lineHeight = 24.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-        )
+        Spacer(Modifier.height(8.dp))
+        // Text centered in remaining space; min height = available height so short text centers, long text scrolls from the top (no clipping).
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val minH = maxHeight
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = minH)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    stringResource(state.textRes, *state.textArgs.toTypedArray()),
+                    color = theme.ink,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
 }
 
@@ -353,6 +387,9 @@ private fun TutorialPad(state: SudokuTutorialUiState, onDigit: (Int) -> Unit) {
     val theme = LocalSudokuTierTheme.current
     val n = state.size.n
     val shape = RoundedCornerShape(14.dp)
+    val keyFillOff = lerp(theme.padFill, theme.ink, 0.10f)
+    val keyBorderOff = lerp(theme.padBorder, theme.padFill, 0.5f)
+    val digitOff = lerp(SudokuColors.PlayerDigit, theme.padFill, 0.6f)
     Row(
         Modifier.fillMaxWidth().widthIn(max = (n * 72).dp),
         horizontalArrangement = Arrangement.spacedBy(if (n > 6) 4.dp else 8.dp),
@@ -363,14 +400,14 @@ private fun TutorialPad(state: SudokuTutorialUiState, onDigit: (Int) -> Unit) {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .alpha(if (enabled) 1f else 0.35f)
+                        // Disabled = opaque muted colors (no alpha) so shadow/background never show through.
                         .shadow(1.dp, shape)
                         .clip(shape)
-                        .background(theme.padFill)
+                        .background(if (enabled) theme.padFill else keyFillOff)
                         .then(if (enabled) Modifier.background(theme.accent.copy(alpha = 0.3f)) else Modifier)
                         .then(
                             if (theme.padBorderWidthDp > 0f) {
-                                Modifier.border(theme.padBorderWidthDp.dp, theme.padBorder, shape)
+                                Modifier.border(theme.padBorderWidthDp.dp, if (enabled) theme.padBorder else keyBorderOff, shape)
                             } else {
                                 Modifier
                             },
@@ -380,7 +417,7 @@ private fun TutorialPad(state: SudokuTutorialUiState, onDigit: (Int) -> Unit) {
                 ) {
                     Text(
                         d.toString(),
-                        color = SudokuColors.PlayerDigit,
+                        color = if (enabled) SudokuColors.PlayerDigit else digitOff,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FredokaFamily,
@@ -410,27 +447,53 @@ private fun TutorialPad(state: SudokuTutorialUiState, onDigit: (Int) -> Unit) {
 
 // ------------------------------------------------------------------ dialogs
 
+/** Tutorial dialogs: blue chunky border + darker-blue ledge (ButtonStyle.Blue lip, 35% toward black for ledge). */
+private val TutDialogBorder: Color = ButtonStyle.Blue.lip
+private val TutDialogLedge: Color = ChunkyDialogBlue.Ledge
+private val TutDialogHeader: Color = ChunkyDialogBlue.Header
+private val TutDialogHeaderDivider: Color = ChunkyDialogBlue.HeaderDivider
+private val TutDialogSurface: Color = ChunkyDialogBlue.Surface
+private val TutDialogDarkBlue: Color = ChunkyDialogBlue.DarkBlue
+private val TutDialogBlack: Color = ChunkyDialogBlue.Black
+private val TutDialogLink: Color = Color(0xFF1C78BE)
+
 @Composable
-private fun IntroDialog(lesson: Int, onStart: () -> Unit, onSkip: () -> Unit) {
-    val first = lesson == 1
-    val title = stringResource(if (first) R.string.sudoku_tut_intro_title_1 else R.string.sudoku_tut_intro_title_2)
-    DialogCard(title, onScrimTap = null) {
-        CatIcon(size = 72.dp)
-        Spacer(Modifier.height(10.dp))
-        DialogTitle(title)
-        Spacer(Modifier.height(6.dp))
-        DialogBody(stringResource(if (first) R.string.sudoku_tut_intro_body_1 else R.string.sudoku_tut_intro_body_2))
-        Spacer(Modifier.height(20.dp))
-        PillButton(
-            text = stringResource(R.string.sudoku_tut_start_lesson),
-            onClick = onStart,
-            style = ButtonStyle.Teal,
-            textSize = 18.sp,
-            horizontalPadding = 16.dp,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(6.dp))
-        LinkText(stringResource(if (first) R.string.sudoku_tut_skip_all else R.string.sudoku_tut_skip_tricks), onSkip)
+private fun IntroDialog(onStart: () -> Unit, onSkip: () -> Unit) {
+    ChunkyDialog(
+        title = stringResource(R.string.sudoku_tut_lesson_1_name),
+        onDismiss = onSkip,
+        borderColor = TutDialogBorder,
+        ledgeColor = TutDialogLedge,
+        headerColor = TutDialogHeader,
+        headerDividerColor = TutDialogHeaderDivider,
+        surfaceColor = TutDialogSurface,
+        titleColor = TutDialogDarkBlue,
+        closeIconColor = TutDialogDarkBlue,
+        closeDescription = stringResource(R.string.reward_dialog_close),
+        actions = {
+            PillButton(
+                text = stringResource(R.string.sudoku_tut_start_lesson),
+                onClick = onStart,
+                style = ButtonStyle.Blue,
+                textSize = 18.sp,
+                horizontalPadding = 16.dp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(6.dp))
+            LinkText(stringResource(R.string.sudoku_tut_skip_all), onSkip)
+        },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CatIcon(size = 72.dp)
+            Spacer(Modifier.height(10.dp))
+            DialogTitle(stringResource(R.string.sudoku_tut_intro_title_1), TutDialogBlack)
+            Spacer(Modifier.height(6.dp))
+            DialogBody(stringResource(R.string.sudoku_tut_intro_body_1), TutDialogBlack)
+        }
     }
 }
 
@@ -438,31 +501,50 @@ private fun IntroDialog(lesson: Int, onStart: () -> Unit, onSkip: () -> Unit) {
 private fun CompleteDialog(lesson: Int, n: Int, onNext: () -> Unit, onFinish: () -> Unit) {
     val first = lesson == 1
     val title = stringResource(if (first) R.string.sudoku_tut_done_title_1 else R.string.sudoku_tut_done_title_2)
-    DialogCard(title, onScrimTap = null) {
-        DownsampledIconImage(IconArt.Trophy, size = 64.dp)
-        Spacer(Modifier.height(10.dp))
-        DialogTitle(title)
-        Spacer(Modifier.height(8.dp))
-        DialogBody(stringResource(if (first) R.string.sudoku_tut_done_body_1 else R.string.sudoku_tut_done_body_2, n))
-        Spacer(Modifier.height(20.dp))
-        if (first) {
+    ChunkyDialog(
+        title = stringResource(if (first) R.string.sudoku_tut_lesson_1_name else R.string.sudoku_tut_lesson_2_name),
+        onDismiss = onFinish,
+        borderColor = TutDialogBorder,
+        ledgeColor = TutDialogLedge,
+        headerColor = TutDialogHeader,
+        headerDividerColor = TutDialogHeaderDivider,
+        surfaceColor = TutDialogSurface,
+        titleColor = TutDialogDarkBlue,
+        closeIconColor = TutDialogDarkBlue,
+        closeDescription = stringResource(R.string.reward_dialog_close),
+        actions = {
+            if (first) {
+                PillButton(
+                    text = stringResource(R.string.sudoku_tut_next_tricks),
+                    onClick = onNext,
+                    style = ButtonStyle.Blue,
+                    textSize = 18.sp,
+                    horizontalPadding = 16.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+            }
             PillButton(
-                text = stringResource(R.string.sudoku_tut_next_tricks),
-                onClick = onNext,
-                style = ButtonStyle.Teal,
+                text = stringResource(R.string.sudoku_tut_start_playing),
+                style = ButtonStyle.Green,
+                onClick = onFinish,
                 textSize = 18.sp,
                 horizontalPadding = 16.dp,
                 modifier = Modifier.fillMaxWidth(),
             )
+        },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            DownsampledIconImage(IconArt.Trophy, size = 64.dp)
             Spacer(Modifier.height(10.dp))
+            DialogTitle(title, TutDialogBlack)
+            Spacer(Modifier.height(8.dp))
+            DialogBody(stringResource(if (first) R.string.sudoku_tut_done_body_1 else R.string.sudoku_tut_done_body_2, n), TutDialogBlack)
         }
-        PillButton(
-            text = stringResource(R.string.sudoku_tut_start_playing),
-            onClick = onFinish,
-            textSize = 18.sp,
-            horizontalPadding = 16.dp,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 
@@ -471,14 +553,14 @@ private fun LinkText(text: String, onClick: () -> Unit) {
     Box(
         Modifier
             .heightIn(min = 48.dp)
-            .width(280.dp)
+            .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text,
-            color = LocalSudokuTierTheme.current.inkSoft,
+            color = TutDialogLink,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             textDecoration = TextDecoration.Underline,

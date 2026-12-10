@@ -217,6 +217,11 @@ class AudioController @Inject constructor(
         if (sfxLazy.isInitialized()) runCatching { sfxLazy.value.stopAll() }
     }
 
+    /** Pre-prepares the award cue. Main thread; skipped while SFX is not initialised (never builds the SoundPool on main). */
+    fun prewarmAward() {
+        if (sfxLazy.isInitialized()) runCatching { sfxLazy.value.prewarmAward() }
+    }
+
     /** UI tap. Gated by the Sound setting and by full-screen ads. */
     fun playUiTap() {
         if (!AudioPolicy.sfxAllowed(sfxEnabled, tracker.fullScreenAdShowing)) return

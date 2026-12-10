@@ -4,11 +4,13 @@ import com.tm.meow.sudoku.puzzle.domain.ads.AdPolicySource
 import com.tm.meow.sudoku.puzzle.domain.ads.AdSessionTracker
 import com.tm.meow.sudoku.puzzle.domain.repository.AppFlagsRepository
 import com.tm.meow.sudoku.puzzle.domain.sudoku.repository.SudokuRepository
+import com.tm.meow.sudoku.puzzle.domain.sudoku.repository.SudokuWinCounterRepository
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.CompleteSudoku
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.CompleteSudokuTutorial
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.GetActiveSudokuElapsed
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.IsSudokuTutorialDone
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.ObserveSudokuProgress
+import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.RecordSudokuTotalWin
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.ResetActiveSudokuGame
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.SaveOrDiscardSudokuGame
 import com.tm.meow.sudoku.puzzle.domain.sudoku.usecase.SaveSudokuGame
@@ -56,7 +58,11 @@ object SudokuUseCaseModule {
         repo: SudokuRepository,
         recordPlayedToday: RecordPlayedToday,
         recordWon: RecordSudokuWon,
-    ): CompleteSudoku = CompleteSudoku(repo, recordPlayedToday, recordWon)
+        recordTotalWin: RecordSudokuTotalWin,
+    ): CompleteSudoku = CompleteSudoku(repo, recordPlayedToday, recordWon, recordTotalWin)
+
+    @Provides
+    fun provideRecordSudokuTotalWin(counter: SudokuWinCounterRepository): RecordSudokuTotalWin = RecordSudokuTotalWin(counter)
 
     @Provides
     fun provideGetActiveSudokuElapsed(repo: SudokuRepository): GetActiveSudokuElapsed = GetActiveSudokuElapsed(repo)

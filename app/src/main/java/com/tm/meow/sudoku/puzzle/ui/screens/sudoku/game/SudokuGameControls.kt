@@ -4,6 +4,10 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,31 +52,49 @@ import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuTier
 import com.tm.meow.sudoku.puzzle.ui.components.AdBadgeRed
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.entry.cardIconRes
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.entry.labelRes
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
-/** 48 dp circular icon button (back, help, restart). Always a full touch target. */
+/** Icon button (back, help, restart). Visible circle = [size]; touch target always >= 48 dp; ripple clipped to visible circle. */
 @Composable
 internal fun CircleButton(
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    plain: Boolean = false,
+    size: Dp = 48.dp,
     content: @Composable () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier
-            .size(48.dp)
-            .shadow(2.dp, CircleShape)
-            .clip(CircleShape)
-            .background(GameColors.Card)
-            .clickable(role = Role.Button, onClick = onClick)
+            .size(maxOf(size, 48.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
-    ) { content() }
+    ) {
+        Box(
+            Modifier
+                .size(size)
+                .then(if (plain) Modifier else Modifier.shadow(2.dp, CircleShape))
+                .clip(CircleShape)
+                .then(if (plain) Modifier else Modifier.background(GameColors.Card))
+                .indication(interaction, ripple()),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+    }
 }
 
-/** Back, tier title ("Medium - 6x6"), help, restart. */
+internal val TopBarButtonSize = 38.dp
+
+/** Back, tier title (glossy tier icon + name, e.g. "Expert"), help, restart. [n] kept for call-site compat; no longer shown. */
 @Composable
 internal fun SudokuTopBar(
     tier: SudokuTier,
@@ -85,13 +107,19 @@ internal fun SudokuTopBar(
     val name = stringResource(tier.labelRes())
     val theme = LocalSudokuTierTheme.current
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        CircleButton(stringResource(R.string.sudoku_back), onBack) {
-            IconImage(R.drawable.ic_back, size = 22.dp, tint = theme.ink)
+        CircleButton(stringResource(R.string.sudoku_back), onBack, size = TopBarButtonSize) {
+            IconImage(R.drawable.ic_back, size = 18.dp, tint = theme.ink)
         }
-        Column(Modifier.weight(1f).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            Modifier.weight(1f).padding(start = 8.dp, end = 8.dp),
+            horizontalArrangement = Arrangement.Start,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconImage(tier.cardIconRes(), size = 28.dp)
+            Box(Modifier.width(8.dp))
             Text(
-                stringResource(R.string.sudoku_game_title, name, n),
-                modifier = Modifier.semantics { heading() },
+                name,
+                modifier = Modifier.weight(1f, fill = false).semantics { heading() },
                 color = theme.title,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
@@ -100,12 +128,12 @@ internal fun SudokuTopBar(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        CircleButton(stringResource(R.string.sudoku_help), onHelp) {
-            Text("?", color = theme.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = FredokaFamily)
+        CircleButton(stringResource(R.string.sudoku_help), onHelp, size = TopBarButtonSize) {
+            Text("?", color = theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FredokaFamily)
         }
         Box(Modifier.width(8.dp))
-        CircleButton(stringResource(R.string.sudoku_restart), onRestart) {
-            IconImage(R.drawable.ic_reloading, size = 22.dp, tint = theme.ink)
+        CircleButton(stringResource(R.string.sudoku_restart), onRestart, size = TopBarButtonSize) {
+            IconImage(R.drawable.ic_reloading, size = 18.dp, tint = theme.ink)
         }
     }
 }
@@ -125,16 +153,24 @@ internal fun SudokuStatsRow(
     val theme = LocalSudokuTierTheme.current
     Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        StatColumn(stringResource(R.string.sudoku_stat_score), Modifier.weight(0.75f), hideLabel = true) {
-            StatValue(score.toString(), stringResource(R.string.sudoku_score_description, score))
+        StatColumn(Modifier.weight(1.0f)) {
+            StatValue(
+                R.drawable.ic_sudoku_stat_score,
+                score.toString(),
+                stringResource(R.string.sudoku_score_description, score),
+            )
         }
         // Wider than the others: the clock text + 48 dp pause target must fit at large font scales.
-        StatColumn(stringResource(R.string.sudoku_stat_time), Modifier.weight(1.6f), hideLabel = true) {
+        StatColumn(Modifier.weight(1.75f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                StatValue(timeText, stringResource(R.string.sudoku_time_description, timeText))
+                StatValue(
+                    R.drawable.ic_sudoku_stat_time,
+                    timeText,
+                    stringResource(R.string.sudoku_time_description, timeText),
+                )
                 val pauseDescription = stringResource(if (paused) R.string.sudoku_resume else R.string.sudoku_pause)
                 Box(
                     Modifier
@@ -145,24 +181,16 @@ internal fun SudokuStatsRow(
                         .alpha(if (canPause) 1f else 0.4f),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        Modifier.size(24.dp).border(2.dp, theme.ink, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (paused) {
-                            IconImage(R.drawable.ic_play, size = 12.dp, tint = theme.ink)
-                        } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Box(Modifier.size(width = 3.dp, height = 10.dp).background(theme.ink, RoundedCornerShape(1.dp)))
-                                Box(Modifier.size(width = 3.dp, height = 10.dp).background(theme.ink, RoundedCornerShape(1.dp)))
-                            }
-                        }
-                    }
+                    IconImage(
+                        if (paused) R.drawable.ic_sudoku_play_filled else R.drawable.ic_sudoku_pause_filled,
+                        size = 30.dp,
+                        tint = theme.ink,
+                    )
                 }
             }
         }
         val heartsDescription = stringResource(R.string.sudoku_hearts_description, hearts, maxHearts)
-        StatColumn(stringResource(R.string.sudoku_stat_mistakes), Modifier.weight(1.0f)) {
+        StatColumn(Modifier.weight(1.0f)) {
             Row(
                 Modifier.height(40.dp).clearAndSetSemantics { contentDescription = heartsDescription },
                 verticalAlignment = Alignment.CenterVertically,
@@ -170,9 +198,9 @@ internal fun SudokuStatsRow(
             ) {
                 repeat(maxHearts) { i ->
                     IconImage(
-                        R.drawable.ic_heart_filled,
-                        size = 22.dp,
-                        tint = if (i < hearts) GameColors.Conflict else GameColors.FishOff,
+                        R.drawable.ic_sudoku_heart_glossy,
+                        modifier = Modifier.alpha(if (i < hearts) 1f else 0.25f),
+                        size = 24.dp,
                     )
                 }
             }
@@ -180,30 +208,16 @@ internal fun SudokuStatsRow(
     }
 }
 
+/** Label-less stat cell (no container): meaning is carried by each value node's contentDescription (score / time / hearts). */
 @Composable
-private fun StatColumn(label: String, modifier: Modifier, hideLabel: Boolean = false, content: @Composable () -> Unit) {
-    val theme = LocalSudokuTierTheme.current
-    val shape = RoundedCornerShape(16.dp)
+private fun StatColumn(modifier: Modifier, content: @Composable () -> Unit) {
     Column(
         modifier
             .fillMaxHeight()
-            .shadow(2.dp, shape)
-            .clip(shape)
-            .background(GameColors.Card)
-            .border(1.dp, theme.accent.copy(alpha = 0.35f), shape)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        // hideLabel: the value node already speaks "Time 01:22" / "Score 75", so the visual label is not read twice.
-        Text(
-            label,
-            modifier = if (hideLabel) Modifier.clearAndSetSemantics {} else Modifier,
-            color = theme.inkSoft,
-            fontSize = 14.sp,
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
         content()
     }
 }
@@ -218,20 +232,24 @@ internal fun cappedSp(base: Float, maxScale: Float = FONT_SCALE_CAP): TextUnit {
 internal const val FONT_SCALE_CAP = 1.15f
 
 @Composable
-private fun StatValue(text: String, description: String) {
+private fun StatValue(@DrawableRes iconRes: Int, text: String, description: String) {
     val theme = LocalSudokuTierTheme.current
-    Text(
-        text,
-        modifier = Modifier.height(40.dp).wrapMiddle().clearAndSetSemantics { contentDescription = description },
-        color = theme.ink,
-        fontSize = cappedSp(22f),
-        fontWeight = FontWeight.Bold,
-        fontFamily = FredokaFamily,
-        maxLines = 1,
-    )
+    Row(
+        Modifier.height(40.dp).clearAndSetSemantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        IconImage(iconRes, size = 22.dp)
+        Text(
+            text,
+            color = theme.ink,
+            fontSize = cappedSp(22f),
+            fontWeight = FontWeight.Medium,
+            fontFamily = FredokaFamily,
+            maxLines = 1,
+        )
+    }
 }
-
-private fun Modifier.wrapMiddle(): Modifier = this.then(Modifier.padding(top = 6.dp))
 
 /** Undo / Notes (ON badge) / Erase / Hint (stock badge, play glyph at 0). */
 @Composable
@@ -251,14 +269,16 @@ internal fun SudokuActionRow(
         ToolButton(
             label = stringResource(R.string.sudoku_undo),
             description = stringResource(R.string.sudoku_undo_description),
-            iconRes = R.drawable.ic_sudoku_undo,
+            iconRes = R.drawable.ic_sudoku_game_undo,
+            tintIcon = false,
             enabled = canUndo,
             onClick = onUndo,
         )
         ToolButton(
             label = stringResource(R.string.sudoku_notes),
             description = stringResource(if (notesMode) R.string.sudoku_notes_on_description else R.string.sudoku_notes_off_description),
-            iconRes = R.drawable.ic_sudoku_notes,
+            iconRes = R.drawable.ic_sudoku_game_notes,
+            tintIcon = false,
             enabled = inputEnabled,
             active = notesMode,
             badge = if (notesMode) {
@@ -271,7 +291,8 @@ internal fun SudokuActionRow(
         ToolButton(
             label = stringResource(R.string.sudoku_erase),
             description = stringResource(R.string.sudoku_erase_description),
-            iconRes = R.drawable.ic_sudoku_erase,
+            iconRes = R.drawable.ic_sudoku_game_erase,
+            tintIcon = false,
             enabled = canErase,
             onClick = onErase,
         )
@@ -402,7 +423,7 @@ internal fun SudokuNumberPad(
             Column(
                 Modifier
                     .weight(1f)
-                    .height(68.dp)
+                    .fillMaxHeight() // height set by the parent (GameBlocks passes an exact height)
                     .alpha(if (key.enabled) 1f else 0.35f)
                     .shadow(1.dp, RoundedCornerShape(14.dp))
                     .clip(RoundedCornerShape(14.dp))

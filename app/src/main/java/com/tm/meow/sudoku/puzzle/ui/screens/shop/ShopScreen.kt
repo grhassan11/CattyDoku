@@ -49,6 +49,8 @@ import com.tm.meow.sudoku.puzzle.ui.components.Button3D
 import com.tm.meow.sudoku.puzzle.ui.components.ButtonStyle
 import com.tm.meow.sudoku.puzzle.ui.components.HeadingBanner
 import com.tm.meow.sudoku.puzzle.ui.components.HeadingImage
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.CircleButton
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.TopBarButtonSize
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.cappedSp
 import com.tm.meow.sudoku.puzzle.ui.components.contentMaxWidth
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
@@ -156,19 +158,13 @@ private fun ShopTopBar(restoreEnabled: Boolean, showBack: Boolean, onBack: () ->
     val backDescription = stringResource(R.string.shop_back)
     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 2.dp)) {
         if (showBack) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(48.dp)
-                    .semantics { contentDescription = backDescription },
-                shape = CircleShape,
-                color = GameColors.Card,
-                shadowElevation = 2.dp,
-                onClick = onBack,
+            CircleButton(
+                backDescription,
+                onBack,
+                modifier = Modifier.align(Alignment.CenterStart),
+                size = TopBarButtonSize,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    IconImage(R.drawable.ic_back, size = 24.dp, tint = GameColors.Body)
-                }
+                IconImage(R.drawable.ic_back, size = 18.dp, tint = GameColors.Body)
             }
         }
         if (SHOW_RESTORE) {

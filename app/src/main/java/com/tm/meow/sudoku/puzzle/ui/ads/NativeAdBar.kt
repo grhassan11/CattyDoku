@@ -45,9 +45,11 @@ import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAdView
 import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.ads.GmaNativeAdHandle
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdHandle
+import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSize
 
 /**
- * Edge-to-edge native ad strip (res/layout/admob_native_hundred.xml, 112dp content) for the bottom of Home.
+ * Edge-to-edge ad strip for the bottom of Home and the win screens. [size] picks the content: SMALL = native
+ * (res/layout/admob_native_hundred.xml, 112dp), XSMALL = compact native (admob_native_banner.xml, 88dp), BANNER = adaptive banner.
  * Compose has no NativeAdView, so the layout is inflated inside an [AndroidView]. The ad background fills the full
  * width and runs BEHIND the navigation bar; the ad content sits above the nav-bar inset.
  * Renders nothing when [ad] is not a GMA handle. The ad is owned by the caller (HomeAdsViewModel); never destroyed here.
@@ -55,28 +57,28 @@ import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdHandle
  * registered with the NativeAdView (impressions + clicks), nothing overlaps an asset, CTA text is the advertiser's.
  */
 @Composable
-fun NativeAdSlot(state: NativeAdSlotState, modifier: Modifier = Modifier) {
+fun NativeAdSlot(state: NativeAdSlotState, size: NativeAdSize = NativeAdSize.SMALL, modifier: Modifier = Modifier) {
     if (!state.reservesSlot) return
-    // Keyed on the handle (null = skeleton): skeleton -> ad fades over 200 ms; both layers are the same height.
+    // Keyed on the handle (null = skeleton): skeleton -> ad fades over 200 ms; both layers are the same height (by [size]).
     Crossfade(
         targetState = (state as? NativeAdSlotState.Loaded)?.ad,
         modifier = modifier,
         animationSpec = tween(durationMillis = 200),
         label = "nativeAdSlot",
     ) { ad ->
-        if (ad != null) NativeAdBar(ad) else NativeAdSkeleton()
+        if (ad != null && adMatchesSize(ad, size)) NativeAdBar(ad, size) else NativeAdSkeleton(size)
     }
 }
 
 /**
- * Loading placeholder for the Home native slot: same full-width container, background, nav-bar inset and 112dp content
- * height as [NativeAdBar]. Decorative only: no "Ad" badge, no text, not clickable, hidden from accessibility.
- * Blocks mimic icon square, headline, body, CTA pill; a soft highlight sweeps across them (drawn in the draw phase, no
+ * Loading placeholder for the edge-to-edge slot: same full-width container, background, nav-bar inset and content height
+ * ([size]: 112 / 88 / adaptive banner) as [NativeAdBar]. Decorative only: no "Ad" badge, no text, not clickable, hidden from accessibility.
+ * Blocks mimic the layout of that size; a soft highlight sweeps across them (drawn in the draw phase, no
  * recomposition per frame; the platform animator scale 0 freezes it).
  */
 @Composable
-private fun NativeAdSkeleton(modifier: Modifier = Modifier) {
-    val progress = rememberShimmerProgress("nativeAdShimmer")
+private fun NativeAdSkeleton(size: NativeAdSize, modifier: Modifier = Modifier) {
+    val bannerHeight = rememberBannerHeight()
     Column(
         modifier
             .fillMaxWidth()
@@ -84,23 +86,7 @@ private fun NativeAdSkeleton(modifier: Modifier = Modifier) {
             .windowInsetsPadding(WindowInsets.navigationBars)
             .clearAndSetSemantics { },
     ) {
-        Box(Modifier.fillMaxWidth().height(SKELETON_HEIGHT)) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(colorResource(R.color.native_ad_top_stroke)))
-            Box(Modifier.fillMaxSize().padding(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 4.dp)) {
-                ShimmerBlock(progress, Modifier.size(50.dp), 8.dp)
-                ShimmerBlock(
-                    progress,
-                    Modifier.padding(start = 66.dp, top = 6.dp).fillMaxWidth(0.55f).height(16.dp),
-                    8.dp,
-                )
-                ShimmerBlock(
-                    progress,
-                    Modifier.padding(start = 66.dp, top = 35.dp).fillMaxWidth(0.8f).height(10.dp),
-                    5.dp,
-                )
-                ShimmerBlock(progress, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(44.dp), 22.dp)
-            }
-        }
+        Box(Modifier.fillMaxWidth().height(size.contentHeight(bannerHeight))) { AdSkeletonContent(size) }
     }
 }
 
@@ -137,28 +123,20 @@ internal fun ShimmerBlock(progress: State<Float>, modifier: Modifier, corner: Dp
     )
 }
 
-private val SKELETON_HEIGHT = 112.dp
 internal val SkeletonBase = Color(0xFFE9E9EB)
 internal val SkeletonHighlight = Color(0xFFF6F6F7)
 
+/** Edge-to-edge loaded ad of [size] (native 112 / native 88 / adaptive banner) above the nav-bar inset. */
 @Composable
-fun NativeAdBar(ad: NativeAdHandle, modifier: Modifier = Modifier) {
-    val handle = ad as? GmaNativeAdHandle ?: return
-    key(handle) {
-        Column(
-            modifier
-                .fillMaxWidth()
-                .background(colorResource(R.color.native_ad_background))
-                .windowInsetsPadding(WindowInsets.navigationBars),
-        ) {
-            AndroidView(
-                modifier = Modifier.fillMaxWidth(),
-                factory = { context ->
-                    LayoutInflater.from(context).inflate(R.layout.admob_native_hundred, null, false) as NativeAdView
-                },
-                update = { view -> bind(view, handle.ad) },
-            )
-        }
+fun NativeAdBar(ad: NativeAdHandle, size: NativeAdSize = NativeAdSize.SMALL, modifier: Modifier = Modifier) {
+    val bannerHeight = rememberBannerHeight()
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(colorResource(R.color.native_ad_background))
+            .windowInsetsPadding(WindowInsets.navigationBars),
+    ) {
+        LoadedAdContent(ad, size, bannerHeight)
     }
 }
 

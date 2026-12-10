@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -49,7 +49,6 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,6 +66,7 @@ import com.tm.meow.sudoku.puzzle.ui.components.IconArt
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.components.ShadowedIcon
 import com.tm.meow.sudoku.puzzle.ui.components.rememberTapClick
+import com.tm.meow.sudoku.puzzle.ui.preload.cachedImageBitmap
 import com.tm.meow.sudoku.puzzle.ui.screens.game.rememberAnimationsEnabled
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
 
@@ -86,8 +86,6 @@ private val PillMinWidth = 36.dp
 private val PillGap = 2.dp // space between the art's bottom edge and the pill's top edge
 private val PillOutline = 2.5.dp
 private val PillFill = Color(0xFFFFF3E0)
-// TEMP-UNLOCK-300: revert before release (delete this const + the 2 usages below)
-private const val TEMP_UNLOCK_300 = true
 private val PillFillLocked =Color(0xFFE2DCD6)
 private val PillInkLocked = Color(0xFF7D7289)
 
@@ -100,7 +98,10 @@ private const val StarTilt = 15f
 // Locked: lock icon above the node, art desaturated + darkened.
 private val LockSize = 28.dp
 private val LockGap = 3.dp
-private val LockedLockShadow = Color(0xFF2E2823)
+private val LockBadgeSize = 42.dp // ~0.5x NodeBaseW
+private const val LockGlyphRatio = 0.58f
+private val LockBadgeFill = Color(0xFF3B2A1A).copy(alpha = 0.9f) // DarkInk
+private val LockBadgeRim = Color.White.copy(alpha = 0.6f)
 private val LockedFilter: ColorFilter = ColorFilter.colorMatrix(
     ColorMatrix().apply { setToSaturation(0f) }.also { m ->
         m *= ColorMatrix(
@@ -137,7 +138,7 @@ private fun Modifier.bottomAt(dy: Dp): Modifier = layout { measurable, constrain
  * Level node: the world's node art ([WorldTheme.nodeRes]) with the level number in a cream pill below it (also tappable).
  * Done: full colour, 3 stars in a slight arc above (earned gold, rest grey), tappable via [onClick] (opens the
  * level sheet). Current: 1.2x, pulsing glow, bob, floating PLAY tag above, tappable. Locked (future): art
- * desaturated + dimmed, muted pill, lock icon above, inert. [boss] = level 10 of a world: 1.15x with a warm halo.
+ * desaturated + dimmed, muted pill, lock icon above, tap = [onLockedClick] only (no press animation). [boss] = level 10 of a world: 1.15x with a warm halo.
  * Content description per state; the tappable art is always >= 48dp. [sizeScale] (0.7..1, from [mapScale]) shrinks art,
  * pill, stars and gaps together on narrow / short screens; 1 = design size. Art centre = cell centre (sits on the trail).
  */
@@ -151,9 +152,10 @@ fun LevelNode(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     sizeScale: Float = 1f,
+    onLockedClick: () -> Unit = {},
 ) {
     val current = state == NodeState.Current
-    val locked = state == NodeState.Locked && !TEMP_UNLOCK_300 // TEMP-UNLOCK-300: revert before release
+    val locked = state == NodeState.Locked
     val animate = rememberAnimationsEnabled(null)
     val factor = when {
         boss && current -> BossCurrentScale
@@ -161,7 +163,7 @@ fun LevelNode(
         boss -> BossScale
         else -> 1f
     }
-    val bitmap = ImageBitmap.imageResource(theme.nodeRes)
+    val bitmap = cachedImageBitmap(theme.nodeRes)
     val painter = remember(bitmap) { BitmapPainter(bitmap, filterQuality = FilterQuality.High) }
     val ratio = if (bitmap.height > 0) bitmap.width.toFloat() / bitmap.height else 1.15f
     val artW = NodeBaseW * sizeScale * factor
@@ -171,7 +173,7 @@ fun LevelNode(
         NodeState.Current -> stringResource(R.string.world_node_current, level)
         NodeState.Locked -> stringResource(R.string.world_node_locked, level)
     }
-    val tap = rememberTapClick(onClick)
+    val tap = rememberTapClick(if (locked) onLockedClick else onClick)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val press = animateFloatAsState(
@@ -215,13 +217,12 @@ fun LevelNode(
                 colorFilter = if (locked) LockedFilter else null,
             )
             // Tap target = the whole art box (>= 48dp). The pill below forwards to the same action.
-            if (!locked) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = tap),
-                )
-            }
+            // Locked: same target, but it only reports [onLockedClick] (host shows a hint); never opens the level sheet.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = tap),
+            )
             NumberPill(
                 level = level,
                 locked = locked,
@@ -231,10 +232,7 @@ fun LevelNode(
                     .align(Alignment.BottomCenter)
                     .bottomAt((PillHeight + PillGap) * sizeScale)
                     .clearAndSetSemantics { } // the art above is the accessible button
-                    .then(
-                        if (locked) Modifier
-                        else Modifier.clickable(interactionSource = source, indication = null, onClick = tap),
-                    ),
+                    .clickable(interactionSource = source, indication = null, onClick = tap),
             )
             when (state) {
                 NodeState.Done -> NodeStars(
@@ -243,13 +241,20 @@ fun LevelNode(
                     drop = StarDrop * sizeScale,
                     modifier = Modifier.align(Alignment.TopCenter).bottomAt(-StarGap * sizeScale),
                 )
-                NodeState.Locked -> if (locked) { // TEMP-UNLOCK-300: was `{`; revert before release
-                    val lock = LockSize * sizeScale
+                NodeState.Locked -> {
+                    val badge = LockBadgeSize * sizeScale
+                    // Badge center stays where the old bare lock sat: LockGap + LockSize/2 + 2dp above the art top.
+                    val centerAbove = (LockGap + LockSize / 2 + 2.dp) * sizeScale
                     Box(
-                        Modifier.align(Alignment.TopCenter).bottomAt(-LockGap * sizeScale).size(lock + 2.dp),
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .bottomAt(-(centerAbove - badge / 2))
+                            .size(badge)
+                            .background(LockBadgeFill, CircleShape)
+                            .border(1.dp, LockBadgeRim, CircleShape),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        IconImage(R.drawable.ic_lock, size = lock, tint = LockedLockShadow, modifier = Modifier.offset(y = 1.5.dp))
-                        IconImage(R.drawable.ic_lock, size = lock, tint = Color.White)
+                        IconImage(R.drawable.ic_lock, size = badge * LockGlyphRatio, tint = Color.White)
                     }
                 }
                 NodeState.Current -> Unit

@@ -1,5 +1,6 @@
 package com.tm.meow.sudoku.puzzle.data.ads
 
+import android.util.Log
 import com.google.android.libraries.ads.mobile.sdk.common.AdRequest
 import com.google.android.libraries.ads.mobile.sdk.common.FullScreenContentError
 import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
@@ -72,7 +73,7 @@ class RewardedAdRepositoryImpl @Inject constructor(
 
     private val lock = Any()
     private var started = false
-    private var startedAtMs = 0L
+
     private val scope = CoroutineScope(SupervisorJob() + main)
     private var consentWatch = false
 
@@ -111,8 +112,8 @@ class RewardedAdRepositoryImpl @Inject constructor(
                     _loadState.value = RewardedLoadState.READY
                     return
                 }
-                // Failed earlier: restart the preloader, but not more often than every RETRY_MS.
-                if (_loadState.value == RewardedLoadState.FAILED && tracker.now() - startedAtMs >= RETRY_MS) {
+                // Failed earlier: restart the preloader on this trigger (no retry delay).
+                if (_loadState.value == RewardedLoadState.FAILED) {
                     RewardedAdPreloader.destroy(unitId)
                     startPreloader()
                 }
@@ -123,10 +124,40 @@ class RewardedAdRepositoryImpl @Inject constructor(
         }
     }
 
+    override fun isAdAvailable(): Boolean = try {
+        synchronized(lock) { started && RewardedAdPreloader.isAdAvailable(unitId) }
+    } catch (t: Throwable) {
+        false
+    }
+
+    override fun retryNow() {
+        if (!isConfigured || !status.isInitialized.value) return
+        if (!consent.state.value.canRequestAds) return
+        watchConsent()
+        try {
+            synchronized(lock) {
+                if (!started) {
+                    startPreloader()
+                    return
+                }
+                if (RewardedAdPreloader.isAdAvailable(unitId)) {
+                    _loadState.value = RewardedLoadState.READY
+                    return
+                }
+                if (_loadState.value == RewardedLoadState.LOADING) return // never a second concurrent load
+                RewardedAdPreloader.destroy(unitId)
+                startPreloader()
+            }
+        } catch (t: Throwable) {
+            crash.recordNonFatal(t, "rewarded.retryNow")
+            dbg("rewarded retryNow threw unit=$unitId ${t.javaClass.name}: ${t.message}")
+            _loadState.value = RewardedLoadState.FAILED
+        }
+    }
+
     private fun startPreloader() {
         started = true
-        startedAtMs = tracker.now()
-        requestAtMs = startedAtMs
+        requestAtMs = tracker.now()
         funnel.requested(AdFormat.REWARDED)
         _loadState.value = RewardedLoadState.LOADING
         val config = PreloadConfiguration(AdRequest.Builder(unitId).build(), BUFFER_SIZE)
@@ -141,6 +172,7 @@ class RewardedAdRepositoryImpl @Inject constructor(
 
                 override fun onAdFailedToPreload(preloadId: String, adError: LoadAdError) {
                     _loadState.value = RewardedLoadState.FAILED
+                    dbg("rewarded preload failed unit=$unitId code=${adError.code} msg=${adError.message}")
                     funnel.failed(AdFormat.REWARDED, adError.code.toString(), tracker.now() - requestAtMs)
                 }
 
@@ -203,9 +235,13 @@ class RewardedAdRepositoryImpl @Inject constructor(
         }
     }
 
+    private fun dbg(msg: String) {
+        if (BuildConfig.DEBUG) Log.d(TAG, msg)
+    }
+
     private companion object {
+        const val TAG = "MeowAds"
         const val BUFFER_SIZE = 1
-        const val RETRY_MS = 5_000L
 
         /** Release placeholder IDs contain this (see app/build.gradle.kts). */
         const val PLACEHOLDER_MARK = "0000000000000000"

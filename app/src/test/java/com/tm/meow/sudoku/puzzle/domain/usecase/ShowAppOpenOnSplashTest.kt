@@ -4,7 +4,6 @@ import com.tm.meow.sudoku.puzzle.domain.ads.AdSessionTracker
 import com.tm.meow.sudoku.puzzle.domain.ads.AdShowResult
 import com.tm.meow.sudoku.puzzle.domain.ads.AdsSdkStatus
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenAdRepository
-import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenConfig
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenContext
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenDecision
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenPolicy
@@ -154,10 +153,10 @@ class ShowAppOpenOnSplashTest {
             connectivity = Net(online),
             remoteConfig = FakeRemoteConfigRepository(config),
         )
-        val showInner = ShowAppOpenIfAllowed(consent, sdk, inner, tracker, AppOpenConfig(), preloadInner)
+        val showInner = ShowAppOpenIfAllowed(consent, sdk, inner, tracker, preloadInner)
     }
 
-    private val wait = SplashTiming.APP_OPEN_WAIT_MS
+    private val wait = 5_000L
 
     // ---- remote flags ----
 
@@ -165,7 +164,7 @@ class ShowAppOpenOnSplashTest {
     fun masterKillSwitchOffSkipsEverythingImmediately() = runTest {
         val r = Rig(FakeSplashAppOpenRepository(ageMs = 0L), config = AppRemoteConfig(splashAppOpenAdShow = false))
         assertFalse(r.uc.isEnabled(firstSession = true))
-        assertFalse(r.uc.isEnabled(firstSession = false))
+        assertTrue(r.uc.isEnabled(firstSession = false)) // later sessions have their own flag
         r.uc.preload(firstSession = true)
         assertEquals(SplashAdOutcome.FLAG_OFF, r.uc(wait, firstSession = true))
         assertEquals(0L, currentTime)
@@ -175,7 +174,7 @@ class ShowAppOpenOnSplashTest {
 
     @Test
     fun firstSessionFlagOnlyAffectsFirstSessions() = runTest {
-        val cfg = AppRemoteConfig(splashFirstSessionAppOpenAdShow = false)
+        val cfg = AppRemoteConfig(splashAppOpenAdShow = false)
         val first = Rig(FakeSplashAppOpenRepository(ageMs = 0L), config = cfg)
         assertEquals(SplashAdOutcome.FLAG_OFF, first.uc(wait, firstSession = true))
         assertEquals(0, first.splash.shows)
@@ -245,7 +244,7 @@ class ShowAppOpenOnSplashTest {
             r.splash.ageMs = 0L
             r.splash.loading = false
         }
-        assertEquals(SplashAdOutcome.SHOWN, r.uc(SplashTiming.APP_OPEN_WAIT_FIRST_MS, true))
+        assertEquals(SplashAdOutcome.SHOWN, r.uc(SplashTiming.MAX_MS, true))
         finisher.join()
         assertEquals(2_000L, currentTime)
         assertEquals(1, r.splash.shows)
@@ -271,7 +270,7 @@ class ShowAppOpenOnSplashTest {
         // Every load fails at once (no fill): first load + ONE retry 2 s later, then the wait ends at the next check.
         val r = Rig(FakeSplashAppOpenRepository(onLoad = { repo, _ -> repo.loading = false }))
         r.uc.preload(true)
-        assertEquals(SplashAdOutcome.NO_FILL, r.uc(SplashTiming.APP_OPEN_WAIT_FIRST_MS, true))
+        assertEquals(SplashAdOutcome.NO_FILL, r.uc(SplashTiming.MAX_MS, true))
         assertEquals(2, r.splash.loads)
         assertEquals(3_000L, currentTime) // retry at 2 s, failure seen at the 3 s check
     }
@@ -287,7 +286,7 @@ class ShowAppOpenOnSplashTest {
             }),
         )
         r.uc.preload(true)
-        assertEquals(SplashAdOutcome.SHOWN, r.uc(SplashTiming.APP_OPEN_WAIT_FIRST_MS, true))
+        assertEquals(SplashAdOutcome.SHOWN, r.uc(SplashTiming.MAX_MS, true))
         assertEquals(2, r.splash.loads)
         assertEquals(1, r.splash.shows)
     }
@@ -310,7 +309,7 @@ class ShowAppOpenOnSplashTest {
             delay(500)
             net.value = false
         }
-        assertEquals(SplashAdOutcome.UNAVAILABLE, uc(SplashTiming.APP_OPEN_WAIT_FIRST_MS, true))
+        assertEquals(SplashAdOutcome.UNAVAILABLE, uc(SplashTiming.MAX_MS, true))
         assertEquals(1, splash.loads)
     }
 
@@ -453,10 +452,6 @@ class ShowAppOpenOnSplashTest {
             AppOpenDecision.Skip(AppOpenSkipReason.OFFLINE),
             AppOpenPolicy.decide(ctx(true, true).copy(online = false)),
         )
-        assertEquals(
-            AppOpenDecision.Skip(AppOpenSkipReason.AD_EXPIRED),
-            AppOpenPolicy.decide(ctx(true, true).copy(adAgeMs = AppOpenConfig.DEFAULT_AD_EXPIRY_MS)),
-        )
     }
 
     @Test
@@ -482,7 +477,7 @@ class ShowAppOpenOnSplashTest {
         val consent = Consent(true)
         val sdk = Sdk(true)
         val preload = PreloadAppOpenAd(consent, sdk, repo)
-        val show = ShowAppOpenIfAllowed(consent, sdk, repo, t, AppOpenConfig(), preload)
+        val show = ShowAppOpenIfAllowed(consent, sdk, repo, t, preload)
         t.markAdClicked()
         assertFalse(show(coldStart = false))
         assertEquals(0, repo.shows)

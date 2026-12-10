@@ -93,7 +93,7 @@ class ShopUiMapperTest {
 
     @Test
     fun activeMonthlyShowsActiveAndForeverStaysBuyable() {
-        val s = map(entitlement = Entitlement(monthlyActive = true, verifiedAtMs = 1L))
+        val s = map(entitlement = Entitlement(monthlyActive = true))
         assertEquals(OfferOwnership.ACTIVE, s.monthly.ownership)
         assertFalse(s.monthly.buyEnabled)
         assertEquals(OfferOwnership.AVAILABLE, s.forever.ownership)
@@ -102,7 +102,7 @@ class ShopUiMapperTest {
 
     @Test
     fun foreverOwnedShowsOwnedAndDisablesBothOffers() {
-        val s = map(entitlement = Entitlement(foreverOwned = true, verifiedAtMs = 1L))
+        val s = map(entitlement = Entitlement(foreverOwned = true))
         assertEquals(OfferOwnership.OWNED, s.forever.ownership)
         assertEquals(OfferOwnership.NOT_NEEDED, s.monthly.ownership)
         assertFalse(s.forever.buyEnabled || s.monthly.buyEnabled)
@@ -110,7 +110,7 @@ class ShopUiMapperTest {
 
     @Test
     fun foreverOwnedAndMonthlyStillActiveShowsBothAsHeld() {
-        val s = map(entitlement = Entitlement(monthlyActive = true, foreverOwned = true, verifiedAtMs = 1L))
+        val s = map(entitlement = Entitlement(monthlyActive = true, foreverOwned = true))
         assertEquals(OfferOwnership.NOT_NEEDED, s.monthly.ownership)
         assertTrue(s.monthly.canManage) // live sub can still be cancelled
         assertFalse(s.monthly.buyEnabled)
@@ -120,8 +120,8 @@ class ShopUiMapperTest {
     @Test
     fun removeAdsCardAlwaysShown() {
         assertTrue(map().showRemoveAds)
-        assertTrue(map(entitlement = Entitlement(foreverOwned = true, verifiedAtMs = 1L)).showRemoveAds)
-        assertTrue(map(entitlement = Entitlement(monthlyActive = true, verifiedAtMs = 1L)).showRemoveAds)
+        assertTrue(map(entitlement = Entitlement(foreverOwned = true)).showRemoveAds)
+        assertTrue(map(entitlement = Entitlement(monthlyActive = true)).showRemoveAds)
     }
 
     @Test

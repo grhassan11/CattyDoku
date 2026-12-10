@@ -30,21 +30,20 @@ import com.tm.meow.sudoku.puzzle.domain.billing.StorePurchase
 import com.tm.meow.sudoku.puzzle.domain.billing.StoreResult
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
 
 /**
  * Google Play Billing (billing-ktx) behind [BillingGateway]. The only class that touches BillingClient / Activity.
@@ -240,10 +239,9 @@ class PlayBillingGateway @Inject constructor(
             if (client.isReady) return@withLock null
             var last = BillingResponseCode.SERVICE_UNAVAILABLE
             for (attempt in 0 until CONNECT_ATTEMPTS) {
-                // A connect started elsewhere (auto reconnect) may be in flight: give it a moment first.
+                // A connect started elsewhere (auto reconnect) may be in flight: await its BillingClient callback (no timer).
                 if (client.connectionState == BillingClient.ConnectionState.CONNECTING) {
-                    withTimeoutOrNull(CONNECTING_WAIT_MS) { while (!client.isReady) delay(POLL_MS) }
-                    if (client.isReady) return@withLock null
+                    if (awaitSetup() == BillingResponseCode.OK && client.isReady) return@withLock null
                 }
                 last = startConnection()
                 if (last == BillingResponseCode.OK) return@withLock null
@@ -255,19 +253,46 @@ class PlayBillingGateway @Inject constructor(
         }
     }
 
-    private suspend fun startConnection(): Int = suspendCancellableCoroutine { cont ->
-        client.startConnection(
-            object : BillingClientStateListener {
-                override fun onBillingSetupFinished(billingResult: BillingResult) {
-                    if (cont.isActive) cont.resume(billingResult.responseCode)
-                }
+    /** Callers waiting for the next setup result. Completed from [stateListener]; completion is idempotent. */
+    private val setupWaiters = CopyOnWriteArrayList<CompletableDeferred<Int>>()
 
-                override fun onBillingServiceDisconnected() {
-                    // Auto reconnection is on. Only unblock a setup that is still waiting.
-                    if (cont.isActive) cont.resume(BillingResponseCode.SERVICE_DISCONNECTED)
-                }
-            },
-        )
+    /** One listener for every connect (ours and the SDK's auto reconnect, which reuses the last listener given to startConnection). */
+    private val stateListener = object : BillingClientStateListener {
+        override fun onBillingSetupFinished(billingResult: BillingResult) = notifySetup(billingResult.responseCode)
+
+        // Auto reconnection is on. Only unblocks callers still waiting for a setup result.
+        override fun onBillingServiceDisconnected() = notifySetup(BillingResponseCode.SERVICE_DISCONNECTED)
+    }
+
+    private fun notifySetup(code: Int) {
+        val waiting = setupWaiters.toList()
+        setupWaiters.clear()
+        waiting.forEach { it.complete(code) }
+    }
+
+    private suspend fun startConnection(): Int {
+        val result = CompletableDeferred<Int>()
+        setupWaiters.add(result)
+        try {
+            client.startConnection(stateListener)
+            return result.await()
+        } finally {
+            setupWaiters.remove(result)
+        }
+    }
+
+    /** Await the result of a connect already in flight. Race-safe: re-checks the state after registering. */
+    private suspend fun awaitSetup(): Int {
+        val result = CompletableDeferred<Int>()
+        setupWaiters.add(result)
+        try {
+            if (client.connectionState != BillingClient.ConnectionState.CONNECTING) {
+                result.complete(if (client.isReady) BillingResponseCode.OK else BillingResponseCode.SERVICE_DISCONNECTED)
+            }
+            return result.await()
+        } finally {
+            setupWaiters.remove(result)
+        }
     }
 
     // ---------------------------------------------------------------- helpers
@@ -293,7 +318,5 @@ class PlayBillingGateway @Inject constructor(
         const val UPDATE_BUFFER = 16
         const val CONNECT_ATTEMPTS = 3
         const val BACKOFF_BASE_MS = 500L
-        const val CONNECTING_WAIT_MS = 4_000L
-        const val POLL_MS = 100L
     }
 }

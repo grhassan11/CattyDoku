@@ -38,7 +38,7 @@ private class ToggleAdsRemoved : AdsRemovedRepository {
 class GameNativeAdCacheTest {
     private val time = FakeTimeProvider(now = 1_000_000L)
     private val adsRemoved = ToggleAdsRemoved()
-    private val cache = GameNativeAdCache(time, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), adsRemoved)
+    private val cache = GameNativeAdCache(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), adsRemoved)
     private val levels = AdPlacement.LEVELS_GAME
     private val sudoku = AdPlacement.SUDOKU_GAME
 
@@ -73,39 +73,30 @@ class GameNativeAdCacheTest {
     }
 
     @Test
-    fun expiredEntryIsDestroyedOnTake() = runTest {
+    fun heldEntryNeverExpiresByAge() = runTest {
         cache.preload(levels) { okLoad() }
-        time.now += GameNativeAdCache.MAX_AD_AGE_MS
-        assertNull(cache.take(levels))
-        assertTrue(made[0].destroyed)
-    }
-
-    @Test
-    fun expiredEntryIsDestroyedAndReplacedOnPreload() = runTest {
-        cache.preload(levels) { okLoad() }
-        time.now += GameNativeAdCache.MAX_AD_AGE_MS
-        cache.preload(levels) { okLoad() }
-        assertTrue(made[0].destroyed)
-        assertEquals(2, loads)
-        assertSame(made[1], cache.take(levels))
-    }
-
-    @Test
-    fun entryJustUnderTheLimitIsStillServed() = runTest {
-        cache.preload(levels) { okLoad() }
-        time.now += GameNativeAdCache.MAX_AD_AGE_MS - 1
+        time.now += 24 * 60 * 60 * 1000L
         assertSame(made[0], cache.take(levels))
+        assertFalse(made[0].destroyed)
     }
 
     @Test
-    fun failedPreloadIsThrottledForAMinute() = runTest {
+    fun failedPreloadRetriesOnceThenStopsUntilNextPreloadCall() = runTest {
+        val quick = GameNativeAdCache(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), adsRemoved, retryDelayMs = 0L)
         var calls = 0
-        cache.preload(levels) { calls++; null }
-        cache.preload(levels) { calls++; null }
-        assertEquals(1, calls)
-        time.now += 61_000L
-        cache.preload(levels) { calls++; null }
+        quick.preload(levels) { calls++; null }
+        assertEquals("first load + exactly one retry", 2, calls)
+        quick.preload(levels) { calls++; null } // next screen entry: allowed again, no throttle window
+        assertEquals(4, calls)
+    }
+
+    @Test
+    fun retrySucceedingStoresTheAd() = runTest {
+        val quick = GameNativeAdCache(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), adsRemoved, retryDelayMs = 0L)
+        var calls = 0
+        quick.preload(levels) { calls++; if (calls == 1) null else okLoad() }
         assertEquals(2, calls)
+        assertSame(made[0], quick.take(levels))
     }
 
     @Test

@@ -152,7 +152,7 @@ class HomeViewModelTest {
 
     private fun won(level: Int) = LevelProgress(level, 100, 1_000L, 1L, 0, 0)
 
-    /** Past the ad-free levels (default ad_free_through_level = 9): ads can appear, so the Remove ads offer may show. */
+    /** Level 10 played: ads can appear, so the Remove ads offer may show. */
     private val adsLevel = AppFlags(lastPlayedLevel = 10)
 
     @Test

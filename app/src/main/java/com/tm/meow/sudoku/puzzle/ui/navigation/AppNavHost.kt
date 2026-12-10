@@ -224,6 +224,7 @@ fun AppNavHost(
     val adsViewModel: LevelsHomeAdsViewModel = hiltViewModel()
     val navDaily: NavDailyViewModel = hiltViewModel()
     val adSlot by adsViewModel.slot.collectAsStateWithLifecycle()
+    val adSize by adsViewModel.slotSize.collectAsStateWithLifecycle()
     val streak by navDaily.streak.collectAsStateWithLifecycle()
     // Measured nav bar height (incl. its bottom inset when there is no ad). On every chrome screen the content area is extended by this much so each
     // screen's own background draws under the bar down to the ad's top edge; screens get the same amount via LocalNavBarOverlap.
@@ -439,6 +440,7 @@ fun AppNavHost(
             streak = streak,
             onNavBarHeight = { navBarPx = it },
             adSlot = adSlot,
+            adSize = adSize,
             actions = navBarActions,
         )
     }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.tm.meow.sudoku.puzzle.domain.ads.InterstitialSlot
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSlotState
 import com.tm.meow.sudoku.puzzle.domain.usecase.AdPlacement
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +32,7 @@ import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.engine.IdleNudgePolicy
 import com.tm.meow.sudoku.puzzle.domain.model.Booster
 import com.tm.meow.sudoku.puzzle.ui.ads.AdsUiEvent
+import com.tm.meow.sudoku.puzzle.ui.ads.RewardedLoadingDialog
 import com.tm.meow.sudoku.puzzle.ui.ads.AdsViewModel
 import com.tm.meow.sudoku.puzzle.domain.analytics.QuitReason
 import com.tm.meow.sudoku.puzzle.ui.components.LocalAudioController
@@ -108,8 +110,8 @@ fun GameRoute(
     }
     val completeNative by adsViewModel.completeNative.collectAsStateWithLifecycle()
     // Warm the completion-screen native while playing, so it binds instantly when the screen appears after the win ad.
-    LaunchedEffect(adLevel, surfaces.levelsCompleteNative) {
-        if (surfaces.levelsCompleteNative) adsViewModel.preloadCompleteNative()
+    LaunchedEffect(adLevel, surfaces.levelsCompleteNative, surfaces.levelsCompleteNativeSize) {
+        if (surfaces.levelsCompleteNative) adsViewModel.preloadCompleteNative(AdPlacement.LEVELS_COMPLETE, surfaces.levelsCompleteNativeSize)
     }
 
     // Lose-screen Home interstitial, exactly once per lose screen, for Home tap AND system back (same pattern as the win ad):
@@ -117,6 +119,8 @@ fun GameRoute(
     val loseShown = content?.outcome is OutcomeUi.Lost
     var loseAdState by remember { mutableIntStateOf(0) }
     LaunchedEffect(loseShown) { if (!loseShown) loseAdState = 0 }
+    // Lose dialog closed: drop a pending revive load-then-show (a running ad is untouched).
+    LaunchedEffect(loseShown) { if (!loseShown) adsViewModel.cancelPendingRewarded() }
     val loseHome: () -> Unit = {
         val leave = {
             viewModel.onUserLeft(QuitReason.TOP_BAR_BACK)
@@ -144,17 +148,14 @@ fun GameRoute(
     BackHandler(enabled = loseShown && !rewardedBusy) { loseHome() }
 
     // Gameplay BACK (top-bar icon AND system back while playing): the preloaded interstitial first (if loaded), then leave. No progress
-    // requirement; levels_gameplay_back_button_native_ad_show + the policy gates / cool-down decide. 0 = idle, 1 = ad in flight (further taps ignored). Win / lose dialogs never come here.
+    // requirement; levels_gameplay_back_button_interstitial_ad_show + the policy gates decide. 0 = idle, 1 = ad in flight (further taps ignored). Win / lose dialogs never come here.
     var backAdInFlight by remember { mutableStateOf(false) }
     val gameBack: (String) -> Unit = { reason ->
-        android.util.Log.d("BackAdTrace", "tap source=$reason level=$adLevel daily=$adIsDaily playing=${content != null && content.outcome == null} backAdInFlight=$backAdInFlight rewardedBusy=$rewardedBusy") // TEMP-LOG: remove before release
         if (!backAdInFlight) {
             val leave = {
-                android.util.Log.d("BackAdTrace", "leave() invoked pop=onBack reason=$reason") // TEMP-LOG: remove before release
                 viewModel.onUserLeft(reason)
                 onBack()
             }
-            android.util.Log.d("BackAdTrace", "gameBack -> adsViewModel.beforeGameBack") // TEMP-LOG: remove before release
             backAdInFlight = true
             val started = adsViewModel.beforeGameBack(adLevel, adIsDaily) {
                 scope.launch {
@@ -162,12 +163,10 @@ fun GameRoute(
                     snapshotFlow { resumed }.first { it }
                     withFrameNanos { }
                     backAdInFlight = false
-                    android.util.Log.d("BackAdTrace", "gameBack afterAd=true -> leave()") // TEMP-LOG: remove before release
                     leave()
                 }
             }
             if (!started) { // another ad action in flight: no back ad, just leave
-                android.util.Log.d("BackAdTrace", "gameBack beforeGameBack started=false (busy) -> leave without ad") // TEMP-LOG: remove before release
                 backAdInFlight = false
                 leave()
             }
@@ -185,16 +184,13 @@ fun GameRoute(
     LaunchedEffect(adLevel) { adsViewModel.setScreenLevel(adLevel) }
     // Keep an interstitial loaded for the win / retry boundary: on entry and whenever level / consent / SDK state changes.
     // Idempotent (no double-load); ad-free levels, consent, SDK, Remove Ads are gated in the use case.
-    LaunchedEffect(adLevel, surfaces) { adsViewModel.preloadInterstitialAd(isSudoku = false) }
+    LaunchedEffect(adLevel, surfaces) { adsViewModel.preloadInterstitialAd(InterstitialSlot.forLevel(adLevel)) }
 
-    // Keep a rewarded ad preloaded while any booster is empty, on the last heart, and when the lose dialog shows.
+    // Keep a rewarded ad preloaded while any booster is empty (request when a booster reaches zero). Revive requests on tap, never earlier.
     val boosters = content?.boosters
     val anyBoosterEmpty = boosters != null && (boosters.catCharges == 0 || boosters.hintCharges == 0 || (!boosters.thirdLocked && boosters.mouseCharges == 0))
-    val lastHeart = content != null && content.outcome == null && content.hearts <= 1
-    val lostShown = content?.outcome is OutcomeUi.Lost
-    LaunchedEffect(surfaces.levelsBoosters, surfaces.levelsRevive, anyBoosterEmpty, lastHeart, lostShown, rewardedBusy, boosterDialog) {
-        val want = (surfaces.levelsBoosters && (anyBoosterEmpty || boosterDialog != null)) ||
-            (surfaces.levelsRevive && (lastHeart || lostShown))
+    LaunchedEffect(surfaces.levelsBoosters, anyBoosterEmpty, rewardedBusy, boosterDialog) {
+        val want = surfaces.levelsBoosters && (anyBoosterEmpty || boosterDialog != null)
         if (want) adsViewModel.preloadRewardedAd()
     }
     // Boosters rewarded turned off underneath an open dialog (e.g. consent revoked): close it.
@@ -202,10 +198,10 @@ fun GameRoute(
 
     // Compact native slot (driven by levels_game_native_ad_show): load when allowed, destroy when the surface turns off.
     // Slot shown whenever the RC switch is on (skeleton while offline / no consent / SDK not ready: no request then).
-    LaunchedEffect(surfaces.levelsGameNativeSlot, surfaces.levelsGameNative) {
+    LaunchedEffect(surfaces.levelsGameNativeSlot, surfaces.levelsGameNative, surfaces.levelsGameNativeSize) {
         when {
             !surfaces.levelsGameNativeSlot -> adsViewModel.releaseGameNative()
-            surfaces.levelsGameNative -> adsViewModel.requestGameNative(AdPlacement.LEVELS_GAME)
+            surfaces.levelsGameNative -> adsViewModel.requestGameNative(AdPlacement.LEVELS_GAME, surfaces.levelsGameNativeSize)
             else -> adsViewModel.showGameNativeSkeleton()
         }
     }
@@ -220,7 +216,12 @@ fun GameRoute(
         nativeSlot = if (nativeVisible) gameNative else NativeAdSlotState.Hidden,
         completeNativeReserved = surfaces.levelsCompleteNativeSlot,
         completeNativeSlot = completeNative,
+        nativeSize = surfaces.levelsGameNativeSize,
+        completeNativeSize = surfaces.levelsCompleteNativeSize,
     )
+
+    val rewardedLoading by adsViewModel.rewardedLoading.collectAsStateWithLifecycle()
+    RewardedLoadingDialog(visible = rewardedLoading, onCancel = adsViewModel::cancelPendingRewarded)
 
     LaunchedEffect(adsViewModel) {
         adsViewModel.events.collect { event ->
@@ -272,7 +273,7 @@ fun GameRoute(
                     val daily = event.level <= 0
                     adsViewModel.onLevelWon(isDaily = daily)
                     winDialogHeld = true
-                    adsViewModel.requestCompleteNative() // preloaded one binds at once; gated / off = nothing reserved on screen
+                    adsViewModel.requestCompleteNative(AdPlacement.LEVELS_COMPLETE, surfaces.levelsCompleteNativeSize) // preloaded one binds at once; gated / off = nothing reserved on screen
                     val started = adsViewModel.afterWin(if (daily) 0 else event.level, daily) { winDialogHeld = false }
                     if (!started) winDialogHeld = false // another ad action in flight: no win ad, show the dialog
                 }

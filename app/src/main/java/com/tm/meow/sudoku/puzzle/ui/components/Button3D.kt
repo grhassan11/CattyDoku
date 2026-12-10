@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -111,8 +112,13 @@ fun Button3D(
     enabled: Boolean = true,
     /** Pass a shared source to let a larger touch target (e.g. a whole card) drive this button's pressed state. */
     interactionSource: MutableInteractionSource? = null,
+    /** Optional overrides of [style]'s face / lip; Unspecified = use the style colours (all existing callers). */
+    faceColor: Color = Color.Unspecified,
+    lipColor: Color = Color.Unspecified,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val faceBase = if (faceColor.isSpecified) faceColor else style.face
+    val lipBase = if (lipColor.isSpecified) lipColor else style.lip
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val tapClick = rememberTapClick(onClick) // shared UI tap cue: covers PillButton, Home CTAs, outcome dialogs
     val pressed by source.collectIsPressedAsState()
@@ -141,9 +147,9 @@ fun Button3D(
                         CornerRadius(faceH / 2f + grow / 2f),
                     )
                 }
-                drawRoundRect(style.lip, Offset(0f, lip), faceSize, r)
+                drawRoundRect(lipBase, Offset(0f, lip), faceSize, r)
                 val faceTop = Offset(0f, travel)
-                val face = androidx.compose.ui.graphics.lerp(style.face, style.lip, 0.15f * progress)
+                val face = androidx.compose.ui.graphics.lerp(faceBase, lipBase, 0.15f * progress)
                 drawRoundRect(
                     Brush.verticalGradient(
                         listOf(androidx.compose.ui.graphics.lerp(face, Color.White, 0.18f), face),

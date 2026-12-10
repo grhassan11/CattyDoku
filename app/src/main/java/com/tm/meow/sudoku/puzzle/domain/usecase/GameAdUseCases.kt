@@ -24,14 +24,17 @@ import com.tm.meow.sudoku.puzzle.domain.model.GameStatus
 import com.tm.meow.sudoku.puzzle.domain.repository.AppFlagsRepository
 import com.tm.meow.sudoku.puzzle.domain.repository.InventoryRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withTimeoutOrNull
 
 /*
  * Game-screen ad use cases: rewarded (booster refill + lose revive) and the compact game-screen native slot (loaded by LoadNativeAd).
- * Rewarded and the game native slots have no early-level gate (adFreeThroughLevel is now unused by game ads).
+ * Rewarded and the game native slots have no early-level gate.
  */
 
 /**
@@ -68,7 +71,7 @@ class ObserveAdSurfaces(
             // Rewarded: no early-level gate (Levels + Sudoku); only consent + SDK init + configured.
             val rewardedBase = sudokuBase && rewarded.isConfigured
             logger.log(
-                "surfaces: level=$level adFreeThrough=${cfg.adFreeThroughLevel} canRequestAds=${consentState.canRequestAds} " +
+                "surfaces: level=$level canRequestAds=${consentState.canRequestAds} " +
                     "sdkInit=$initialized rewardedConfigured=${rewarded.isConfigured} boostersShow=${cfg.levelsBoostersRewardedShow} " +
                     "reviveShow=${cfg.levelsReviveRewardedShow} load=$load => levelsBoosters=${rewardedBase && cfg.levelsBoostersRewardedShow}",
             )
@@ -92,6 +95,10 @@ class ObserveAdSurfaces(
                 sudokuCompleteNativeSlot = cfg.sudokuCompleteNativeShow && !AdFreePolicy.isSuppressedByPurchase(AdFormat.NATIVE_GAME, removed),
                 levelsGameNativeSlot = cfg.levelsGameNativeShow && !AdFreePolicy.isSuppressedByPurchase(AdFormat.NATIVE_GAME, removed),
                 sudokuGameNativeSlot = cfg.sudokuGameNativeShow && !AdFreePolicy.isSuppressedByPurchase(AdFormat.NATIVE_GAME, removed),
+                levelsGameNativeSize = cfg.levelsGameNativeSize,
+                sudokuGameNativeSize = cfg.sudokuGameNativeSize,
+                levelsCompleteNativeSize = cfg.levelsCompleteNativeSize,
+                sudokuCompleteNativeSize = cfg.sudokuCompleteNativeSize,
                 adsRemoved = removed,
                 online = online,
             )
@@ -122,7 +129,7 @@ class PreloadRewardedAd(
  * Show the rewarded ad. Re-checks policy at the moment of the tap (kill switch, consent, SDK). Marks the
  * process full-screen-ad-showing while it runs (blocks app-open) and, when an ad actually showed, starts the shared
  * full-screen cool-down ([AdSessionTracker.recordRewardedShown]). Returns [RewardedResult.NOT_READY] when blocked.
- * The caller grants the reward iff the result is [RewardedResult.EARNED]. Never throws (except cancellation).
+ * The caller grants the reward on [RewardedResult.EARNED]; on [RewardedResult.NOT_READY] / [RewardedResult.FAILED] booster callers still grant (existing rule), revive callers do not; never on DISMISSED. Never throws (except cancellation).
  */
 class ShowRewardedAd(
     private val consent: ConsentRepository,
@@ -150,6 +157,58 @@ class ShowRewardedAd(
         } catch (t: Throwable) {
             RewardedResult.FAILED
         }
+    }
+
+    /**
+     * Revive tap: REQUEST the ad now (request-on-tap, no earlier preload) and wait until it is loaded. READY returns true at
+     * once; otherwise start the load ([RewardedAdRepository.retryNow]) and wait for READY or FAILED. One retry after
+     * [RETRY_DELAY_MS] if the first load fails. The whole wait is capped at [LOAD_TIMEOUT_MS] (retry included).
+     * False on failure, timeout, offline, or policy block: nothing shown, NO reward (the caller reports it).
+     * Cancellable: cancelling only ever drops the wait (no ad is on screen yet). Never throws (except cancellation).
+     */
+    suspend fun awaitReady(placement: RewardedPlacement): Boolean {
+        if (!config.current().rewardedShowFor(placement) || !repository.isConfigured) return false
+        if (!connectivity.isOnline.value) return false
+        if (!consent.state.value.canRequestAds || !sdk.isInitialized.value) return false
+        return try {
+            withTimeoutOrNull(LOAD_TIMEOUT_MS) { loadWithOneRetry() } == true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            false
+        }
+    }
+
+    private suspend fun loadWithOneRetry(): Boolean {
+        val state = repository.loadState
+        var retried = false
+        while (true) {
+            var s = state.value
+            if (s == RewardedLoadState.READY && repository.isAdAvailable()) return true
+            // FAILED / IDLE / stale READY: the tap forces a (re)load, no throttle. No-op while LOADING.
+            if (s != RewardedLoadState.LOADING) {
+                repository.retryNow()
+                s = state.value
+            }
+            if (s == RewardedLoadState.LOADING) s = state.first { it != RewardedLoadState.LOADING }
+            when (s) {
+                RewardedLoadState.READY -> return repository.isAdAvailable()
+                RewardedLoadState.FAILED -> {
+                    if (retried) return false
+                    retried = true
+                    delay(RETRY_DELAY_MS)
+                }
+                else -> return false // IDLE (gated) / OFFLINE
+            }
+        }
+    }
+
+    companion object {
+        /** Cap for the tap-time load wait (loading dialog), retry included. */
+        const val LOAD_TIMEOUT_MS = 8_000L
+
+        /** Pause before the single retry after a failed tap-time load. */
+        const val RETRY_DELAY_MS = 2_000L
     }
 }
 

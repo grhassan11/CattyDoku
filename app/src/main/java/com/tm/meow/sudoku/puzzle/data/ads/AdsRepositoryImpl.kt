@@ -18,10 +18,12 @@ import com.tm.meow.sudoku.puzzle.domain.network.ConnectivityObserver
 import com.tm.meow.sudoku.puzzle.data.platform.CurrentActivityProvider
 import com.tm.meow.sudoku.puzzle.di.IoDispatcher
 import com.tm.meow.sudoku.puzzle.di.MainDispatcher
+import com.tm.meow.sudoku.puzzle.domain.ads.AdLoadState
 import com.tm.meow.sudoku.puzzle.domain.ads.AdSessionTracker
 import com.tm.meow.sudoku.puzzle.domain.ads.AdShowResult
 import com.tm.meow.sudoku.puzzle.domain.ads.AdsRepository
 import com.tm.meow.sudoku.puzzle.domain.ads.AdsSdkStatus
+import com.tm.meow.sudoku.puzzle.domain.ads.InterstitialSlot
 import com.tm.meow.sudoku.puzzle.domain.billing.AdsRemovedRepository
 import com.tm.meow.sudoku.puzzle.domain.consent.ConsentRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,15 +33,14 @@ import com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsLogger
 import com.tm.meow.sudoku.puzzle.domain.analytics.NoopAnalyticsLogger
 import com.tm.meow.sudoku.puzzle.domain.crash.CrashReporter
 import com.tm.meow.sudoku.puzzle.domain.crash.NoopCrashReporter
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -48,7 +49,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
@@ -81,24 +81,33 @@ class AdsRepositoryImpl @Inject constructor(
 
     override val isSdkInitialized: Boolean get() = _initialized.value
 
-    @Volatile private var lastPreloadFailed = false
+    /** Preload state of ONE interstitial unit. Slots sharing a unit share it (the SDK preloader is keyed by unit id). */
+    private class UnitState(val unitId: String) {
+        val loadState = MutableStateFlow(AdLoadState.IDLE)
+        @Volatile var lastPreloadFailed = false
 
-    /** True while the interstitial preloader is running (main thread only). */
-    private var preloading = false
-    private var retryJob: Job? = null
-    /** A retry was skipped because the device was offline (no attempt spent); the next online trigger restarts the preload. */
-    private var parkedOffline = false
-    private var failedAttempts = 0
-    private var lastRequestMs = 0L
+        /** True while this unit's preloader is running (main thread only). */
+        var preloading = false
+        var lastRequestMs = 0L
+    }
 
-    /** Monotonic time the current cached ad became available (0 = none known). Used for the ~1h expiry guard. */
-    private var bufferedSinceMs = 0L
+    private val units = ConcurrentHashMap<String, UnitState>()
+
+    private fun stateOf(slot: InterstitialSlot): UnitState =
+        InterstitialUnitIds.of(slot).let { id -> units.getOrPut(id) { UnitState(id) } }
+
+    /** Last slot a screen asked for (reconnect recovery re-kicks it). */
+    @Volatile private var focusSlot: InterstitialSlot? = null
+
+    /** Unit whose ad is on screen right now: its preloader is never stopped by a focus change. */
+    @Volatile private var showingUnitId: String? = null
+
+    override fun interstitialLoadState(slot: InterstitialSlot): StateFlow<AdLoadState> = stateOf(slot).loadState
+
     private val scope = CoroutineScope(SupervisorJob() + main)
 
-    private val unitId: String get() = BuildConfig.ADMOB_INTERSTITIAL_ID
-
     private val idsConfigured: Boolean
-        get() = !BuildConfig.ADMOB_APP_ID.contains(PLACEHOLDER_MARK) && !unitId.contains(PLACEHOLDER_MARK)
+        get() = !BuildConfig.ADMOB_APP_ID.contains(PLACEHOLDER_MARK)
 
     override suspend fun initialize() {
         if (_initialized.value) return
@@ -128,69 +137,68 @@ class AdsRepositoryImpl @Inject constructor(
             // turns on at runtime (bought). Starting is driven by game-screen entry via [preloadInterstitial] (policy-gated).
             scope.launch {
                 adsRemoved.adsRemoved.collect { removed ->
-                    if (removed) stopPreload()
+                    if (removed) stopAllPreloads()
                 }
             }
             // Consent withdrawn mid-session (Privacy options): stop the interstitial preloader. Restart only through the
             // existing policy-gated [preloadInterstitial] path once canRequestAds is true again.
             scope.launch {
                 consent.state.map { it.canRequestAds }.distinctUntilChanged().collect { allowed ->
-                    if (!allowed) stopPreload()
+                    if (!allowed) stopAllPreloads()
                 }
             }
         }
     }
 
-    private fun stopPreload() {
-        retryJob?.cancel()
-        retryJob = null
-        failedAttempts = 0
-        bufferedSinceMs = 0L
-        lastPreloadFailed = false
-        if (!preloading) return
-        preloading = false
+    /** Stops every interstitial preloader (Remove Ads bought / consent withdrawn). */
+    private fun stopAllPreloads() = units.values.forEach { stopPreload(it) }
+
+    private fun stopPreload(st: UnitState) {
+        st.lastPreloadFailed = false
+        st.loadState.value = AdLoadState.IDLE
+        if (!st.preloading) return
+        st.preloading = false
         try {
-            InterstitialAdPreloader.destroy(unitId)
+            InterstitialAdPreloader.destroy(st.unitId)
         } catch (t: Throwable) {
             Log.w(TAG, "interstitial preloader destroy failed", t)
         }
     }
 
+    /** Only the focused slot stays loaded: stop every other unit's preloader (no wasted requests), except one on screen. */
+    private fun stopOthers(keep: UnitState) {
+        units.values.forEach { if (it !== keep && it.unitId != showingUnitId) stopPreload(it) }
+    }
+
     /**
-     * Idempotent readiness kick (main thread). Never double-loads: no-op while a load is in flight or a fresh ad is cached.
-     * Starts the preloader when idle, restarts it when the cached ad is older than [AD_MAX_AGE_MS] (interstitials expire
-     * ~1h) and, after the bounded retries gave up, restarts it on this next trigger (throttled).
+     * Idempotent readiness kick for [slot] (main thread); null = last requested slot. Never double-loads: no-op while a load is
+     * in flight or a fresh ad is cached. Starts the slot's preloader when idle and restarts it on the next trigger after a failed
+     * load (online only), stopping other slots' preloaders. No backoff, no throttle, no age expiry: every call site is a screen /
+     * boundary trigger.
      */
-    override fun preloadInterstitial() {
+    override fun preloadInterstitial(slot: InterstitialSlot?) {
         try {
             if (!_initialized.value || !policy.current().anyInterstitialShow || adsRemoved.adsRemoved.value) return
             if (!consent.state.value.canRequestAds) return
-            if (!preloading) {
-                dbg("interstitial load requested (idle, start)")
-                startPreload()
+            val target = slot ?: focusSlot ?: return
+            focusSlot = target
+            val st = stateOf(target)
+            if (st.unitId.contains(PLACEHOLDER_MARK)) return
+            stopOthers(st)
+            if (!st.preloading) {
+                dbg("interstitial load requested (idle, start) slot=$target")
+                startPreload(st)
                 return
             }
-            if (InterstitialAdPreloader.isAdAvailable(unitId)) {
-                if (isStale()) {
-                    dbg("interstitial expired (older than ${AD_MAX_AGE_MS / 60_000} min), discard + reload")
-                    restartPreload()
-                }
+            if (InterstitialAdPreloader.isAdAvailable(st.unitId)) return
+            // Last load failed: the next trigger starts a fresh one (offline: wait for a trigger once back online).
+            if (st.lastPreloadFailed && connectivity.isOnline.value) {
+                dbg("interstitial load requested (previous load failed, new trigger) slot=$target")
+                stopPreload(st)
+                startPreload(st)
                 return
             }
-            // Failed while offline (retry was parked, attempts not spent): connectivity is back, start fresh.
-            if (parkedOffline && lastPreloadFailed && retryJob?.isActive != true && connectivity.isOnline.value) {
-                dbg("interstitial load requested (parked offline failure, back online)")
-                restartPreload()
-                return
-            }
-            if (lastPreloadFailed && retryJob?.isActive != true && failedAttempts >= RETRY_DELAYS_MS.size &&
-                tracker.now() - lastRequestMs >= TRIGGER_THROTTLE_MS
-            ) {
-                dbg("interstitial load requested (retries exhausted, new trigger)")
-                restartPreload()
-                return
-            }
-            dbg("interstitial load skipped: already loading / cached (failed=$lastPreloadFailed attempts=$failedAttempts)")
+            dbg("interstitial load skipped: already loading / cached (slot=$target failed=${st.lastPreloadFailed})")
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
@@ -198,160 +206,112 @@ class AdsRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun isStale(): Boolean = bufferedSinceMs != 0L && tracker.now() - bufferedSinceMs > AD_MAX_AGE_MS
-
-    private fun restartPreload() {
-        parkedOffline = false
-        stopPreload()
-        startPreload()
-    }
-
-    private fun startPreload() {
-        if (preloading) return
-        // All four per-surface interstitial switches off: never request an interstitial.
+    private fun startPreload(st: UnitState) {
+        if (st.preloading) return
+        // All per-surface interstitial switches off: never request an interstitial.
         if (!policy.current().anyInterstitialShow) return
         if (!consent.state.value.canRequestAds) return
-        preloading = true
-        lastPreloadFailed = false
-        bufferedSinceMs = 0L
-        lastRequestMs = tracker.now()
+        st.preloading = true
+        st.lastPreloadFailed = false
+        st.loadState.value = AdLoadState.LOADING
+        st.lastRequestMs = tracker.now()
         funnel.requested(AdFormat.INTERSTITIAL)
-        android.util.Log.d("BackAdTrace", "preload start") // TEMP-LOG: remove before release
-        val request = AdRequest.Builder(unitId).build()
+        val request = AdRequest.Builder(st.unitId).build()
         val config = PreloadConfiguration(request)
         try {
             InterstitialAdPreloader.start(
-                unitId,
+                st.unitId,
                 config,
                 object : PreloadCallback {
                     override fun onAdPreloaded(preloadId: String, responseInfo: ResponseInfo) {
                         scope.launch {
-                            lastPreloadFailed = false
-                            failedAttempts = 0
-                            retryJob?.cancel()
-                            retryJob = null
-                            if (bufferedSinceMs == 0L) bufferedSinceMs = tracker.now()
-                            funnel.loaded(AdFormat.INTERSTITIAL, tracker.now() - lastRequestMs)
-                            dbg("interstitial loaded")
-                            android.util.Log.d("BackAdTrace", "preload loaded") // TEMP-LOG: remove before release
+                            st.lastPreloadFailed = false
+                            st.loadState.value = AdLoadState.READY
+                            funnel.loaded(AdFormat.INTERSTITIAL, tracker.now() - st.lastRequestMs)
+                            dbg("interstitial loaded ${st.unitId}")
                         }
                     }
 
                     override fun onAdFailedToPreload(preloadId: String, adError: LoadAdError) {
-                        lastPreloadFailed = true
-                        funnel.failed(AdFormat.INTERSTITIAL, adError.code.toString(), tracker.now() - lastRequestMs)
-                        dbg("interstitial load failed: $adError")
-                        android.util.Log.d("BackAdTrace", "preload failed code=${adError.code} msg=${adError.message}") // TEMP-LOG: remove before release
-                        scope.launch { scheduleRetry() }
+                        st.lastPreloadFailed = true
+                        st.loadState.value = AdLoadState.FAILED
+                        funnel.failed(AdFormat.INTERSTITIAL, adError.code.toString(), tracker.now() - st.lastRequestMs)
+                        dbg("interstitial load failed ${st.unitId}: $adError")
                     }
 
                     override fun onAdsExhausted(preloadId: String) = Unit
                 },
             )
         } catch (t: Throwable) {
-            preloading = false
+            st.preloading = false
+            st.loadState.value = AdLoadState.IDLE
             dbg("interstitial preloader start threw: $t")
         }
     }
 
-    /** Bounded backoff (5 s, 15 s, 30 s). After the last attempt it stops; the next [preloadInterstitial] trigger restarts. */
-    private fun scheduleRetry() {
-        if (retryJob?.isActive == true || !preloading) return
-        if (!connectivity.isOnline.value) {
-            parkedOffline = true
-            dbg("interstitial retry parked: offline (no attempt spent)")
-            return
-        }
-        val attempt = failedAttempts
-        if (attempt >= RETRY_DELAYS_MS.size) {
-            dbg("interstitial load retries exhausted, waiting for next trigger")
-            return
-        }
-        failedAttempts = attempt + 1
-        val wait = RETRY_DELAYS_MS[attempt]
-        retryJob = scope.launch {
-            dbg("interstitial retry ${attempt + 1}/${RETRY_DELAYS_MS.size} in ${wait}ms")
-            delay(wait)
-            retryJob = null
-            if (!connectivity.isOnline.value) {
-                failedAttempts = attempt // refund: went offline during the backoff
-                parkedOffline = true
-                dbg("interstitial retry parked: offline (attempt refunded)")
-                return@launch
-            }
-            if (adsRemoved.adsRemoved.value || !policy.current().anyInterstitialShow || !consent.state.value.canRequestAds) return@launch
-            if (InterstitialAdPreloader.isAdAvailable(unitId)) return@launch
-            val used = failedAttempts
-            restartPreload() // resets counters
-            failedAttempts = used
-        }
-    }
-
-    override suspend fun showIfReady(loadWaitTimeoutMs: Long): AdShowResult {
-        android.util.Log.d("BackAdTrace", "showIfReady entry sdkInit=${_initialized.value} isAdAvailable=${runCatching { InterstitialAdPreloader.isAdAvailable(unitId) }.getOrNull()} waitMs=$loadWaitTimeoutMs lastPreloadFailed=$lastPreloadFailed preloading=$preloading") // TEMP-LOG: remove before release
+    override suspend fun showIfReady(slot: InterstitialSlot): AdShowResult {
         if (!_initialized.value) {
-            android.util.Log.d("BackAdTrace", "showIfReady NOT_READY reason=SDK_NOT_INIT") // TEMP-LOG: remove before release
             dbg("showIfReady NOT_READY: SDK not initialized (idsConfigured=$idsConfigured)")
             return AdShowResult.NOT_READY
         }
+        val st = stateOf(slot)
+        val unitId = st.unitId
         return try {
             withContext(main) {
-                // Start if idle (entry kick missed) and drop an expired cached ad before waiting.
-                preloadInterstitial()
+                // Start if idle (entry kick missed).
+                preloadInterstitial(slot)
             }
-            if (!awaitAvailable(loadWaitTimeoutMs)) {
-                android.util.Log.d("BackAdTrace", "showIfReady NOT_READY reason=NO_BUFFERED_AD failed=$lastPreloadFailed preloading=$preloading") // TEMP-LOG: remove before release
-                dbg("showIfReady NOT_READY: no buffered ad (lastPreloadFailed=$lastPreloadFailed, preloading=$preloading, waitMs=$loadWaitTimeoutMs)")
+            if (!InterstitialAdPreloader.isAdAvailable(unitId)) { // ready now or not at all: no load wait
+                dbg("showIfReady NOT_READY: no buffered ad slot=$slot (lastPreloadFailed=${st.lastPreloadFailed}, preloading=${st.preloading})")
                 return AdShowResult.NOT_READY
             }
             withContext(main) {
-                android.util.Log.d("BackAdTrace", "showIfReady activityNull=${activities.current() == null}") // TEMP-LOG: remove before release
                 val activity = activities.current() ?: run {
-                    android.util.Log.d("BackAdTrace", "showIfReady NOT_READY reason=NO_ACTIVITY") // TEMP-LOG: remove before release
                     dbg("showIfReady NOT_READY: no current activity")
                     return@withContext AdShowResult.NOT_READY
                 }
                 // Do not store the ad: poll at the placement. The preloader refills its buffer after a poll,
                 // which is the "preload next after dismissal" requirement.
                 val ad = InterstitialAdPreloader.pollAd(unitId) ?: run {
-                    android.util.Log.d("BackAdTrace", "showIfReady NOT_READY reason=POLL_NULL") // TEMP-LOG: remove before release
                     dbg("showIfReady NOT_READY: pollAd returned null")
                     return@withContext AdShowResult.NOT_READY
                 }
-                suspendCancellableCoroutine { cont ->
-                    ad.adEventCallback = object : InterstitialAdEventCallback {
-                        override fun onAdShowedFullScreenContent() { funnel.shown(AdFormat.INTERSTITIAL, unitId); android.util.Log.d("BackAdTrace", "showIfReady onAdShowedFullScreenContent") } // TEMP-LOG: remove before release
-                        override fun onAdImpression() = Unit
-                        // Click-out (browser / store): the matching foreground must not trigger an app-open ad.
-                        override fun onAdClicked() {
-                            tracker.markAdClicked()
-                            funnel.clicked(AdFormat.INTERSTITIAL)
-                        }
+                showingUnitId = unitId
+                try {
+                    suspendCancellableCoroutine { cont ->
+                        ad.adEventCallback = object : InterstitialAdEventCallback {
+                            override fun onAdShowedFullScreenContent() { funnel.shown(AdFormat.INTERSTITIAL, unitId) }
+                            override fun onAdImpression() = Unit
+                            // Click-out (browser / store): the matching foreground must not trigger an app-open ad.
+                            override fun onAdClicked() {
+                                tracker.markAdClicked()
+                                funnel.clicked(AdFormat.INTERSTITIAL)
+                            }
 
-                        override fun onAdDismissedFullScreenContent() {
-                            funnel.dismissed(AdFormat.INTERSTITIAL)
-                            android.util.Log.d("BackAdTrace", "showIfReady dismissed -> re-preload") // TEMP-LOG: remove before release
-                            bufferedSinceMs = 0L
-                            if (cont.isActive) cont.resume(AdShowResult.SHOWN)
-                            preloadInterstitial() // next one (the preloader also refills after pollAd; idempotent)
-                        }
+                            override fun onAdDismissedFullScreenContent() {
+                                funnel.dismissed(AdFormat.INTERSTITIAL)
+                                showingUnitId = null
+                                if (cont.isActive) cont.resume(AdShowResult.SHOWN)
+                                preloadInterstitial(slot) // next one of this slot (the preloader also refills after pollAd; idempotent)
+                            }
 
-                        override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) {
-                            funnel.showFailed()
-                            android.util.Log.d("BackAdTrace", "showIfReady FAILED reason=onAdFailedToShow err=$fullScreenContentError -> re-preload") // TEMP-LOG: remove before release
-                            dbg("showIfReady FAILED: onAdFailedToShowFullScreenContent $fullScreenContentError")
-                            bufferedSinceMs = 0L
-                            preloadInterstitial()
-                            if (cont.isActive) cont.resume(AdShowResult.FAILED)
+                            override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) {
+                                funnel.showFailed()
+                                dbg("showIfReady FAILED: onAdFailedToShowFullScreenContent $fullScreenContentError")
+                                showingUnitId = null
+                                preloadInterstitial(slot)
+                                if (cont.isActive) cont.resume(AdShowResult.FAILED)
+                            }
                         }
+                        ad.show(activity)
                     }
-                    ad.show(activity)
+                } finally {
+                    showingUnitId = null
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            android.util.Log.d("BackAdTrace", "showIfReady FAILED reason=EXCEPTION t=$t") // TEMP-LOG: remove before release
             dbg("showIfReady FAILED: $t")
             crash.recordNonFatal(t, "interstitial.show")
             AdShowResult.FAILED
@@ -362,33 +322,9 @@ class AdsRepositoryImpl @Inject constructor(
         if (BuildConfig.DEBUG) Log.d(DEBUG_TAG, message)
     }
 
-    /** Ready now, or (unless the last preload failed) wait up to [timeoutMs] for one in flight. */
-    private suspend fun awaitAvailable(timeoutMs: Long): Boolean {
-        if (InterstitialAdPreloader.isAdAvailable(unitId)) return true
-        if (lastPreloadFailed || timeoutMs <= 0) return false
-        return withTimeoutOrNull(timeoutMs) {
-            while (!InterstitialAdPreloader.isAdAvailable(unitId)) {
-                if (lastPreloadFailed) return@withTimeoutOrNull false
-                delay(POLL_MS)
-            }
-            true
-        } ?: false
-    }
-
     private companion object {
         const val TAG = "AdsRepository"
         const val DEBUG_TAG = "MeowAds"
-        const val POLL_MS = 100L
-
-        /** Interstitials expire ~1h after load; a cached one older than this is discarded and reloaded. */
-        const val AD_MAX_AGE_MS = 50 * 60_000L
-
-        /** Backoff before each reload attempt after a failure; max attempts = size. */
-        val RETRY_DELAYS_MS = longArrayOf(5_000L, 15_000L, 30_000L)
-
-        /** Min gap between trigger-driven restarts after retries gave up. */
-        const val TRIGGER_THROTTLE_MS = 10_000L
-
         /** Release placeholder IDs contain this (see app/build.gradle.kts). */
         const val PLACEHOLDER_MARK = "0000000000000000"
     }

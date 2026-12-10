@@ -144,6 +144,7 @@ fun WorldMap(
     bandHeight: Dp,
     onNodeClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onLockedNodeClick: () -> Unit = {},
     onWorldChange: (Int) -> Unit = {},
     jumpPill: @Composable BoxScope.(direction: () -> Int, onJump: () -> Unit) -> Unit = { _, _ -> },
 ) {
@@ -155,6 +156,7 @@ fun WorldMap(
                 bandTop = bandTop + EdgeGap,
                 bandHeight = height,
                 onNodeClick = onNodeClick,
+                onLockedNodeClick = onLockedNodeClick,
                 onWorldChange = onWorldChange,
                 jumpPill = jumpPill,
                 modifier = Modifier.fillMaxSize(),
@@ -169,6 +171,7 @@ private fun LoadedWorldMap(
     bandTop: Dp,
     bandHeight: Dp,
     onNodeClick: (Int) -> Unit,
+    onLockedNodeClick: () -> Unit,
     onWorldChange: (Int) -> Unit,
     jumpPill: @Composable BoxScope.(direction: () -> Int, onJump: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
@@ -278,6 +281,7 @@ private fun LoadedWorldMap(
                     shape = shape,
                     scale = ms,
                     onNodeClick = onNodeClick,
+                    onLockedNodeClick = onLockedNodeClick,
                 )
             }
         }
@@ -303,6 +307,7 @@ private fun TrailItem(
     shape: TrailShape,
     scale: Float,
     onNodeClick: (Int) -> Unit,
+    onLockedNodeClick: () -> Unit,
 ) {
     Box(Modifier.width(ItemW * scale).fillMaxHeight()) {
         val centerY = shape.midY + Slack - shape.amp * waveSign(index)
@@ -331,6 +336,7 @@ private fun TrailItem(
             onClick = { onNodeClick(level) },
             modifier = Modifier.align(Alignment.TopCenter).offset(y = centerY - nodeCellHeight(scale) / 2),
             sizeScale = scale,
+            onLockedClick = onLockedNodeClick,
         )
     }
 }

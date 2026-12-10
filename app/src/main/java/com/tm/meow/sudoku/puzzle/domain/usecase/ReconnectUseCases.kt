@@ -14,10 +14,10 @@ import kotlinx.coroutines.sync.Mutex
 /**
  * Late-online recovery: the app started (or lost the network) offline, so UMP consent / MobileAds init / Remote Config /
  * ad preloads were skipped or failed. When the network is back this redoes, in the canonical order and single-flight:
+ *  0. Remote Config fetch + activate FIRST (not consent-gated; the repo makes it idempotent). A late activation replaces
+ *     the repository snapshot, so live consumers (AdPolicySource) apply it to the next decision (see RemoteConfigRepository);
  *  1. UMP consent gather, only if the earlier one never completed an info update ([AdSessionTracker.consentGatherPending]);
  *  2. ads SDK init, only if consent allows and the SDK is not up (repo init is mutex-guarded + idempotent; adapters init inside it);
- *  3. Remote Config fetch + activate (not consent-gated; the repo makes it idempotent). A late activation replaces
- *     the repository snapshot, so live consumers (AdPolicySource) apply it to the next decision (see RemoteConfigRepository);
  *  4. [preloadAds] (interstitial + app-open; each use case keeps its own consent / Remove Ads / offline / kill-switch gates).
  * Native slots and the rewarded surface are state-driven (they collect connectivity / consent / SDK init) and need no kick here.
  * Does nothing before the startup gather finished (the splash owns that), while the UMP form is up, or when offline.
@@ -48,6 +48,8 @@ class RecoverAfterReconnect(
         if (!connectivity.isOnline.value || !startupSettled) return false
         if (!lock.tryLock()) return false // single-flight: a pass is already running
         try {
+            // Remote Config is not consent-gated (Rule 1): fetch first, never behind the UMP gather.
+            safely { refreshRemoteConfig() }
             if (tracker.consentGatherPending) {
                 logger.log("reconnect: re-gather consent")
                 safely { consent.gatherConsent() }
@@ -56,7 +58,6 @@ class RecoverAfterReconnect(
                 logger.log("reconnect: init ads sdk")
                 safely { ads.initialize() }
             }
-            safely { refreshRemoteConfig() }
             if (consent.state.value.canRequestAds && ads.isSdkInitialized) {
                 safely { preloadAds() }
             }

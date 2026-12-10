@@ -2,40 +2,39 @@ package com.tm.meow.sudoku.puzzle.domain.ads
 
 import com.tm.meow.sudoku.puzzle.domain.billing.AdsRemovedRepository
 import com.tm.meow.sudoku.puzzle.domain.billing.NoAdsRemoved
-import com.tm.meow.sudoku.puzzle.domain.time.TimeProvider
 import com.tm.meow.sudoku.puzzle.domain.usecase.AdPlacement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * App-scoped holder (one per process) for ONE preloaded native ad per game placement, so the game screen binds instantly.
- * Pure Kotlin; the SDK is behind [NativeAdHandle]. Policy gates (consent, Remove Ads, switches, ad-free level, offline) live in the
+ * App-scoped holder (one per process) for ONE preloaded native ad per game placement AND size, so the game screen binds instantly.
+ * Pure Kotlin; the SDK is behind [NativeAdHandle]. Policy gates (consent, Remove Ads, switches, offline) live in the
  * use cases that call [preload]; this class only owns lifetime:
- *  - an entry older than [maxAgeMs] is destroyed on [take] / [preload] (native ads expire after ~1 h);
+ *  - the key is (placement, [NativeAdSize]): an ad held for one size is never handed to a slot of another size (a size change
+ *    destroys the stale entry on the next [preload] / [take]);
+ *  - no age expiry (removed on purpose): a held ad is handed over whatever its age;
  *  - [take] hands the ad over (caller owns + destroys it) and removes it: an ad is never bound twice;
  *  - preloads run one at a time ([loadMutex]) so the shared native unit never has two cache loads in flight;
- *  - a failed preload is not retried within [retryAfterFailMs];
+ *  - a failed preload is retried ONCE after [retryDelayMs], then it stops until the next [preload] call (screen entry);
  *  - Remove Ads (or [clear]) destroys every held ad and drops in-flight results.
  */
 class GameNativeAdCache(
-    private val time: TimeProvider,
     private val scope: CoroutineScope,
     adsRemoved: AdsRemovedRepository = NoAdsRemoved,
-    private val maxAgeMs: Long = MAX_AD_AGE_MS,
-    private val retryAfterFailMs: Long = RETRY_AFTER_FAIL_MS,
+    private val retryDelayMs: Long = RETRY_DELAY_MS,
 ) {
-    private class Entry(val handle: NativeAdHandle, val loadedAtMs: Long)
+    private data class Key(val placement: AdPlacement, val size: NativeAdSize)
 
     private val lock = Any()
-    private val entries = HashMap<AdPlacement, Entry>()
-    private val inFlight = HashMap<AdPlacement, Job>()
-    private val failedAtMs = HashMap<AdPlacement, Long>()
+    private val entries = HashMap<Key, NativeAdHandle>()
+    private val inFlight = HashMap<Key, Job>()
     private val loadMutex = Mutex()
     private var generation = 0
 
@@ -44,72 +43,86 @@ class GameNativeAdCache(
         scope.launch { adsRemoved.adsRemoved.collect { removed -> if (removed) clear() } }
     }
 
-    private fun isExpired(entry: Entry): Boolean = time.monotonicMillis() - entry.loadedAtMs >= maxAgeMs
-
-    /** Fresh ad for [placement] or null. Removes it from the cache; an expired one is destroyed. */
-    fun take(placement: AdPlacement): NativeAdHandle? = synchronized(lock) {
-        val entry = entries.remove(placement) ?: return@synchronized null
-        if (isExpired(entry)) {
-            entry.handle.destroy()
-            null
-        } else {
-            entry.handle
+    /** Held ad for ([placement], [size]) or null. Removes it from the cache (the caller owns + destroys it). A held ad of another size is destroyed. */
+    fun take(placement: AdPlacement, size: NativeAdSize = DEFAULT_SIZE): NativeAdHandle? {
+        val (hit, stale) = synchronized(lock) {
+            val key = Key(placement, size)
+            val hit = entries.remove(key)
+            hit to removeOtherSizes(placement, size)
         }
+        stale.forEach { it.destroy() }
+        return hit
     }
 
-    /** Suspends until the in-flight preload for [placement] (if any) finishes. Returns at once when none. */
-    suspend fun awaitPreload(placement: AdPlacement) {
-        val job = synchronized(lock) { inFlight[placement] }
+    /** Suspends until the in-flight preload for ([placement], [size]) (if any) finishes. Returns at once when none. */
+    suspend fun awaitPreload(placement: AdPlacement, size: NativeAdSize = DEFAULT_SIZE) {
+        val job = synchronized(lock) { inFlight[Key(placement, size)] }
         job?.join()
     }
 
     /**
-     * Start loading an ad for [placement] via [load] unless: a fresh one is held, one is already loading, or a preload failed
-     * within the throttle window. [load] must apply its own gates and return null when gated / no fill. Never throws.
+     * Start loading an ad for ([placement], [size]) via [load] unless one is held or one is already loading. A failed load is
+     * retried once after [retryDelayMs] (inside the same job). [load] must apply its own gates and return null when gated / no fill.
+     * Held ads of the same placement but another size are destroyed first. Never throws.
      */
-    fun preload(placement: AdPlacement, load: suspend () -> NativeAdHandle?) {
+    fun preload(placement: AdPlacement, size: NativeAdSize = DEFAULT_SIZE, load: suspend () -> NativeAdHandle?) {
+        val key = Key(placement, size)
+        var stale: List<NativeAdHandle> = emptyList()
         val job = synchronized(lock) {
-            val held = entries[placement]
-            if (held != null) {
-                if (!isExpired(held)) return@synchronized null
-                entries.remove(placement)
-                held.handle.destroy()
-            }
-            if (inFlight[placement]?.isActive == true) return@synchronized null
-            val failedAt = failedAtMs[placement]
-            if (failedAt != null && time.monotonicMillis() - failedAt < retryAfterFailMs) return@synchronized null
+            stale = removeOtherSizes(placement, size)
+            if (entries[key] != null) return@synchronized null
+            if (inFlight[key]?.isActive == true) return@synchronized null
             val gen = generation
-            scope.launch(start = CoroutineStart.LAZY) { run(placement, gen, load) }.also { inFlight[placement] = it }
+            scope.launch(start = CoroutineStart.LAZY) { run(key, gen, load) }.also { inFlight[key] = it }
         }
+        stale.forEach { it.destroy() }
         job?.start() // outside the lock: an immediate dispatcher runs the body inline
     }
 
-    private suspend fun run(placement: AdPlacement, gen: Int, load: suspend () -> NativeAdHandle?) {
+    /** Caller holds [lock]. Removes + returns held ads of [placement] whose size differs from [keep]. */
+    private fun removeOtherSizes(placement: AdPlacement, keep: NativeAdSize): List<NativeAdHandle> {
+        val out = ArrayList<NativeAdHandle>(0)
+        val it = entries.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (e.key.placement == placement && e.key.size != keep) {
+                out += e.value
+                it.remove()
+            }
+        }
+        return out
+    }
+
+    private suspend fun run(key: Key, gen: Int, load: suspend () -> NativeAdHandle?) {
         val self = currentCoroutineContext()[Job]
         try {
-            val handle = try {
+            suspend fun attempt(): NativeAdHandle? = try {
                 loadMutex.withLock { load() }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
                 null
             }
-            store(placement, gen, handle)
+            var handle = attempt()
+            if (handle == null) {
+                delay(retryDelayMs) // single retry; the mutex is free meanwhile
+                handle = attempt()
+            }
+            store(key, gen, handle)
         } finally {
-            synchronized(lock) { if (inFlight[placement] === self) inFlight.remove(placement) }
+            synchronized(lock) { if (inFlight[key] === self) inFlight.remove(key) }
         }
     }
 
-    private fun store(placement: AdPlacement, gen: Int, handle: NativeAdHandle?) {
+    private fun store(key: Key, gen: Int, handle: NativeAdHandle?) {
         var stale: NativeAdHandle? = null
         synchronized(lock) {
             if (handle == null) {
-                failedAtMs[placement] = time.monotonicMillis()
+                // both attempts failed: nothing stored, the next preload() call (screen entry) tries again
             } else if (gen != generation) {
                 stale = handle // cleared (Remove Ads) while loading
             } else {
-                failedAtMs.remove(placement)
-                stale = entries.put(placement, Entry(handle, time.monotonicMillis()))?.handle
+                stale = entries.put(key, handle)
             }
         }
         stale?.destroy()
@@ -123,16 +136,17 @@ class GameNativeAdCache(
             val l = inFlight.values.toList()
             entries.clear()
             inFlight.clear()
-            failedAtMs.clear()
             h to l
         }
         loading.forEach { it.cancel() }
-        held.forEach { it.handle.destroy() }
+        held.forEach { it.destroy() }
     }
 
     companion object {
-        /** Native ads expire after 1 hour; drop a little earlier. */
-        const val MAX_AD_AGE_MS = 55 * 60 * 1000L
-        const val RETRY_AFTER_FAIL_MS = 60_000L
+        /** Delay before the single retry of a failed preload. */
+        const val RETRY_DELAY_MS = 2_000L
+
+        /** Key size when a caller does not pass one (tests / legacy call sites). Production call sites always pass the RC size. */
+        private val DEFAULT_SIZE = NativeAdSize.SMALL
     }
 }

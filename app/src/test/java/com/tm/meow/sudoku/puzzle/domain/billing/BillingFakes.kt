@@ -76,13 +76,12 @@ class FakePurchaseGrants : PurchaseGrantRepository {
     fun count(booster: Booster): Int = stock[booster] ?: 0
 }
 
-/** [AdsRemovedRepository] with the real expiry rules over an in-memory entitlement. */
+/** [AdsRemovedRepository] with the real rules over an in-memory entitlement. */
 class FakeAdsRemovedRepository(
     initial: Entitlement = Entitlement.NONE,
-    private val nowMs: () -> Long = { 1_000L },
 ) : AdsRemovedRepository {
     private val entitlementState = MutableStateFlow(initial)
-    private val adsRemovedState = MutableStateFlow(EntitlementPolicy.isAdsRemoved(initial, nowMs()))
+    private val adsRemovedState = MutableStateFlow(EntitlementPolicy.isAdsRemoved(initial))
 
     override val entitlement: StateFlow<Entitlement> = entitlementState
     override val adsRemoved: StateFlow<Boolean> = adsRemovedState
@@ -92,7 +91,7 @@ class FakeAdsRemovedRepository(
     override suspend fun apply(entitlement: Entitlement) {
         applyCalls++
         entitlementState.value = entitlement
-        adsRemovedState.value = EntitlementPolicy.isAdsRemoved(entitlement, nowMs())
+        adsRemovedState.value = EntitlementPolicy.isAdsRemoved(entitlement)
     }
 }
 

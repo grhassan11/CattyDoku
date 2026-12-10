@@ -28,16 +28,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
+import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSize
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSlotState
 import com.tm.meow.sudoku.puzzle.domain.ads.RewardedLoadState
 import com.tm.meow.sudoku.puzzle.domain.model.Booster
@@ -51,13 +55,56 @@ import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.entry.labelRes
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
-private val ContentMaxWidth = 480.dp
+private val ContentMaxWidth = 600.dp
 
 /** Digits start this long after their cell along the intro wave (see [SudokuBoard]). */
 internal const val SUDOKU_DIGIT_LAG_MS = 150f
 
-/** Gap kept between the number pad and the native ad slot (AdMob accidental-click policy). Same as the Levels screen. */
-private val NATIVE_AD_CLEARANCE = 48.dp
+/** Minimum gap between every block AND between the number pad and the native ad slot (AdMob accidental-click policy: >= 8dp; slot also has inner padding). */
+private val MIN_GAP = 10.dp
+
+/** Side padding for top bar / stats / tools / pad; the board alone extends to [BOARD_SIDE_MARGIN] (near edge-to-edge). */
+private val SIDE_PAD = 8.dp
+private val BOARD_SIDE_MARGIN = 4.dp
+
+/** Number pad key height: base (board shrinks before it does) and the cap it may grow to with spare height. */
+private val PAD_KEY_BASE = 68.dp
+private val PAD_KEY_MAX = 76.dp
+
+/**
+ * Lays out exactly 5 children (top bar, stats, board, tools, pad) top-down with 5 EQUAL gaps: 4 between blocks + 1 between pad and the
+ * ad zone below. Order of claims: blocks at natural size, board = min(width, space left) square (shrinks first on small screens), spare
+ * height grows the pad keys up to [PAD_KEY_MAX], remainder is split into the 5 gaps (each >= [MIN_GAP]).
+ */
+@Composable
+private fun GameBlocks(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        val gapMin = MIN_GAP.roundToPx()
+        val padBase = PAD_KEY_BASE.roundToPx()
+        val padMax = PAD_KEY_MAX.roundToPx()
+        val inner = (w - 2 * SIDE_PAD.roundToPx()).coerceAtLeast(0)
+        val loose = Constraints(maxWidth = inner)
+        val top = measurables[0].measure(loose)
+        val stats = measurables[1].measure(loose)
+        val tools = measurables[3].measure(loose)
+        val avail = h - top.height - stats.height - tools.height - padBase - 5 * gapMin
+        val side = minOf((w - 2 * BOARD_SIDE_MARGIN.roundToPx()).coerceAtLeast(0), avail).coerceAtLeast(0)
+        val spare = (avail - side).coerceAtLeast(0)
+        val padH = padBase + minOf(spare, padMax - padBase)
+        val gap = gapMin + (spare - (padH - padBase)) / 5
+        val board = measurables[2].measure(Constraints.fixed(side, side))
+        val pad = measurables[4].measure(Constraints(maxWidth = inner, minHeight = padH, maxHeight = padH))
+        layout(w, h) {
+            var y = 0
+            for (p in listOf(top, stats, board, tools, pad)) {
+                p.placeRelative((w - p.width) / 2, y)
+                y += p.height + gap
+            }
+        }
+    }
+}
 
 /**
  * Sudoku game screen. Stateless: state + lambdas only ([SudokuGameRoute] owns the ViewModel).
@@ -99,6 +146,9 @@ fun SudokuGameScreen(
     /** Puzzle solved screen sticky bottom native (remote `sudoku_game_completed_native_ad_show`): slot reserved + its content. */
     completeNativeReserved: Boolean = false,
     completeNativeSlot: NativeAdSlotState = NativeAdSlotState.Hidden,
+    /** RC slot sizes (xsmall / small native or adaptive banner) of the game slot and the Puzzle solved slot. */
+    nativeSize: NativeAdSize = NativeAdSize.XSMALL,
+    completeNativeSize: NativeAdSize = NativeAdSize.SMALL,
 ) {
     BackHandler(onBack = onBack)
     val theme = remember(state.tier) { sudokuTierTheme(state.tier) }
@@ -114,7 +164,7 @@ fun SudokuGameScreen(
     Box(
         modifier
             .fillMaxSize()
-            .background(GameColors.ScreenBackground),
+            .background(Brush.verticalGradient(listOf(theme.backgroundTop, theme.backgroundBottom))),
         contentAlignment = Alignment.TopCenter,
     ) {
         // Outer column owns the insets: native slot (full width) sits at the bottom, ABOVE the navigation bar.
@@ -124,81 +174,72 @@ fun SudokuGameScreen(
             Modifier
                 .fillMaxHeight()
                 .widthIn(max = ContentMaxWidth)
-                // Policy: keep clear space between the number pad (accidental-tap zone) and the native ad.
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (nativeReserved) NATIVE_AD_CLEARANCE else 12.dp),
+                // Only side + top insets here; the pad-to-ad clearance is the last of the 5 equal gaps inside [GameBlocks].
+                // Side padding is applied inside [GameBlocks] (board gets a smaller margin than the other blocks).
+                .padding(top = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            // Leftover height (only exists when the board is width-bound: 4x4/6x6/tall phones) is spread between sections.
-            // The board's weight(1f, fill=false) claims its space first, so tight screens (9x9, small phones) get zero slack.
-            verticalArrangement = Arrangement.SpaceEvenly,
         ) {
             if (state.loading) {
-                SudokuTopBar(state.tier, state.n, onBack = onBack, onHelp = {}, onRestart = {})
+                Box(Modifier.fillMaxWidth().padding(horizontal = SIDE_PAD)) {
+                    SudokuTopBar(state.tier, state.n, onBack = onBack, onHelp = {}, onRestart = {})
+                }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = theme.accentStrong)
                 }
             } else {
-                SudokuTopBar(state.tier, state.n, onBack = onBack, onHelp = onHelp, onRestart = onRestartClick)
-                Spacer(Modifier.height(4.dp))
-                SudokuStatsRow(
-                    score = state.score,
-                    timeText = timeText,
-                    paused = state.paused,
-                    canPause = state.paused || state.inputEnabled,
-                    hearts = state.hearts,
-                    maxHearts = state.maxHearts,
-                    onPauseToggle = onPauseToggle,
-                )
-                Spacer(Modifier.height(8.dp))
-                // fill=false: box wraps the board (no centring slack above/below it); leftover height is spread by the Column's SpaceEvenly.
-                BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    val side: Dp = minOf(maxWidth, maxHeight)
-                    if (state.paused) {
-                        PausePanel(onResume = onPauseToggle, modifier = Modifier.size(side))
-                    } else {
-                        SudokuBoard(
-                            cells = state.cells,
-                            n = state.n,
-                            boxRows = state.boxRows,
-                            boxCols = state.boxCols,
-                            selected = state.selected,
-                            inputEnabled = state.inputEnabled,
-                            onCellTap = onCellTap,
-                            size = side,
-                            intro = intro,
-                        )
+                GameBlocks(Modifier.weight(1f).fillMaxWidth()) {
+                    SudokuTopBar(state.tier, state.n, onBack = onBack, onHelp = onHelp, onRestart = onRestartClick)
+                    SudokuStatsRow(
+                        score = state.score,
+                        timeText = timeText,
+                        paused = state.paused,
+                        canPause = state.paused || state.inputEnabled,
+                        hearts = state.hearts,
+                        maxHearts = state.maxHearts,
+                        onPauseToggle = onPauseToggle,
+                    )
+                    // Board gets an exact square (side) from GameBlocks.
+                    BoxWithConstraints(Modifier, contentAlignment = Alignment.Center) {
+                        val side: Dp = minOf(maxWidth, maxHeight)
+                        if (state.paused) {
+                            PausePanel(onResume = onPauseToggle, modifier = Modifier.size(side))
+                        } else {
+                            SudokuBoard(
+                                cells = state.cells,
+                                n = state.n,
+                                boxRows = state.boxRows,
+                                boxCols = state.boxCols,
+                                selected = state.selected,
+                                inputEnabled = state.inputEnabled,
+                                onCellTap = onCellTap,
+                                size = side,
+                                intro = intro,
+                            )
+                        }
                     }
+                    SudokuActionRow(
+                        inputEnabled = state.inputEnabled,
+                        canUndo = state.canUndo,
+                        canErase = state.canErase,
+                        notesMode = state.notesMode,
+                        hintCharges = state.hintCharges,
+                        onUndo = onUndo,
+                        onToggleNotes = onToggleNotes,
+                        onErase = onErase,
+                        onHint = onHint,
+                    )
+                    SudokuNumberPad(state.padKeys, state.inputEnabled, onDigit)
                 }
-                Spacer(Modifier.height(10.dp))
-                SudokuActionRow(
-                    inputEnabled = state.inputEnabled,
-                    canUndo = state.canUndo,
-                    canErase = state.canErase,
-                    notesMode = state.notesMode,
-                    hintCharges = state.hintCharges,
-                    onUndo = onUndo,
-                    onToggleNotes = onToggleNotes,
-                    onErase = onErase,
-                    onHint = onHint,
-                )
-                Spacer(Modifier.height(12.dp))
-                SudokuNumberPad(state.padKeys, state.inputEnabled, onDigit)
             }
         }
         }
-        if (nativeReserved) GameNativeAdSlot(nativeSlot)
+        if (nativeReserved) GameNativeAdSlot(nativeSlot, nativeSize)
         }
-
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .systemBarsPadding()
-                .padding(top = 16.dp, start = 16.dp, end = 16.dp),
-        )
 
         when (val dialog = state.dialog) {
             SudokuDialogUi.None -> Unit
             SudokuDialogUi.ConfirmRestart -> SudokuRestartDialog(
+                tier = state.tier,
                 tierName = stringResource(state.tier.labelRes()),
                 onConfirm = onConfirmRestart,
                 onDismiss = onDismissDialog,
@@ -221,6 +262,7 @@ fun SudokuGameScreen(
                     onDone = onWinDone,
                     nativeReserved = completeNativeReserved,
                     nativeSlot = completeNativeSlot,
+                    nativeSize = completeNativeSize,
                 )
             } else {
                 Unit
@@ -235,6 +277,14 @@ fun SudokuGameScreen(
                 onRetryRewardedLoad = onRetryRewardedLoad,
             )
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .systemBarsPadding()
+                .padding(top = 16.dp, start = 16.dp, end = 16.dp),
+        )
     }
     }
 }

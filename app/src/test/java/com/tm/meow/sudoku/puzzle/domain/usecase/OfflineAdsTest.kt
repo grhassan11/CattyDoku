@@ -6,7 +6,6 @@ import com.tm.meow.sudoku.puzzle.domain.ads.AdSessionTracker
 import com.tm.meow.sudoku.puzzle.domain.ads.AdSkipReason
 import com.tm.meow.sudoku.puzzle.domain.ads.AdTrigger
 import com.tm.meow.sudoku.puzzle.domain.ads.AdsSdkStatus
-import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenConfig
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenContext
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenDecision
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenPolicy
@@ -73,7 +72,7 @@ class OfflineAdsTest {
     // ------------------------------------------------------------------ pure policies
 
     private fun interstitialCtx(online: Boolean) = InterstitialContext(
-        trigger = AdTrigger.LEVEL_WON_CONTINUE, canRequestAds = true, level = 20, lastInterstitialLevel = 0, online = online,
+        trigger = AdTrigger.LEVEL_WON_CONTINUE, canRequestAds = true, level = 20, online = online,
     )
 
     @Test
@@ -98,9 +97,8 @@ class OfflineAdsTest {
 
     @Test
     fun appOpenSkipsOffline() {
-        val cfg = AppOpenConfig()
-        assertEquals(AppOpenDecision.Skip(AppOpenSkipReason.OFFLINE), AppOpenPolicy.decide(appOpenCtx(false), cfg))
-        assertTrue(AppOpenPolicy.decide(appOpenCtx(true), cfg) != AppOpenDecision.Skip(AppOpenSkipReason.OFFLINE))
+        assertEquals(AppOpenDecision.Skip(AppOpenSkipReason.OFFLINE), AppOpenPolicy.decide(appOpenCtx(false)))
+        assertTrue(AppOpenPolicy.decide(appOpenCtx(true)) != AppOpenDecision.Skip(AppOpenSkipReason.OFFLINE))
     }
 
     // ------------------------------------------------------------------ use cases

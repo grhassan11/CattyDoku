@@ -4,15 +4,6 @@ package com.tm.meow.sudoku.puzzle.domain.ads
  * App-open config. Lifecycle path: cold start never shows, only a return from background. Splash path ([AppOpenContext.fromSplash]) is the single cold-start show.
  * No discretionary gates (level, interval, background time, session cap): only technical / legal necessities.
  */
-data class AppOpenConfig(
-    /** Loaded app-open ads expire after 4 hours (Google). Older = discard + reload, never show. */
-    val adExpiryMs: Long = DEFAULT_AD_EXPIRY_MS,
-) {
-    companion object {
-        const val DEFAULT_AD_EXPIRY_MS = 4 * 60 * 60 * 1000L
-    }
-}
-
 enum class AppOpenSkipReason {
     NO_CONSENT,
     SDK_NOT_READY,
@@ -26,7 +17,6 @@ enum class AppOpenSkipReason {
     CONSENT_FORM_SHOWING,
 
     NO_AD,
-    AD_EXPIRED,
 
     /** Player bought Remove Ads (monthly active or forever). */
     ADS_REMOVED,
@@ -77,7 +67,7 @@ data class AppOpenContext(
 /** Pure show/skip decision. */
 object AppOpenPolicy {
 
-    fun decide(ctx: AppOpenContext, config: AppOpenConfig = AppOpenConfig()): AppOpenDecision {
+    fun decide(ctx: AppOpenContext): AppOpenDecision {
         fun skip(r: AppOpenSkipReason) = AppOpenDecision.Skip(r)
 
         if (AdFreePolicy.isSuppressedByPurchase(AdFormat.APP_OPEN, ctx.adsRemoved)) return skip(AppOpenSkipReason.ADS_REMOVED)
@@ -90,8 +80,7 @@ object AppOpenPolicy {
         if (!ctx.sdkInitialized) return skip(AppOpenSkipReason.SDK_NOT_READY)
         if (ctx.fullScreenAdShowing) return skip(AppOpenSkipReason.AD_SHOWING)
         if (ctx.consentFormShowing) return skip(AppOpenSkipReason.CONSENT_FORM_SHOWING)
-        val age = ctx.adAgeMs ?: return skip(AppOpenSkipReason.NO_AD)
-        if (age >= config.adExpiryMs) return skip(AppOpenSkipReason.AD_EXPIRED)
+        ctx.adAgeMs ?: return skip(AppOpenSkipReason.NO_AD)
         return AppOpenDecision.Show
     }
 }

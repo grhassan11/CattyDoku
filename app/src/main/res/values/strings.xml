@@ -316,6 +316,8 @@
     <string name="lose_message">The cats are still hiding. Give it another go!</string>
     <string name="lose_retry">Restart</string>
     <string name="lose_watch_ad">Watch Ad to Continue</string>
+    <string name="lose_loading_ad">Loading ad…</string>
+    <string name="rewarded_loading_title">Warming Up your rewards</string>
     <string name="lose_home">Home</string>
     <string name="lose_fish_bone_description">A sad crying cat: out of lives</string>
     <string name="lose_watch_ad_description">Watch an ad to get one more life and keep playing</string>
@@ -447,6 +449,7 @@
     <string name="world_node_done">Level %1$d, completed, %2$d of 3 stars. Tap for details</string>
     <string name="world_node_current">Level %1$d, current level. Tap for details</string>
     <string name="world_node_locked">Level %1$d, locked</string>
+    <string name="world_node_locked_toast">Clear the previous levels to unlock</string>
     <string name="world_tail_title">Beat the levels to unlock new Worlds</string>
     <string name="world_tail_description">Beat the levels to unlock new Worlds</string>
     <string name="home_node_play_tag">Play</string>
@@ -577,17 +580,14 @@
     <string name="sudoku_tut_trick_digit">Found it — nothing blocks this cell.\nTap %1$d!</string>
     <string name="sudoku_tut_intro_title_1">Ready for your first Sudoku lesson?</string>
     <string name="sudoku_tut_intro_body_1">Learn the 3 rules by playing — it only takes a minute!</string>
-    <string name="sudoku_tut_intro_title_2">Ready for real solving tricks?</string>
-    <string name="sudoku_tut_intro_body_2">Learn how the pros find numbers — no guessing needed!</string>
     <string name="sudoku_tut_start_lesson">Start Lesson</string>
     <string name="sudoku_tut_skip_all">I Know How to Play Sudoku</string>
-    <string name="sudoku_tut_skip_tricks">Skip the Tricks</string>
     <string name="sudoku_tut_done_title_1">Lesson Complete!</string>
     <string name="sudoku_tut_done_body_1">You know all 3 rules:\n✓ 1–%1$d in every row\n✓ 1–%1$d in every column\n✓ 1–%1$d in every block</string>
     <string name="sudoku_tut_done_title_2">You\'ve Mastered the Tricks!</string>
     <string name="sudoku_tut_done_body_2">✓ Last Remaining Cell\n✓ Cross-Hatching\n\nUse them to solve without guessing. Happy solving!</string>
     <string name="sudoku_tut_next_tricks">Next: Solving Tricks</string>
-    <string name="sudoku_tut_start_playing">Start Playing!</string>
+    <string name="sudoku_tut_start_playing">Play Now</string>
 
     <!-- Game feel: streak / region praise + combo chip -->
     <string name="praise_nice">Nice!</string>

@@ -6,13 +6,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuTier
-import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.entry.dotColor
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.entry.buttonFace
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.entry.buttonLip
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.entry.cardColor
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.entry.tileColor
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
 /**
  * Per-tier accent colours of the Sudoku game screen: background tint, board highlights, number pad and header accents.
  * Board face, digits, givens, notes, error red, cards and dialogs are not part of it (they stay neutral). Light only.
- * [Default] is the pre-tier look (flat cream, orange accents) and is what the tutorial uses.
+ * [Default] is the pre-tier look (flat cream, orange accents), the CompositionLocal fallback. The tutorial uses the blue
+ * MEDIUM tier theme (`sudokuTierTheme(SudokuTier.MEDIUM)`) for every lesson.
  */
 @Immutable
 data class SudokuTierTheme(
@@ -62,20 +66,27 @@ private val INK = Color(0xFF2B1B1F)
 /** Extreme's base is the same red as the error colour, so its highlight tints use a mauve instead (red digits stay distinct). */
 private val ExtremeFillBase = Color(0xFFB5649A)
 
-/** Single tier to theme mapping. Base colour = the entry screen tier dot. */
+/** Single tier to theme mapping. Same palette as the entry-screen tier card: base = PLAY button face, surfaces = card / tile pastels. */
 fun sudokuTierTheme(tier: SudokuTier): SudokuTierTheme {
-    val base = tier.dotColor()
+    val base = tier.buttonFace()
     val fillBase = if (tier == SudokuTier.EXTREME) ExtremeFillBase else base
-    return deriveSudokuTierTheme(base, fillBase)
+    return deriveSudokuTierTheme(base, fillBase, card = tier.cardColor(), tile = tier.tileColor(), lip = tier.buttonLip())
 }
 
-internal fun deriveSudokuTierTheme(base: Color, fillBase: Color = base): SudokuTierTheme {
-    val strong = lerp(base, INK, 0.55f)
+internal fun deriveSudokuTierTheme(
+    base: Color,
+    fillBase: Color = base,
+    card: Color = lerp(GameColors.ScreenBackground, base, 0.18f),
+    tile: Color = lerp(GameColors.Card, base, 0.10f),
+    lip: Color = lerp(base, INK, 0.55f),
+): SudokuTierTheme {
+    // Button lip darkened further: accentStrong is also used as text (active Notes label) on the pastel bg, amber lip alone fails contrast.
+    val strong = lerp(lip, INK, 0.45f)
     val hue = hueOf(base)
     val ink = Color.hsl(hue, 0.45f, 0.24f)
     return SudokuTierTheme(
-        backgroundTop = lerp(GameColors.ScreenBackground, base, 0.18f),
-        backgroundBottom = lerp(GameColors.ScreenBackground, base, 0.06f),
+        backgroundTop = card,
+        backgroundBottom = lerp(GameColors.ScreenBackground, card, 0.5f),
         accent = base,
         accentStrong = strong,
         title = ink,
@@ -87,7 +98,7 @@ internal fun deriveSudokuTierTheme(base: Color, fillBase: Color = base): SudokuT
         selectedFill = fillBase.copy(alpha = 0.30f),
         selectRing = strong,
         unitFlash = fillBase,
-        padFill = lerp(GameColors.Card, fillBase, 0.10f),
+        padFill = lerp(GameColors.Card, tile, 0.55f),
         padBorder = base.copy(alpha = 0.75f),
         padBorderWidthDp = 1.5f,
     )

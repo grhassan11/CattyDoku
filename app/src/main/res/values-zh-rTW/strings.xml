@@ -287,6 +287,8 @@
     <string name="lose_message">貓咪們還躲著呢。再試一次吧！</string>
     <string name="lose_retry">重新開始</string>
     <string name="lose_watch_ad">觀看廣告繼續</string>
+    <string name="lose_loading_ad">廣告載入中…</string>
+    <string name="rewarded_loading_title">正在準備你的獎勵</string>
     <string name="lose_home">首頁</string>
     <string name="lose_fish_bone_description">一隻哭泣的傷心貓：生命用完了</string>
     <string name="lose_watch_ad_description">觀看廣告可多一條生命並繼續遊玩</string>
@@ -412,6 +414,7 @@
     <string name="world_node_done">第%1$d關，已完成，3顆星中的%2$d顆。點選查看詳情</string>
     <string name="world_node_current">第%1$d關，目前關卡。點選查看詳情</string>
     <string name="world_node_locked">第%1$d關，未解鎖</string>
+    <string name="world_node_locked_toast">通關前面的關卡即可解鎖</string>
     <string name="world_tail_title">通過關卡以解鎖新世界</string>
     <string name="world_tail_description">通過關卡以解鎖新世界</string>
     <string name="home_node_play_tag">開始</string>
@@ -537,17 +540,14 @@
     <string name="sudoku_tut_trick_digit">找到了 — 沒有任何東西擋住這個格子。\n點選%1$d！</string>
     <string name="sudoku_tut_intro_title_1">準備好上第一堂數獨課了嗎？</string>
     <string name="sudoku_tut_intro_body_1">邊玩邊學3條規則 — 只要一分鐘！</string>
-    <string name="sudoku_tut_intro_title_2">準備好學真正的解題技巧了嗎？</string>
-    <string name="sudoku_tut_intro_body_2">學會高手如何找出數字 — 完全不用猜！</string>
     <string name="sudoku_tut_start_lesson">開始上課</string>
     <string name="sudoku_tut_skip_all">我已經會玩數獨</string>
-    <string name="sudoku_tut_skip_tricks">略過技巧</string>
     <string name="sudoku_tut_done_title_1">課程完成！</string>
     <string name="sudoku_tut_done_body_1">你已掌握全部3條規則：\n✓ 每一列都有1–%1$d\n✓ 每一欄都有1–%1$d\n✓ 每個宮都有1–%1$d</string>
     <string name="sudoku_tut_done_title_2">你已精通解題技巧！</string>
     <string name="sudoku_tut_done_body_2">✓ 唯一剩餘格\n✓ 交叉排除\n\n用它們不用猜就能解題。解題愉快！</string>
     <string name="sudoku_tut_next_tricks">下一課：解題技巧</string>
-    <string name="sudoku_tut_start_playing">開始玩！</string>
+    <string name="sudoku_tut_start_playing">立即遊玩</string>
 
     <!-- Game feel: streak / region praise + combo chip -->
     <string name="praise_nice">不錯！</string>

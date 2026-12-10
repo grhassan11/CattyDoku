@@ -291,6 +291,8 @@
     <string name="lose_message">De katten verstoppen zich nog steeds. Probeer het nog eens!</string>
     <string name="lose_retry">Opnieuw starten</string>
     <string name="lose_watch_ad">Bekijk advertentie om door te gaan</string>
+    <string name="lose_loading_ad">Advertentie laden…</string>
+    <string name="rewarded_loading_title">Je beloningen worden klaargezet</string>
     <string name="lose_home">Start</string>
     <string name="lose_fish_bone_description">Een verdrietige huilende kat: geen levens meer</string>
     <string name="lose_watch_ad_description">Bekijk een advertentie voor een extra leven en speel verder</string>
@@ -416,6 +418,7 @@
     <string name="world_node_done">Level %1$d, voltooid, %2$d van 3 sterren. Tik voor details</string>
     <string name="world_node_current">Level %1$d, huidig level. Tik voor details</string>
     <string name="world_node_locked">Level %1$d, vergrendeld</string>
+    <string name="world_node_locked_toast">Voltooi de vorige levels om te ontgrendelen</string>
     <string name="world_tail_title">Versla de levels om nieuwe werelden te ontgrendelen</string>
     <string name="world_tail_description">Versla de levels om nieuwe werelden te ontgrendelen</string>
     <string name="home_node_play_tag">Spelen</string>
@@ -542,17 +545,14 @@
     <string name="sudoku_tut_trick_digit">Gevonden — niets blokkeert dit vakje.\nTik op %1$d!</string>
     <string name="sudoku_tut_intro_title_1">Klaar voor je eerste sudokules?</string>
     <string name="sudoku_tut_intro_body_1">Leer de 3 regels al spelend — het duurt maar een minuutje!</string>
-    <string name="sudoku_tut_intro_title_2">Klaar voor echte oplostrucs?</string>
-    <string name="sudoku_tut_intro_body_2">Leer hoe de pro\'s cijfers vinden — gokken is niet nodig!</string>
     <string name="sudoku_tut_start_lesson">Les starten</string>
     <string name="sudoku_tut_skip_all">Ik weet hoe ik sudoku moet spelen</string>
-    <string name="sudoku_tut_skip_tricks">Trucs overslaan</string>
     <string name="sudoku_tut_done_title_1">Les voltooid!</string>
     <string name="sudoku_tut_done_body_1">Je kent alle 3 de regels:\n✓ 1–%1$d in elke rij\n✓ 1–%1$d in elke kolom\n✓ 1–%1$d in elk blok</string>
     <string name="sudoku_tut_done_title_2">Je beheerst de trucs!</string>
     <string name="sudoku_tut_done_body_2">✓ Laatst overgebleven vakje\n✓ Kruisarcering\n\nGebruik ze om zonder gokken op te lossen. Veel puzzelplezier!</string>
     <string name="sudoku_tut_next_tricks">Volgende: Oplostrucs</string>
-    <string name="sudoku_tut_start_playing">Begin met spelen!</string>
+    <string name="sudoku_tut_start_playing">Nu spelen</string>
 
     <!-- Game feel: streak / region praise + combo chip -->
     <string name="praise_nice">Mooi!</string>

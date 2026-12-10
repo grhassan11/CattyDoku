@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import com.tm.meow.sudoku.puzzle.ui.preload.cachedPainterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -200,7 +201,7 @@ private fun NavItem(
         Box(Modifier.fillMaxWidth().height(IconSize), contentAlignment = Alignment.Center) {
             val size = if (raised) HomeIconSize else iconSize
             Image(
-                painterResource(icon),
+                cachedPainterResource(icon),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 alpha = iconAlpha,

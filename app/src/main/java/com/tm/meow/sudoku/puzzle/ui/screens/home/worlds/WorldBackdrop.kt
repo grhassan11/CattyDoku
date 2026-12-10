@@ -4,15 +4,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.tm.meow.sudoku.puzzle.domain.model.WorldRules
+import com.tm.meow.sudoku.puzzle.ui.preload.cachedImageBitmap
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+/** White wash drawn over every world's backdrop (after the calm wash) to mute its colors. 0 = off, higher = fainter art. */
+private const val BG_FADE_ALPHA = 0.40f
 
 /**
  * Pan fraction (0..1) of world [world]'s backdrop for a viewport centred on fractional node [p] (node 0 = level 1):
@@ -25,11 +28,11 @@ internal fun worldPanFraction(p: Float, world: Int): Float =
  * One world's full-bleed scenery: the theme's square bitmap, scaled "cover" by height (width = height, wider than a
  * portrait screen) and panned horizontally by [pan] (0..1) across the spare width, then the flat [WorldTheme.calm]
  * wash so nodes / stars / trail stay readable. The bitmap is decoded once per resource (remember inside
- * [ImageBitmap.imageResource]); [pan] is read in the draw phase only, so scrolling never recomposes.
+ * [cachedImageBitmap]; pre-decoded off the main thread by AssetPreloader when warmed); [pan] is read in the draw phase only, so scrolling never recomposes.
  */
 @Composable
 internal fun WorldBackdrop(theme: WorldTheme, pan: () -> Float, modifier: Modifier = Modifier) {
-    val bitmap = ImageBitmap.imageResource(theme.bgRes)
+    val bitmap = cachedImageBitmap(theme.bgRes)
     val calm = theme.calm
     Box(
         modifier.drawBehind {
@@ -50,6 +53,7 @@ internal fun WorldBackdrop(theme: WorldTheme, pan: () -> Float, modifier: Modifi
                 filterQuality = FilterQuality.High,
             )
             drawRect(calm)
+            drawRect(Color.White.copy(alpha = BG_FADE_ALPHA))
         },
     )
 }

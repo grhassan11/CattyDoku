@@ -28,6 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.CircleButton
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.TopBarButtonSize
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -107,19 +109,13 @@ fun AboutScreen(
 private fun AboutTopBar(onBack: () -> Unit) {
     val backDescription = stringResource(R.string.settings_back)
     Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp)) {
-        Surface(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .size(48.dp)
-                .semantics { contentDescription = backDescription },
-            shape = CircleShape,
-            color = GameColors.Card,
-            shadowElevation = 2.dp,
-            onClick = onBack,
+        CircleButton(
+            backDescription,
+            onBack,
+            modifier = Modifier.align(Alignment.CenterStart),
+            size = TopBarButtonSize,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                IconImage(R.drawable.ic_back, size = 24.dp, tint = GameColors.Body)
-            }
+            IconImage(R.drawable.ic_back, size = 18.dp, tint = GameColors.Body)
         }
         Text(
             text = stringResource(R.string.about_title),

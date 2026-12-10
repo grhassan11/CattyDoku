@@ -24,10 +24,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tm.meow.sudoku.puzzle.R
+import com.tm.meow.sudoku.puzzle.domain.ads.InterstitialSlot
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSlotState
 import com.tm.meow.sudoku.puzzle.domain.usecase.AdPlacement
 import com.tm.meow.sudoku.puzzle.domain.model.Booster
 import com.tm.meow.sudoku.puzzle.ui.ads.AdsUiEvent
+import com.tm.meow.sudoku.puzzle.ui.ads.RewardedLoadingDialog
 import com.tm.meow.sudoku.puzzle.ui.ads.AdsViewModel
 import com.tm.meow.sudoku.puzzle.ui.components.LocalAudioController
 import com.tm.meow.sudoku.puzzle.ui.screens.game.HapticKind
@@ -86,16 +88,17 @@ fun SudokuGameRoute(
     }
 
     // Keep an interstitial loaded for the win / restart boundary (no level gate). Idempotent; re-kicks when consent / SDK state changes.
-    LaunchedEffect(surfaces, state.loading) { if (!state.loading) adsViewModel.preloadInterstitialAd(isSudoku = true) }
+    LaunchedEffect(surfaces, state.loading, state.tier) { if (!state.loading) adsViewModel.preloadInterstitialAd(InterstitialSlot.forTier(state.tier)) }
 
-    // Keep a rewarded ad ready while the hint stock is empty, the out-of-hints dialog is open or the game-over dialog is open.
+    // Keep a rewarded ad ready while the hint stock is empty or the out-of-hints dialog is open. Revive requests on tap, never earlier.
     val hintDialogOpen = state.dialog == SudokuDialogUi.HintNeeded
     val gameOverOpen = state.dialog is SudokuDialogUi.GameOver
-    LaunchedEffect(surfaces.sudokuBoosters, surfaces.sudokuRevive, state.hintCharges, hintDialogOpen, gameOverOpen, rewardedBusy) {
-        val want = (surfaces.sudokuBoosters && (state.hintCharges == 0 || hintDialogOpen)) ||
-            (surfaces.sudokuRevive && gameOverOpen)
+    LaunchedEffect(surfaces.sudokuBoosters, state.hintCharges, hintDialogOpen, rewardedBusy) {
+        val want = surfaces.sudokuBoosters && (state.hintCharges == 0 || hintDialogOpen)
         if (want && !state.loading) adsViewModel.preloadRewardedAd()
     }
+    // Game-over dialog closed: drop a pending revive load-then-show (a running ad is untouched).
+    LaunchedEffect(gameOverOpen) { if (!gameOverOpen) adsViewModel.cancelPendingRewarded() }
     // Hint rewarded turned off underneath the open dialog (consent revoked etc): close it.
     LaunchedEffect(surfaces.sudokuBoosters, hintDialogOpen) {
         if (!surfaces.sudokuBoosters && hintDialogOpen) viewModel.onHintDialog(false)
@@ -103,10 +106,10 @@ fun SudokuGameRoute(
 
     // Compact native slot (Sudoku placement, no level gate; driven by sudoku_game_native_ad_show): load when allowed, destroy when the surface turns off or on leave.
     // Slot shown whenever the RC switch is on (skeleton while offline / no consent / SDK not ready: no request then).
-    LaunchedEffect(surfaces.sudokuGameNativeSlot, surfaces.sudokuGameNative) {
+    LaunchedEffect(surfaces.sudokuGameNativeSlot, surfaces.sudokuGameNative, surfaces.sudokuGameNativeSize) {
         when {
             !surfaces.sudokuGameNativeSlot -> adsViewModel.releaseGameNative()
-            surfaces.sudokuGameNative -> adsViewModel.requestGameNative(AdPlacement.SUDOKU_GAME)
+            surfaces.sudokuGameNative -> adsViewModel.requestGameNative(AdPlacement.SUDOKU_GAME, surfaces.sudokuGameNativeSize)
             else -> adsViewModel.showGameNativeSkeleton()
         }
     }
@@ -121,14 +124,23 @@ fun SudokuGameRoute(
     // win time (the dialog is Won from the winning move, while the win interstitial may still be up); fresh per win; released on leave.
     val completeNative by adsViewModel.completeNative.collectAsStateWithLifecycle()
     val wonShown = state.dialog is SudokuDialogUi.Won
-    LaunchedEffect(surfaces.sudokuCompleteNative, state.loading) {
-        if (surfaces.sudokuCompleteNative && !state.loading) adsViewModel.preloadCompleteNative(AdPlacement.SUDOKU_COMPLETE)
+    LaunchedEffect(surfaces.sudokuCompleteNative, state.loading, surfaces.sudokuCompleteNativeSize) {
+        if (surfaces.sudokuCompleteNative && !state.loading) {
+            adsViewModel.preloadCompleteNative(AdPlacement.SUDOKU_COMPLETE, surfaces.sudokuCompleteNativeSize)
+        }
     }
     LaunchedEffect(wonShown) {
-        if (wonShown) adsViewModel.requestCompleteNative(AdPlacement.SUDOKU_COMPLETE) else adsViewModel.releaseCompleteNative()
+        if (wonShown) {
+            adsViewModel.requestCompleteNative(AdPlacement.SUDOKU_COMPLETE, surfaces.sudokuCompleteNativeSize)
+        } else {
+            adsViewModel.releaseCompleteNative()
+        }
     }
     // No native ad under dialogs (restart / win / game over / out of hints): slot stays reserved, ad view detaches. Pause does NOT affect it.
     val nativeVisible = state.dialog == SudokuDialogUi.None && !state.loading
+
+    val rewardedLoading by adsViewModel.rewardedLoading.collectAsStateWithLifecycle()
+    RewardedLoadingDialog(visible = rewardedLoading, onCancel = adsViewModel::cancelPendingRewarded)
 
     LaunchedEffect(adsViewModel) {
         adsViewModel.events.collect { event ->
@@ -223,5 +235,7 @@ fun SudokuGameRoute(
         nativeSlot = if (nativeVisible) gameNative else NativeAdSlotState.Hidden,
         completeNativeReserved = surfaces.sudokuCompleteNativeSlot,
         completeNativeSlot = completeNative,
+        nativeSize = surfaces.sudokuGameNativeSize,
+        completeNativeSize = surfaces.sudokuCompleteNativeSize,
     )
 }

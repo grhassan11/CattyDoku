@@ -8,6 +8,7 @@ import com.tm.meow.sudoku.puzzle.domain.network.ConnectivityObserver
 import com.tm.meow.sudoku.puzzle.domain.ads.AdDecision
 import com.tm.meow.sudoku.puzzle.domain.ads.AdFormat
 import com.tm.meow.sudoku.puzzle.domain.ads.AdFreePolicy
+import com.tm.meow.sudoku.puzzle.domain.ads.AdLoadState
 import com.tm.meow.sudoku.puzzle.domain.ads.AdLogger
 import com.tm.meow.sudoku.puzzle.domain.ads.AdPolicySource
 import com.tm.meow.sudoku.puzzle.domain.ads.NoopAdLogger
@@ -16,37 +17,33 @@ import com.tm.meow.sudoku.puzzle.domain.ads.AdShowResult
 import com.tm.meow.sudoku.puzzle.domain.ads.AdTrigger
 import com.tm.meow.sudoku.puzzle.domain.ads.AdsRepository
 import com.tm.meow.sudoku.puzzle.domain.ads.InterstitialContext
+import com.tm.meow.sudoku.puzzle.domain.ads.InterstitialSlot
 import com.tm.meow.sudoku.puzzle.domain.ads.InterstitialPolicy
 import com.tm.meow.sudoku.puzzle.domain.billing.AdsRemovedRepository
 import com.tm.meow.sudoku.puzzle.domain.billing.NoAdsRemoved
 import com.tm.meow.sudoku.puzzle.domain.consent.ConsentRepository
 import com.tm.meow.sudoku.puzzle.domain.consent.ConsentState
-import com.tm.meow.sudoku.puzzle.domain.repository.AppFlagsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 
 /**
- * Startup step: reset the persisted per-session ad counter (policy: sessionAdCount resets every process start),
- * gather consent (UMP), THEN initialise ads, only if consent allows. Order is the contract (consent before init).
+ * Startup step: gather consent (UMP), THEN initialise ads, only if consent allows. Order is the contract (consent before init).
  * Never throws: consent / ads problems must not block the app (fail open to "continue", ads stay off).
  */
 class GatherConsentAndInitAds(
     private val consent: ConsentRepository,
     private val ads: AdsRepository,
-    private val flags: AppFlagsRepository,
     private val tracker: AdSessionTracker? = null,
 ) {
     suspend operator fun invoke() {
         tracker?.startupGatherStarted = true
-        safely { flags.update { it.copy(sessionAdCount = 0) } }
         safely { consent.gatherConsent() }
         if (consent.state.value.canRequestAds) safely { ads.initialize() }
         tracker?.startupGatherFinished = true
     }
 
     /**
-     * Re-attempt SDK init after a failed / skipped first attempt. No UMP form, no sessionAdCount reset. No-op unless the
+     * Re-attempt SDK init after a failed / skipped first attempt. No UMP form. No-op unless the
      * startup gather finished, no form is on screen, consent allows ads and the SDK is not up. Repo init is mutex-guarded.
      */
     suspend fun retryInit() {
@@ -57,6 +54,11 @@ class GatherConsentAndInitAds(
     }
 }
 
+/** Interstitial preload state of [InterstitialSlot], for the one delayed retry after a failed load. */
+class ObserveInterstitialLoad(private val ads: AdsRepository) {
+    operator fun invoke(slot: InterstitialSlot): Flow<AdLoadState> = ads.interstitialLoadState(slot)
+}
+
 /** Re-try a failed / skipped SDK init (game screen entry). See [GatherConsentAndInitAds.retryInit]; no-op when not applicable. Never throws. */
 class RetryAdsInit(private val gather: GatherConsentAndInitAds) {
     suspend operator fun invoke() = safely { gather.retryInit() }
@@ -65,7 +67,7 @@ class RetryAdsInit(private val gather: GatherConsentAndInitAds) {
 /**
  * Fallback for a launch that skips the in-app splash: after process death the nav back stack is restored (e.g. Home / Game)
  * and the splash, which normally runs [GatherConsentAndInitAds], is not on it. Runs the same startup step (UMP consent, then
- * ads init, then the Remote Config fetch) unless it already started this process. Idempotent; never throws.
+ * ads init; the Remote Config fetch starts first and never waits for consent) unless it already started this process. Idempotent; never throws.
  * App Open needs only consent + SDK init (no start-flow gate).
  */
 class EnsureConsentAndAdsInit(
@@ -80,8 +82,9 @@ class EnsureConsentAndAdsInit(
             return false
         }
         tracker.startupGatherStarted = true // claim before the first suspension: no second caller can slip in
-        safely { gather() }
+        // Remote Config is not consent-gated (Rule 1): kick its fetch first (non-blocking), then run consent + ads init.
         safely { refreshRemoteConfig() }
+        safely { gather() }
         return true
     }
 }
@@ -119,9 +122,8 @@ class RecordSudokuWon(private val tracker: AdSessionTracker) {
 }
 
 /**
- * Keep an interstitial loaded for the next win / restart boundary. Idempotent, never throws.
- * [playerLevel] = Levels level on screen / progress (ad-free levels skip preload only when both Levels interstitials
- * (win, lose-retry) are off); null = Sudoku (no level gate).
+ * Keep the interstitial of [InterstitialSlot] loaded for the next win / restart boundary (only that slot stays loaded).
+ * `null` slot = re-kick the last requested slot (reconnect recovery). Idempotent, never throws.
  */
 class PreloadInterstitialAd(
     private val consent: ConsentRepository,
@@ -131,16 +133,12 @@ class PreloadInterstitialAd(
     private val logger: AdLogger = NoopAdLogger,
     private val connectivity: ConnectivityObserver = AlwaysOnline,
 ) {
-    operator fun invoke(playerLevel: Int?) {
+    operator fun invoke(slot: InterstitialSlot? = null) {
         try {
             val cfg = config.current()
             val why = when {
                 !cfg.anyInterstitialShow -> "all interstitial switches off"
                 AdFreePolicy.isSuppressedByPurchase(AdFormat.INTERSTITIAL, adsRemoved.adsRemoved.value) -> "ads removed"
-                // Levels win and lose-retry interstitials both ignore ad-free levels, so preload there whenever either is
-                // on; the level gate only still applies when neither Levels interstitial is on.
-                playerLevel != null && !cfg.levelsWinInterstitialShow && !cfg.levelsRestartInterstitialShow && !cfg.levelsBackInterstitialShow &&
-                    AdFreePolicy.isAdFree(playerLevel, cfg.adFreeThroughLevel) -> "ad-free level $playerLevel"
                 !connectivity.isOnline.value -> "offline"
                 !consent.state.value.canRequestAds -> "no consent"
                 !ads.isSdkInitialized -> "sdk not initialized"
@@ -150,7 +148,7 @@ class PreloadInterstitialAd(
                 logger.log("preload interstitial skipped: $why")
                 return
             }
-            ads.preloadInterstitial()
+            ads.preloadInterstitial(slot)
         } catch (t: Throwable) {
             // fail open
         }
@@ -160,13 +158,11 @@ class PreloadInterstitialAd(
 /**
  * Decide with the pure [InterstitialPolicy], show if allowed, record. Returns true when an ad was shown.
  * Always returns (fail open): the caller continues navigation whatever happens.
- * [persistLevel] false (Sudoku, which has no level numbers) leaves the persisted Queens lastInterstitialLevel untouched.
  */
 class ShowInterstitialIfAllowed(
     private val consent: ConsentRepository,
     private val ads: AdsRepository,
     private val tracker: AdSessionTracker,
-    private val flags: AppFlagsRepository,
     private val config: AdPolicySource,
     private val adsRemoved: AdsRemovedRepository = NoAdsRemoved,
     private val logger: AdLogger = NoopAdLogger,
@@ -177,61 +173,49 @@ class ShowInterstitialIfAllowed(
         trigger: AdTrigger,
         level: Int,
         isDaily: Boolean = false,
-        persistLevel: Boolean = true,
+        /** Interstitial slot to show. Null = Levels triggers use [InterstitialSlot.forLevel]; Sudoku triggers MUST pass their tier slot. */
+        slot: InterstitialSlot? = null,
+        /** Sudoku win only: persisted total Sudoku wins (all tiers) including this one, for the cadence. Null = unknown (fail open). */
+        sudokuTotalWins: Int? = null,
     ): Boolean {
         return try {
             val cfg = config.current() // one read per decision
-            val f = flags.flags.first()
             val ctx = InterstitialContext(
                 trigger = trigger,
                 canRequestAds = consent.state.value.canRequestAds,
                 level = level,
                 isDaily = isDaily,
-                winsSinceLastAd = if (trigger == AdTrigger.SUDOKU_WON_CONTINUE || trigger == AdTrigger.SUDOKU_RESTART) tracker.sudokuWinsSinceLastAd else tracker.winsSinceLastAd,
-                lastInterstitialLevel = f.lastInterstitialLevel,
+                winsSinceLastAd = if (trigger == AdTrigger.SUDOKU_WON_CONTINUE || trigger == AdTrigger.SUDOKU_RESTART || trigger == AdTrigger.SUDOKU_HOME) tracker.sudokuWinsSinceLastAd else tracker.winsSinceLastAd,
                 adsRemoved = adsRemoved.adsRemoved.value,
                 online = connectivity.isOnline.value,
-                msSinceLastAd = tracker.lastAdShownMs?.let { tracker.now() - it },
-                msSinceLastBackAd = tracker.lastBackAdShownMs?.let { tracker.now() - it },
+                sudokuTotalWins = sudokuTotalWins,
             )
-            val back = trigger == AdTrigger.LEVELS_GAME_BACK || trigger == AdTrigger.SUDOKU_GAME_BACK
             val decision = InterstitialPolicy.decide(ctx, cfg)
-            if (back) { // TEMP-LOG: remove before release
-                android.util.Log.d("BackAdTrace", "decide ctx trigger=${ctx.trigger} level=${ctx.level} daily=${ctx.isDaily} canRequestAds=${ctx.canRequestAds} online=${ctx.online} adsRemoved=${ctx.adsRemoved} msSinceLastAd=${ctx.msSinceLastAd} msSinceLastBackAd=${ctx.msSinceLastBackAd} cooldownMs=${InterstitialPolicy.BACK_COOLDOWN_MS}") // TEMP-LOG: remove before release
-                android.util.Log.d("BackAdTrace", "cfg levelsBackInterstitialShow=${cfg.levelsBackInterstitialShow} sudokuBackInterstitialShow=${cfg.sudokuBackInterstitialShow}") // TEMP-LOG: remove before release
-                android.util.Log.d("BackAdTrace", "decision=${if (decision == AdDecision.Show) "SHOW" else "SKIP:" + (decision as? AdDecision.Skip)?.reason}") // TEMP-LOG: remove before release
-            } // TEMP-LOG: remove before release
             val inputs = "trigger=${ctx.trigger} level=${ctx.level} daily=${ctx.isDaily} wins=${ctx.winsSinceLastAd} " +
-                "lastInterstitialLevel=${ctx.lastInterstitialLevel} " +
                 "consent=${ctx.canRequestAds} adsRemoved=${ctx.adsRemoved}"
             if (decision != AdDecision.Show) {
                 logger.log("decide -> SKIP ${(decision as? AdDecision.Skip)?.reason} | $inputs")
                 return false
             }
-            logger.log("decide -> SHOW | $inputs")
+            val sudokuTrigger = trigger == AdTrigger.SUDOKU_WON_CONTINUE || trigger == AdTrigger.SUDOKU_RESTART || trigger == AdTrigger.SUDOKU_HOME || trigger == AdTrigger.SUDOKU_GAME_BACK
+            val resolved = slot ?: if (sudokuTrigger) null else InterstitialSlot.forLevel(level)
+            if (resolved == null) {
+                logger.log("decide -> SKIP no slot for sudoku trigger | $inputs")
+                return false
+            }
+            logger.log("decide -> SHOW slot=$resolved | $inputs sudokuTotalWins=$sudokuTotalWins")
             // Blocks app-open while the interstitial (and its load wait) is in flight.
             tracker.fullScreenAdShowing = true
             val result = try {
-                // Back ad: only a READY preloaded ad (no load wait: the player is leaving, never delay the exit).
-                ads.showIfReady(if (back) 0L else cfg.loadWaitTimeoutMs)
+                // Only a READY preloaded ad: no load wait for any trigger (never delay the player).
+                ads.showIfReady(resolved)
             } finally {
                 tracker.fullScreenAdShowing = false
             }
             logger.log("showIfReady -> $result (level=$level)")
-            if (back) android.util.Log.d("BackAdTrace", "showIfReady result=$result shown=${result == AdShowResult.SHOWN}") // TEMP-LOG: remove before release
             analytics.log(AnalyticsEvent.AdInterstitial(if (result == AdShowResult.SHOWN) "shown" else "failed", trigger.name.lowercase()))
             if (result == AdShowResult.SHOWN) {
                 tracker.recordShown()
-                if (back) tracker.recordBackAdShown()
-                safely {
-                    flags.update {
-                        it.copy(
-                            // Only a WIN ad marks the level as "had its ad". A Retry ad on a lost level must not block the later win ad.
-                            lastInterstitialLevel = if (persistLevel && trigger == AdTrigger.LEVEL_WON_CONTINUE) level else it.lastInterstitialLevel,
-                            sessionAdCount = it.sessionAdCount + 1,
-                        )
-                    }
-                }
                 true
             } else {
                 false
@@ -239,7 +223,6 @@ class ShowInterstitialIfAllowed(
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            if (trigger == AdTrigger.LEVELS_GAME_BACK || trigger == AdTrigger.SUDOKU_GAME_BACK) android.util.Log.d("BackAdTrace", "invoke EXCEPTION trigger=$trigger t=$t") // TEMP-LOG: remove before release
             false
         }
     }

@@ -15,13 +15,13 @@ import com.tm.meow.sudoku.puzzle.domain.ads.AdSessionTracker
 import com.tm.meow.sudoku.puzzle.domain.ads.AdsRepository
 import com.tm.meow.sudoku.puzzle.domain.ads.AdsSdkStatus
 import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenAdRepository
-import com.tm.meow.sudoku.puzzle.domain.ads.AppOpenConfig
 import com.tm.meow.sudoku.puzzle.domain.ads.RewardedAdRepository
 import com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsLogger
 import com.tm.meow.sudoku.puzzle.domain.billing.AdsRemovedRepository
 import com.tm.meow.sudoku.puzzle.domain.repository.InventoryRepository
 import com.tm.meow.sudoku.puzzle.domain.usecase.GrantBoosterReward
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveAdSurfaces
+import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveInterstitialLoad
 import com.tm.meow.sudoku.puzzle.domain.usecase.PreloadInterstitialAd
 import com.tm.meow.sudoku.puzzle.domain.usecase.PreloadRewardedAd
 import com.tm.meow.sudoku.puzzle.domain.usecase.ReviveGame
@@ -96,10 +96,6 @@ object AdsModule {
     fun provideAdPolicySource(remoteConfig: RemoteConfigRepository): AdPolicySource =
         AdPolicySource { remoteConfig.current().toAdPolicyConfig() }
 
-    /** App-open policy constants (no remote switch, no level gate). */
-    @Provides @Singleton
-    fun provideAppOpenConfig(): AppOpenConfig = AppOpenConfig()
-
     @Provides @Singleton
     fun provideAdSessionTracker(time: TimeProvider): AdSessionTracker = AdSessionTracker(time)
 
@@ -107,9 +103,8 @@ object AdsModule {
     fun provideGatherConsentAndInitAds(
         consent: ConsentRepository,
         ads: AdsRepository,
-        flags: AppFlagsRepository,
         tracker: AdSessionTracker,
-    ): GatherConsentAndInitAds = GatherConsentAndInitAds(consent, ads, flags, tracker)
+    ): GatherConsentAndInitAds = GatherConsentAndInitAds(consent, ads, tracker)
 
     @Provides
     fun provideRetryAdsInit(gather: GatherConsentAndInitAds): RetryAdsInit = RetryAdsInit(gather)
@@ -135,7 +130,7 @@ object AdsModule {
     ): RecoverAfterReconnect = RecoverAfterReconnect(
         consent, ads, tracker, refreshRemoteConfig,
         preloadAds = {
-            preloadInterstitial(null) // null = no level gate (shared unit); policy switches / consent / Remove Ads gated inside
+            preloadInterstitial() // policy switches / consent / Remove Ads gated inside
             preloadAppOpen()
         },
         connectivity = connectivity,
@@ -166,14 +161,16 @@ object AdsModule {
         consent: ConsentRepository,
         ads: AdsRepository,
         tracker: AdSessionTracker,
-        flags: AppFlagsRepository,
         config: AdPolicySource,
         adsRemoved: AdsRemovedRepository,
         logger: AdLogger,
         analytics: AnalyticsLogger,
         connectivity: ConnectivityObserver,
     ): ShowInterstitialIfAllowed =
-        ShowInterstitialIfAllowed(consent, ads, tracker, flags, config, adsRemoved, logger, analytics, connectivity)
+        ShowInterstitialIfAllowed(consent, ads, tracker, config, adsRemoved, logger, analytics, connectivity)
+
+    @Provides
+    fun provideObserveInterstitialLoad(ads: AdsRepository): ObserveInterstitialLoad = ObserveInterstitialLoad(ads)
 
     @Provides
     fun providePreloadInterstitialAd(
@@ -194,13 +191,12 @@ object AdsModule {
         connectivity: ConnectivityObserver,
     ): LoadNativeAd = LoadNativeAd(consent, repository, config, adsRemoved, connectivity)
 
-    /** One preloaded game-screen native per mode, process-wide (survives navigation); destroyed on expiry / Remove Ads. */
+    /** One preloaded game-screen native per mode, process-wide (survives navigation); destroyed on Remove Ads. */
     @Provides @Singleton
     fun provideGameNativeAdCache(
-        time: TimeProvider,
         adsRemoved: AdsRemovedRepository,
         @MainDispatcher main: CoroutineDispatcher,
-    ): GameNativeAdCache = GameNativeAdCache(time, CoroutineScope(SupervisorJob() + main), adsRemoved)
+    ): GameNativeAdCache = GameNativeAdCache(CoroutineScope(SupervisorJob() + main), adsRemoved)
 
     @Provides
     fun providePreloadGameNativeAd(
@@ -237,7 +233,8 @@ object AdsModule {
         connectivity: ConnectivityObserver,
         logger: AdLogger,
         tracker: AdSessionTracker,
-    ): PreloadAppOpenAd = PreloadAppOpenAd(consent, sdk, repository, adsRemoved, connectivity, logger, tracker)
+        remoteConfig: RemoteConfigRepository,
+    ): PreloadAppOpenAd = PreloadAppOpenAd(consent, sdk, repository, adsRemoved, connectivity, logger, tracker, remoteConfig)
 
     @Provides
     fun provideShowAppOpenIfAllowed(
@@ -245,12 +242,12 @@ object AdsModule {
         sdk: AdsSdkStatus,
         repository: AppOpenAdRepository,
         tracker: AdSessionTracker,
-        config: AppOpenConfig,
         preload: PreloadAppOpenAd,
         adsRemoved: AdsRemovedRepository,
         connectivity: ConnectivityObserver,
         logger: AdLogger,
-    ): ShowAppOpenIfAllowed = ShowAppOpenIfAllowed(consent, sdk, repository, tracker, config, preload, adsRemoved, connectivity, logger)
+        remoteConfig: RemoteConfigRepository,
+    ): ShowAppOpenIfAllowed = ShowAppOpenIfAllowed(consent, sdk, repository, tracker, preload, adsRemoved, connectivity, logger, remoteConfig)
 
     @Provides
     fun provideShowAppOpenOnSplash(
@@ -258,17 +255,16 @@ object AdsModule {
         consent: ConsentRepository,
         sdk: AdsSdkStatus,
         tracker: AdSessionTracker,
-        config: AppOpenConfig,
         preloadInner: PreloadAppOpenAd,
         adsRemoved: AdsRemovedRepository,
         connectivity: ConnectivityObserver,
         remoteConfig: RemoteConfigRepository,
         logger: AdLogger,
     ): ShowAppOpenOnSplash = ShowAppOpenOnSplash(
-        splashAds, consent, sdk, tracker, config, preloadInner, adsRemoved, connectivity, remoteConfig, logger,
+        splashAds, consent, sdk, tracker, preloadInner, adsRemoved, connectivity, remoteConfig, logger,
     )
 
-    // ---- Game screen: rewarded + compact native slot (shared ad-free early-level rule in AdPolicyConfig / AdFreePolicy) ----
+    // ---- Game screen: rewarded + compact native slot ----
 
     @Provides
     fun provideObserveAdSurfaces(

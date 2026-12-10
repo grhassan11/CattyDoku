@@ -1,9 +1,15 @@
 package com.tm.meow.sudoku.puzzle.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -97,8 +103,26 @@ fun MicPlaceholder(color: Color, modifier: Modifier = Modifier, size: Dp = 28.dp
 
 /** House: roof triangle + body + door cutout. Used on the lose dialog HOME button. */
 @Composable
-fun HomePlaceholder(color: Color, modifier: Modifier = Modifier, size: Dp = 22.dp) {
-    Canvas(modifier.size(size)) {
+fun HomePlaceholder(color: Color, modifier: Modifier = Modifier, size: Dp = 22.dp, shadow: Shadow? = null) {
+    if (shadow == null) {
+        Canvas(modifier.size(size)) { drawHouse(color) }
+        return
+    }
+    // Same look as ShadowedIcon(shadow = ...): black copy, offset + blurred, under the glyph.
+    val density = LocalDensity.current
+    val offY = with(density) { shadow.offset.y.toDp() }
+    val blurDp = with(density) { shadow.blurRadius.toDp() }
+    Box(modifier.size(size)) {
+        val base = Modifier.size(size).offset(y = offY)
+        Canvas(if (CanBlur) base.blur(blurDp, BlurredEdgeTreatment.Unbounded) else base) {
+            drawHouse(Color.Black.copy(alpha = shadow.color.alpha))
+        }
+        Canvas(Modifier.size(size)) { drawHouse(color) }
+    }
+}
+
+private fun DrawScope.drawHouse(color: Color) {
+    run {
         val s = this.size.minDimension
         val roof = Path().apply {
             moveTo(s * 0.5f, s * 0.08f)

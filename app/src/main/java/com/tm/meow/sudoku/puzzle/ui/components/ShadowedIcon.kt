@@ -14,13 +14,15 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private val GreyscaleFilter: ColorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 private val ShadowFilter: ColorFilter = ColorFilter.tint(Color.Black)
-private val CanBlur: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+internal val CanBlur: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 /**
  * Icon with a drop shadow (Compose has none for vectors/bitmaps): a black-tinted copy of the same
@@ -39,19 +41,25 @@ fun ShadowedIcon(
     shadowOffsetY: Dp = 1.5.dp,
     shadowBlur: Dp = 1.5.dp,
     tint: Color? = null,
+    shadow: Shadow? = null,
 ) {
     val painter = painterResource(res)
     val imageAlpha = if (greyed) 0.5f else 1f
-    val shadowMod = remember(shadowOffsetY, shadowBlur) {
-        val base = Modifier.size(size).offset(y = shadowOffsetY)
-        if (CanBlur) base.blur(shadowBlur, BlurredEdgeTreatment.Unbounded) else base
+    // [shadow] (a text Shadow, px) overrides the three explicit params so icon == label shadow.
+    val density = LocalDensity.current
+    val sAlpha = shadow?.color?.alpha ?: shadowAlpha
+    val sOffsetY = if (shadow != null) with(density) { shadow.offset.y.toDp() } else shadowOffsetY
+    val sBlur = if (shadow != null) with(density) { shadow.blurRadius.toDp() } else shadowBlur
+    val shadowMod = remember(sOffsetY, sBlur) {
+        val base = Modifier.size(size).offset(y = sOffsetY)
+        if (CanBlur) base.blur(sBlur, BlurredEdgeTreatment.Unbounded) else base
     }
     Box(modifier.size(size)) {
         Image(
             painter = painter,
             contentDescription = null,
             modifier = shadowMod,
-            alpha = shadowAlpha * imageAlpha,
+            alpha = sAlpha * imageAlpha,
             colorFilter = ShadowFilter,
         )
         Image(

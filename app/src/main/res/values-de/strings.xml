@@ -291,6 +291,8 @@
     <string name="lose_message">Die Katzen verstecken sich noch. Versuch es noch einmal!</string>
     <string name="lose_retry">Neu starten</string>
     <string name="lose_watch_ad">Werbung ansehen und weiterspielen</string>
+    <string name="lose_loading_ad">Werbung wird geladen…</string>
+    <string name="rewarded_loading_title">Deine Belohnungen werden vorbereitet</string>
     <string name="lose_home">Start</string>
     <string name="lose_fish_bone_description">Eine traurige weinende Katze: keine Leben mehr</string>
     <string name="lose_watch_ad_description">Sieh dir eine Werbung an, um ein weiteres Leben zu erhalten und weiterzuspielen</string>
@@ -416,6 +418,7 @@
     <string name="world_node_done">Level %1$d, geschafft, %2$d von 3 Sternen. Tippen für Details</string>
     <string name="world_node_current">Level %1$d, aktuelles Level. Tippen für Details</string>
     <string name="world_node_locked">Level %1$d, gesperrt</string>
+    <string name="world_node_locked_toast">Schließe die vorherigen Level ab, um freizuschalten</string>
     <string name="world_tail_title">Schließe Level ab, um neue Welten freizuschalten</string>
     <string name="world_tail_description">Schließe Level ab, um neue Welten freizuschalten</string>
     <string name="home_node_play_tag">Spielen</string>
@@ -542,17 +545,14 @@
     <string name="sudoku_tut_trick_digit">Gefunden — nichts blockiert dieses Feld.\nTippe auf %1$d!</string>
     <string name="sudoku_tut_intro_title_1">Bereit für deine erste Sudoku-Lektion?</string>
     <string name="sudoku_tut_intro_body_1">Lerne die 3 Regeln beim Spielen — es dauert nur eine Minute!</string>
-    <string name="sudoku_tut_intro_title_2">Bereit für echte Lösungstricks?</string>
-    <string name="sudoku_tut_intro_body_2">Lerne, wie die Profis Zahlen finden — Raten ist nicht nötig!</string>
     <string name="sudoku_tut_start_lesson">Lektion starten</string>
     <string name="sudoku_tut_skip_all">Ich kann Sudoku schon</string>
-    <string name="sudoku_tut_skip_tricks">Tricks überspringen</string>
     <string name="sudoku_tut_done_title_1">Lektion abgeschlossen!</string>
     <string name="sudoku_tut_done_body_1">Du kennst alle 3 Regeln:\n✓ 1–%1$d in jeder Zeile\n✓ 1–%1$d in jeder Spalte\n✓ 1–%1$d in jedem Block</string>
     <string name="sudoku_tut_done_title_2">Du beherrschst die Tricks!</string>
     <string name="sudoku_tut_done_body_2">✓ Letztes verbleibendes Feld\n✓ Kreuzschraffur\n\nNutze sie, um ohne Raten zu lösen. Viel Spaß beim Lösen!</string>
     <string name="sudoku_tut_next_tricks">Weiter: Lösungstricks</string>
-    <string name="sudoku_tut_start_playing">Los geht\'s!</string>
+    <string name="sudoku_tut_start_playing">Jetzt spielen</string>
 
     <!-- Game feel: streak / region praise + combo chip -->
     <string name="praise_nice">Schön!</string>

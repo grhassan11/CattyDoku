@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -69,7 +70,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.TopBarButtonSize
 import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.engine.IdleNudgePolicy
@@ -319,34 +322,49 @@ private fun GameContent(
                 .weight(1f)
                 .align(Alignment.CenterHorizontally)
                 .contentMaxWidth()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = BOARD_SIDE_MARGIN),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(8.dp))
-            TopBar(content, onBack, onOpenSettings)
-            Spacer(Modifier.height(8.dp))
-            LivesRow(content, onUndo, animationsOn)
-            Spacer(Modifier.height(12.dp))
-            RulesStrip(content.pieceSkin)
+            // Column margin is small so the board runs near edge to edge; the other rows keep the old 12dp inset.
+            val chromePad = Modifier.padding(horizontal = 12.dp - BOARD_SIDE_MARGIN)
+            Spacer(Modifier.height(4.dp))
+            Box(chromePad) { TopBar(content, onBack, onOpenSettings) }
+            Spacer(Modifier.height(4.dp))
+            Box(chromePad) { LivesRow(content, animationsOn) }
+            Spacer(Modifier.height(6.dp))
+            Box(chromePad) { RulesStrip(content.pieceSkin) }
             // Fixed gap so the colour tab never touches the rules row on tight screens; the board box below shrinks to fit.
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(6.dp))
 
             BoxWithConstraints(
                 Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
                 val tabHeightDp = 44f
-                val avail = min(maxWidth.value, maxHeight.value - tabHeightDp)
-                val metrics = BoardLayoutCalc.metrics(avail, content.board.size)
+                // Boosters live inside this box (right under the board); reserve their height so the board takes ALL the rest.
+                val boostersReserveDp = BOOSTERS_GAP_DP + BOOSTER_SLOT_DP + BOOSTER_SHADOW_ROOM_DP
+                val avail = min(maxWidth.value, maxHeight.value - tabHeightDp - boostersReserveDp)
+                val metrics = BoardLayoutCalc.metrics(avail, content.board.size, compact = true)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    // Tab + card = one silhouette: shared shadow, tab top radius == card outer radius, no gap.
+                    val outerR = BoardLayoutCalc.cardCornerDp(content.board.size, metrics).dp
+                    Column(
+                        Modifier.shadow(
+                            3.dp,
+                            RoundedCornerShape(topStart = outerR, topEnd = outerR, bottomStart = outerR, bottomEnd = outerR),
+                            clip = false,
+                        ),
+                    ) {
                     RegionTab(
                         content.regions,
                         regionCleared = content.regionCleared,
                         tabCenters = tabCenters,
                         pieceSkin = content.pieceSkin,
-                        cardWidthDp = if (content.board.size >= 9) metrics.cardSideDp(content.board.size) else null,
+                        cardWidthDp = metrics.cardSideDp(content.board.size),
+                        topCornerDp = outerR.value,
                     )
                     BoardView(
+                        ownShadow = false,
                         board = shownBoard,
                         patternMode = content.patternMode,
                         metrics = metrics,
@@ -363,6 +381,20 @@ private fun GameContent(
                             ?.let { it + content.restartCount * 10_000_000_000L },
                         modifier = Modifier.onGloballyPositioned { boardGeo.value = BoardGeo(it.boundsInRoot(), metrics) },
                     )
+                    }
+                    // No hint bar here any more: it resized the board. The explanation lives in the hint overlay's rule card.
+                    Spacer(Modifier.height(BOOSTERS_GAP_DP.dp))
+                    Box(chromePad) {
+                        BoostersRow(
+                            content.boosters, content.pieceSkin, ads.rewardedSurface, onCatBooster, onHint, onMouseBooster, onEmptyBoosterTap,
+                            canUndo = content.canUndo,
+                            onUndo = onUndo,
+                            nudgeActive = nudgeActive,
+                            mouseAway = mouseRun != null,
+                            onMouseBounds = { mouseBtn.value = it },
+                            hintBounce = { hintBounce.value },
+                        )
+                    }
                 }
                 // Praise word at the top of the board area (clear of the native ad bar at the bottom). Plays once per new token.
                 PraiseOverlay(
@@ -372,19 +404,10 @@ private fun GameContent(
                 )
             }
 
-            // No hint bar here any more: it resized the board. The explanation lives in the hint overlay's rule card.
-            Spacer(Modifier.height(12.dp))
-            BoostersRow(
-                content.boosters, content.pieceSkin, ads.rewardedSurface, onCatBooster, onHint, onMouseBooster, onEmptyBoosterTap,
-                nudgeActive = nudgeActive,
-                mouseAway = mouseRun != null,
-                onMouseBounds = { mouseBtn.value = it },
-                hintBounce = { hintBounce.value },
-            )
-            // Policy: keep clear space between the booster buttons (accidental-tap zone) and the native ad.
+            // Boosters moved into the board box above. Policy: keep clear space between the booster buttons (accidental-tap zone) and the native ad.
             Spacer(Modifier.height(if (ads.nativeReserved) NATIVE_AD_CLEARANCE else 16.dp))
         }
-        if (ads.nativeReserved) GameNativeAdSlot(ads.nativeSlot)
+        if (ads.nativeReserved) GameNativeAdSlot(ads.nativeSlot, ads.nativeSize)
         }
 
         // Shooting star (region clear): above board + strip, below hint overlay / dialogs; never reaches the native ad bar.
@@ -437,6 +460,7 @@ private fun GameContent(
             onWinHome = onWinHome,
             nativeReserved = ads.completeNativeReserved,
             nativeSlot = ads.completeNativeSlot,
+            nativeSize = ads.completeNativeSize,
             daily = content.isDaily,
             pieceSkin = content.pieceSkin,
             onWatchRevive = if (ads.reviveSurface) onWatchReviveAd else null,
@@ -487,21 +511,30 @@ private fun CircleButton(
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    size: Dp = 48.dp,
     content: @Composable () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
     val scale = rememberPressScale(source)
+    // Outer box keeps a >=48dp touch target; visible circle = [size].
     Box(
         modifier
-            .size(48.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .shadow(2.dp, CircleShape)
-            .clip(CircleShape)
-            .background(LocalGameSurface.current.buttonContainer)
+            .size(maxOf(size, 48.dp))
             .semantics { contentDescription = description }
-            .clickable(interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick),
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { content() }
+    ) {
+        Box(
+            Modifier
+                .size(size)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .shadow(2.dp, CircleShape)
+                .clip(CircleShape)
+                .background(LocalGameSurface.current.buttonContainer)
+                .indication(source, ripple()),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+    }
 }
 
 @Composable
@@ -511,8 +544,9 @@ private fun TopBar(content: GameContentUi, onBack: () -> Unit, onOpenSettings: (
             description = stringResource(R.string.game_back),
             onClick = onBack,
             modifier = Modifier.align(Alignment.CenterStart),
+            size = TopBarButtonSize,
         ) {
-            IconImage(R.drawable.ic_back, size = 24.dp, tint = LocalGameSurface.current.buttonContent)
+            IconImage(R.drawable.ic_back, size = 18.dp, tint = LocalGameSurface.current.buttonContent)
         }
         Row(
             Modifier.align(Alignment.Center),
@@ -543,8 +577,9 @@ private fun TopBar(content: GameContentUi, onBack: () -> Unit, onOpenSettings: (
             description = stringResource(R.string.game_settings),
             onClick = onOpenSettings,
             modifier = Modifier.align(Alignment.CenterEnd),
+            size = TopBarButtonSize,
         ) {
-            IconImage(R.drawable.ic_settings, size = 26.dp, tint = LocalGameSurface.current.buttonContent)
+            IconImage(R.drawable.ic_settings, size = 18.dp, tint = LocalGameSurface.current.buttonContent)
         }
     }
 }
@@ -559,7 +594,7 @@ private fun LabeledValue(label: String, value: String) {
 }
 
 @Composable
-private fun LivesRow(content: GameContentUi, onUndo: () -> Unit, animationsOn: Boolean) {
+private fun LivesRow(content: GameContentUi, animationsOn: Boolean) {
     val livesText = stringResource(R.string.game_lives, content.hearts, content.maxHearts)
     // Heart lost: a drawn paw swipes the lost fish (still shown alive until the paw crosses it), then it swaps to the bone + crumbs.
     // Triggered by the hearts count dropping (every heart loss is a wrong move), so a restored / rotated screen never replays it.
@@ -590,8 +625,9 @@ private fun LivesRow(content: GameContentUi, onUndo: () -> Unit, animationsOn: B
         Row(
             Modifier
                 .align(Alignment.Center)
+                .shadow(2.dp, CircleShape)
                 .background(LocalGameSurface.current.buttonContainer, CircleShape)
-                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .padding(horizontal = 9.dp, vertical = 4.dp)
                 .drawWithContent {
                     drawContent()
                     val i = pawIdx
@@ -607,48 +643,13 @@ private fun LivesRow(content: GameContentUi, onUndo: () -> Unit, animationsOn: B
                 FishLife(active = i < content.hearts || (i == pawIdx && fishAlive), size = LIFE_FISH_DP.dp)
             }
         }
-        // Undo UI position is not in the reference screenshots: placeholder spot, user decides.
-        val undoSource = remember { MutableInteractionSource() }
-        val undoScale = rememberPressScale(undoSource)
-        val undoTapClick = com.tm.meow.sudoku.puzzle.ui.components.rememberTapClick(onUndo)
-        Row(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .graphicsLayer { scaleX = undoScale; scaleY = undoScale }
-                .alpha(if (content.canUndo) 1f else 0.4f)
-                .clip(CircleShape)
-                .background(LocalGameSurface.current.buttonContainer)
-                .defaultMinSize(minHeight = 48.dp)
-                .clickable(
-                    interactionSource = undoSource,
-                    indication = ripple(),
-                    enabled = content.canUndo,
-                    role = Role.Button,
-                    onClick = undoTapClick,
-                )
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            IconImage(
-                R.drawable.ic_undo,
-                size = 18.dp,
-                tint = if (LocalGameSurface.current.themed) LocalGameSurface.current.buttonContent else null,
-            )
-            Text(
-                text = stringResource(R.string.game_undo),
-                color = LocalGameSurface.current.onSurface,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
     }
 }
 
 private const val BOUNCE_SCALE = 0.22f
 private val BounceGlow = Color(0xFFFFD54F)
 private const val LIFE_FISH_DP = 28f
-private const val LIFE_GAP_DP = 6f
+private const val LIFE_GAP_DP = 4f
 private const val HINT_BOUNCE_MS = 600
 
 // ------------------------------------------------------------------ rules strip
@@ -664,25 +665,39 @@ private fun RulesStrip(pieceSkin: PieceSkin) {
     Row(
         Modifier
             .fillMaxWidth()
+            .shadow(2.dp, RoundedCornerShape(16.dp))
             .background(LocalGameSurface.current.ruleStrip, RoundedCornerShape(16.dp))
-            .padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         RuleCard(RuleKind.REGION, stringResource(PieceWording.rulePerColor(word)), pieceSkin, Modifier.weight(1f))
+        RuleDivider()
         RuleCard(RuleKind.LINE, stringResource(PieceWording.rulePerLine(word)), pieceSkin, Modifier.weight(1f))
+        RuleDivider()
         RuleCard(RuleKind.TOUCH, stringResource(PieceWording.ruleNoTouch(word)), pieceSkin, Modifier.weight(1f))
     }
+}
+
+/** Thin vertical separator between rules: ~60% of the 46dp rule height, 1dp, onSurface at 15%. */
+@Composable
+private fun RuleDivider() {
+    Box(
+        Modifier
+            .padding(horizontal = 2.dp)
+            .width(1.dp)
+            .height(28.dp)
+            .background(LocalGameSurface.current.onSurface.copy(alpha = 0.15f)),
+    )
 }
 
 @Composable
 private fun RuleCard(kind: RuleKind, text: String, pieceSkin: PieceSkin, modifier: Modifier = Modifier) {
     Row(
         modifier
-            .height(52.dp)
-            .background(LocalGameSurface.current.ruleCard, RoundedCornerShape(12.dp))
-            .padding(horizontal = 6.dp),
+            .height(46.dp)
+            .padding(horizontal = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         RuleDiagram(kind, pieceSkin)
         Text(text, color = LocalGameSurface.current.onSurface, fontSize = 11.sp, lineHeight = 13.sp, letterSpacing = 0.sp, maxLines = 3)
@@ -742,6 +757,8 @@ private fun RegionTab(
     regions: List<RegionStatusUi>,
     pieceSkin: PieceSkin = PieceSkin.cats(),
     cardWidthDp: Float? = null,
+    /** Top corner radius; matches the board card's outer radius so tab + card read as one piece. */
+    topCornerDp: Float = 20f,
     regionCleared: RegionClearedUi? = null,
     /** Receives each region icon's centre in root space (the shooting star's landing spot). */
     tabCenters: SnapshotStateMap<Int, Offset>? = null,
@@ -770,7 +787,7 @@ private fun RegionTab(
         Modifier
             .then(if (cardWidthDp != null) Modifier.width(cardWidthDp.dp) else Modifier)
             .height(44.dp)
-            .background(LocalGameSurface.current.boardCard, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+            .background(LocalGameSurface.current.boardCard, RoundedCornerShape(topStart = topCornerDp.dp, topEnd = topCornerDp.dp))
             .then(if (fixed) Modifier else Modifier.padding(horizontal = 14.dp))
             .semantics { contentDescription = text },
         verticalAlignment = Alignment.CenterVertically,
@@ -833,6 +850,8 @@ private fun BoostersRow(
     onHint: () -> Unit,
     onMouseBooster: () -> Unit,
     onEmptyBoosterTap: (Booster) -> Unit,
+    canUndo: Boolean,
+    onUndo: () -> Unit,
     nudgeActive: () -> Boolean = { false },
     /** Mouse sprite is travelling: the button's own icon is hidden (the overlay sprite is the same icon). */
     mouseAway: Boolean = false,
@@ -847,7 +866,8 @@ private fun BoostersRow(
     val mouseWatch = rewardedSurface && boosters.mouseCharges == 0
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+        // 4 slots of 64dp: SpaceEvenly keeps equal gaps and never overflows (>=10dp gaps at 320dp width).
+        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BoosterButton(
@@ -896,8 +916,24 @@ private fun BoostersRow(
                 nudge = { nudgeActive() && !mouseAway && IdleNudgePolicy.boosterEligible(boosters.mouseCharges) },
             ) { MouseIcon(Modifier.alpha(if (mouseAway) 0f else 1f), size = BOOSTER_ICON_DP.dp) }
         }
+        // Fourth slot: undo. No count / ad badge, no ad gating. Disabled (dimmed, not clickable) when nothing to undo.
+        val undoTapClick = com.tm.meow.sudoku.puzzle.ui.components.rememberTapClick(onUndo)
+        BoosterButton(
+            description = stringResource(R.string.game_undo),
+            count = 0,
+            onClick = undoTapClick,
+            enabled = canUndo,
+        ) {
+            IconImage(
+                R.drawable.ic_undo,
+                size = BOOSTER_UNDO_ICON_DP.dp,
+                tint = if (LocalGameSurface.current.themed) LocalGameSurface.current.buttonContent else null,
+            )
+        }
     }
 }
+
+private const val BOOSTER_UNDO_ICON_DP = 28f
 
 /** Booster sizes (dp). Was slot 76 / circle 68 / icon 44 / badge 24. Circle 56 stays above the 48dp touch minimum. */
 internal const val BOOSTER_SLOT_DP = 64f
@@ -909,7 +945,13 @@ internal const val BOOSTER_SHADOW_ROOM_DP = 8f
 private fun Modifier.boosterCircleShadow(): Modifier = shadow(3.dp, CircleShape)
 
 /** Gap kept between the booster buttons and the native ad slot (AdMob accidental-click policy). */
-private val NATIVE_AD_CLEARANCE = 48.dp
+private val NATIVE_AD_CLEARANCE = 4.dp
+
+/** Screen-edge margin around the board card (was 12dp); other rows are re-inset to 12dp inside GameScreen. */
+private val BOARD_SIDE_MARGIN = 4.dp
+
+/** Gap between the board card and the booster row (dp, plain float: used in the board size maths). */
+private const val BOOSTERS_GAP_DP = 8f
 
 private class LastBooster {
     var value: Booster? = null
@@ -937,6 +979,8 @@ internal fun BoosterButton(
     softNudge: Boolean = false,
     /** Use bounce 0..1 (0 = idle): short bounce + gold halo. Read in draw / layer phase only. Null = none. */
     bounce: (() -> Float)? = null,
+    /** False = dimmed and not clickable (undo with nothing to undo). */
+    enabled: Boolean = true,
     icon: @Composable () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -972,11 +1016,12 @@ internal fun BoosterButton(
                 .then(
                     if (onCircleBounds != null) Modifier.onGloballyPositioned { onCircleBounds(it.boundsInRoot()) } else Modifier,
                 )
+                .then(if (enabled) Modifier else Modifier.alpha(0.4f))
                 .boosterCircleShadow()
                 .clip(CircleShape)
                 .background(GameColors.Card)
                 .semantics { contentDescription = description }
-                .clickable(interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick),
+                .clickable(interactionSource = source, indication = ripple(), enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             if (nudge != null) NudgeIcon(nudge, softNudge, icon) else icon()

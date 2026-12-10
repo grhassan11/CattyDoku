@@ -2,7 +2,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
@@ -12,7 +11,12 @@ plugins {
 android {
     // namespace and applicationId are both com.tm.meow.sudoku.puzzle
     namespace = "com.tm.meow.sudoku.puzzle"
-    compileSdk = 37
+    // 37.1 needed: Compose 1.13.x AAR metadata requires compileSdk >= 37.1. Needs android-37.1 platform in SDK Manager.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.tm.meow.sudoku.puzzle"
@@ -23,31 +27,70 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // ---- Ads / UMP (phase 9). ----
-        // ALL builds (debug, release, nonMinifiedRelease, benchmarkRelease) currently = Google TEST IDs (pub-3940256099942544). Defined ONCE here.
-        // Edit ONLY the ids below (single place). No per-buildType ad ids exist.
-        // REAL IDs (pub-4314093941046206) — SWAP BACK to these before release:
-        //   app          ca-app-pub-4314093941046206~9747457418
-        //   interstitial ca-app-pub-4314093941046206/9472125240
-        //   native       ca-app-pub-4314093941046206/4495130734
-        //   app open     ca-app-pub-4314093941046206/4609671647
-        //   splash app open, first session  ca-app-pub-4314093941046206/4609671647  TODO: create a dedicated unit in the AdMob console, then put its id here
-        //   splash app open, later sessions ca-app-pub-4314093941046206/4609671647  TODO: create a dedicated unit in the AdMob console, then put its id here
-        //   rewarded     ca-app-pub-4314093941046206/9921708076
-        // (banner unit 7814419481 retired: game screens now use the native unit)
+        // ALL builds (debug, release, nonMinifiedRelease, benchmarkRelease) = REAL IDs (pub-4314093941046206), from "Catty Sudoku Ad Strategy.xlsx" (2026-12). Defined ONCE here.
+        // No per-buildType ad ids. Dev devices MUST be registered as AdMob test devices (never click your own live ads).
+        // Google test IDs (pub-3940256099942544) for local testing: app ~3347511713, interstitial /1033173712, native /2247696110, app open /9257395921, rewarded /5224354917.
+        // Sheet units NOT wired yet: per-placement rewarded (all reuse Level Failed Rewarded for now). Adaptive banner 7814419481 = ADMOB_BANNER_ID (RC-size-controlled).
         // Placeholder guard (PLACEHOLDER_MARK = 16 zeros contains-check): passes for real + test IDs so ads stay enabled.
-        // TEST IDs ACTIVE (dev). SWAP BACK TO REAL IDs (listed above) BEFORE RELEASE.
-        val admobAppId = "ca-app-pub-3940256099942544~3347511713"
-        val admobInterstitialId = "ca-app-pub-3940256099942544/1033173712"
-        val admobNativeId = "ca-app-pub-3940256099942544/2247696110"
-        val admobAppOpenId = "ca-app-pub-3940256099942544/9257395921"
-        // Splash app-open units (first session = Home never reached; later sessions = every other launch). ADMOB_APP_OPEN_ID stays the resume ad.
-        val admobSplashFirstAppOpenId = "ca-app-pub-3940256099942544/9257395921"
-        val admobSplashLaterAppOpenId = "ca-app-pub-3940256099942544/9257395921"
-        val admobRewardedId = "ca-app-pub-3940256099942544/5224354917"
+        val admobAppId = "ca-app-pub-4314093941046206~9747457418"
+        // Interstitials: ONE slot (and unit) per sheet row, see InterstitialSlot. Levels 1..10 + "Level 11 onwards" (catch-all, daily too); Sudoku per tier.
+        val admobInterstitialLevel1Id = "ca-app-pub-4314093941046206/9752519782"
+        val admobInterstitialLevel2Id = "ca-app-pub-4314093941046206/7906899732"
+        val admobInterstitialLevel3Id = "ca-app-pub-4314093941046206/9303741887"
+        val admobInterstitialLevel4Id = "ca-app-pub-4314093941046206/3967654726"
+        val admobInterstitialLevel5Id = "ca-app-pub-4314093941046206/6010529985"
+        val admobInterstitialLevel6Id = "ca-app-pub-4314093941046206/1341491382"
+        val admobInterstitialLevel7Id = "ca-app-pub-4314093941046206/4252781097"
+        val admobInterstitialLevel8Id = "ca-app-pub-4314093941046206/4051415206"
+        val admobInterstitialLevel9Id = "ca-app-pub-4314093941046206/9028409719"
+        val admobInterstitialLevel10Id = "ca-app-pub-4314093941046206/2995860542"
+        val admobInterstitialLevel11PlusId = "ca-app-pub-4314093941046206/6743533861"
+        val admobInterstitialSudokuEasyId = "ca-app-pub-4314093941046206/2271429679"
+        val admobInterstitialSudokuMediumId = "ca-app-pub-4314093941046206/4706021325"
+        val admobInterstitialSudokuHardId = "ca-app-pub-4314093941046206/3392939658"
+        val admobInterstitialSudokuExpertId = "ca-app-pub-4314093941046206/3734227145"
+        val admobInterstitialSudokuMasterId = "ca-app-pub-4314093941046206/7373768456"
+        // Extreme has no unit yet: reuses Master. SWAP THIS ONE LINE when the Extreme unit id exists.
+        val admobInterstitialSudokuExtremeId = admobInterstitialSudokuMasterId
+        // Native: Home native (bottom nav, all tabs) + one unit per game placement.
+        val admobNativeId = "ca-app-pub-4314093941046206/4495130734"
+        val admobNativeLevelsGameId = "ca-app-pub-4314093941046206/8966051727"
+        val admobNativeSudokuGameId = "ca-app-pub-4314093941046206/8673186497"
+        val admobNativeLevelsCompleteId = "ca-app-pub-4314093941046206/8275786583"
+        val admobNativeSudokuCompleteId = "ca-app-pub-4314093941046206/8084214897"
+        // Adaptive Banner: shown ONLY when a placement's RC `*_native_ad_size` = "banner" (default never banner). One unit for all placements.
+        val admobBannerId = "ca-app-pub-4314093941046206/7814419481"
+        // ADMOB_APP_OPEN_ID = "App Open Inner" (resume ad, app wide except splash). Splash first / later sessions have own units.
+        val admobAppOpenId = "ca-app-pub-4314093941046206/1766218550"
+        val admobSplashFirstAppOpenId = "ca-app-pub-4314093941046206/4609671647"
+        val admobSplashLaterAppOpenId = "ca-app-pub-4314093941046206/3037716431"
+        // Rewarded: "Level Failed Rewarded"; the sheet reuses it for boosters + Sudoku failed/boosters until separate units exist.
+        val admobRewardedId = "ca-app-pub-4314093941046206/9921708076"
         manifestPlaceholders["admobAppId"] = admobAppId
         buildConfigField("String", "ADMOB_APP_ID", "\"$admobAppId\"")
-        buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"$admobInterstitialId\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_LEVEL_1_ID", "\"$admobInterstitialLevel1Id\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_LEVEL_2_ID", "\"$admobInterstitialLevel2Id\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_LEVEL_3_ID", "\"$admobInterstitialLevel3Id\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_LEVEL_4_ID", "\"$admobInterstitialLevel4Id\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_LEVEL_5_ID", "\"$admobInterstitialLevel5Id\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_LEVEL_6_ID", "\"$admobInterstitialLevel6Id\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_LEVEL_7_ID", "\"$admobInterstitialLevel7Id\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_LEVEL_8_ID", "\"$admobInterstitialLevel8Id\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_LEVEL_9_ID", "\"$admobInterstitialLevel9Id\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_LEVEL_10_ID", "\"$admobInterstitialLevel10Id\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_LEVEL_11_PLUS_ID", "\"$admobInterstitialLevel11PlusId\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_SUDOKU_EASY_ID", "\"$admobInterstitialSudokuEasyId\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_SUDOKU_MEDIUM_ID", "\"$admobInterstitialSudokuMediumId\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_SUDOKU_HARD_ID", "\"$admobInterstitialSudokuHardId\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_SUDOKU_EXPERT_ID", "\"$admobInterstitialSudokuExpertId\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_SUDOKU_MASTER_ID", "\"$admobInterstitialSudokuMasterId\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_SUDOKU_EXTREME_ID", "\"$admobInterstitialSudokuExtremeId\"")
         buildConfigField("String", "ADMOB_NATIVE_ID", "\"$admobNativeId\"")
+        buildConfigField("String", "ADMOB_NATIVE_LEVELS_GAME_ID", "\"$admobNativeLevelsGameId\"")
+        buildConfigField("String", "ADMOB_NATIVE_SUDOKU_GAME_ID", "\"$admobNativeSudokuGameId\"")
+        buildConfigField("String", "ADMOB_NATIVE_LEVELS_COMPLETE_ID", "\"$admobNativeLevelsCompleteId\"")
+        buildConfigField("String", "ADMOB_NATIVE_SUDOKU_COMPLETE_ID", "\"$admobNativeSudokuCompleteId\"")
+        buildConfigField("String", "ADMOB_BANNER_ID", "\"$admobBannerId\"")
         buildConfigField("String", "ADMOB_APP_OPEN_ID", "\"$admobAppOpenId\"")
         buildConfigField("String", "ADMOB_SPLASH_FIRST_APP_OPEN_ID", "\"$admobSplashFirstAppOpenId\"")
         buildConfigField("String", "ADMOB_SPLASH_LATER_APP_OPEN_ID", "\"$admobSplashLaterAppOpenId\"")

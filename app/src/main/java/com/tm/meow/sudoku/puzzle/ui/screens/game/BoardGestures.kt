@@ -145,7 +145,13 @@ class BoardGestureResolver(private val doubleTapWindowMs: Long = DEFAULT_DOUBLE_
 }
 
 /** Layout numbers for the board, in dp as plain floats (pure, testable). */
-data class BoardMetrics(val cardPaddingDp: Float, val gapDp: Float, val cellDp: Float) {
+data class BoardMetrics(
+    val cardPaddingDp: Float,
+    val gapDp: Float,
+    val cellDp: Float,
+    /** Opt-in (Levels game screen): card radius = cell radius + padding so card corners hug the corner cells. */
+    val concentricCard: Boolean = false,
+) {
     /** Side of the cell grid (cells + gaps), dp. */
     fun gridSideDp(size: Int): Float = cellDp * size + gapDp * (size - 1)
 
@@ -157,6 +163,9 @@ object BoardLayoutCalc {
     /** Visual cell floor (touch pitch incl. gap is a bit larger: the gap belongs to the hit area). */
     const val MIN_CELL_DP = 44f
     const val MAX_CELL_DP = 160f
+
+    /** Levels game screen (compact) 4x4: fraction of the available side the board card uses. Tune here. */
+    const val BOARD_4X4_SCALE = 0.8f
     private val PADDING_STEPS = floatArrayOf(12f, 8f, 4f)
 
     /** Outer card corner radius, dp: 24 up to 7x7, then -6 per size above 7 (8x8 = 18, 9x9 = 12). */
@@ -173,17 +182,32 @@ object BoardLayoutCalc {
     /** Top corner radius, dp: square (0) for 9x9+, otherwise same as [cardCornerDp]. */
     fun cardTopCornerDp(size: Int): Float = if (size >= 9) 0f else cardCornerDp(size)
 
+    /** Cell corner radius in dp for a cell of [cellDp] side (same rule as [cellCornerPx] at 1 px/dp). */
+    fun cellCornerDp(cellDp: Float): Float = minOf(CELL_CORNER_DP, cellDp * CELL_CORNER_MAX_FRACTION)
+
+    /** Bottom card radius: concentric (cell radius + padding) when [BoardMetrics.concentricCard], else legacy [cardCornerDp]. */
+    fun cardCornerDp(size: Int, m: BoardMetrics): Float =
+        if (m.concentricCard) cellCornerDp(m.cellDp) + m.cardPaddingDp else cardCornerDp(size)
+
+    /** Top card radius: square for 9x9+ (unchanged) and when opted in (Levels: the region tab sits flush on top); else legacy [cardTopCornerDp]. */
+    fun cardTopCornerDp(size: Int, m: BoardMetrics): Float =
+        if (size >= 9 || m.concentricCard) 0f else cardCornerDp(size, m)
+
     /**
      * Size the board from [availableWidthDp]. Prefers 12dp card padding and shrinks it (down to 4dp)
      * before letting cells fall under [MIN_CELL_DP]; on very narrow widths cells may still go lower.
      */
-    fun metrics(availableWidthDp: Float, size: Int): BoardMetrics {
+    fun metrics(availableWidthDp: Float, size: Int, compact: Boolean = false): BoardMetrics {
         require(size >= 1) { "size" }
+        // Levels (compact) 4x4 only: shrink the board so the huge cells do not fill the whole width.
+        val availableWidthDp = if (compact && size == 4) availableWidthDp * BOARD_4X4_SCALE else availableWidthDp
         val gap = if (size >= 6) 3f else 4f
-        var last = BoardMetrics(PADDING_STEPS.last(), gap, 0f)
-        for (pad in PADDING_STEPS) {
+        // compact (Levels game screen only): card padding == cell gap (border reads as another grid line), no stepping.
+        val steps = if (compact) floatArrayOf(gap) else PADDING_STEPS
+        var last = BoardMetrics(steps.last(), gap, 0f, compact)
+        for (pad in steps) {
             val cell = (availableWidthDp - 2 * pad - gap * (size - 1)) / size
-            last = BoardMetrics(pad, gap, cell.coerceIn(0f, MAX_CELL_DP))
+            last = BoardMetrics(pad, gap, cell.coerceIn(0f, MAX_CELL_DP), compact)
             if (cell >= MIN_CELL_DP) return last
         }
         return last

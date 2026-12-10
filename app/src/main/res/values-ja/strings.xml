@@ -287,6 +287,8 @@
     <string name="lose_message">ネコたちはまだ隠れています。もう一度挑戦しよう！</string>
     <string name="lose_retry">やり直す</string>
     <string name="lose_watch_ad">広告を見て続ける</string>
+    <string name="lose_loading_ad">広告を読み込み中…</string>
+    <string name="rewarded_loading_title">報酬を準備中</string>
     <string name="lose_home">ホーム</string>
     <string name="lose_fish_bone_description">泣いている悲しいネコ：ライフがなくなりました</string>
     <string name="lose_watch_ad_description">広告を見てライフを1つ増やし、プレイを続ける</string>
@@ -412,6 +414,7 @@
     <string name="world_node_done">レベル%1$d、クリア済み、3つ星中%2$d。タップで詳細</string>
     <string name="world_node_current">レベル%1$d、現在のレベル。タップで詳細</string>
     <string name="world_node_locked">レベル%1$d、ロック中</string>
+    <string name="world_node_locked_toast">前のレベルをクリアしてロック解除</string>
     <string name="world_tail_title">レベルをクリアして新しいワールドを解放しよう</string>
     <string name="world_tail_description">レベルをクリアして新しいワールドを解放しよう</string>
     <string name="home_node_play_tag">プレイ</string>
@@ -537,17 +540,14 @@
     <string name="sudoku_tut_trick_digit">見つけた — このマスをふさぐものはありません。\n%1$dをタップ！</string>
     <string name="sudoku_tut_intro_title_1">最初の数独レッスンを始めますか？</string>
     <string name="sudoku_tut_intro_body_1">遊びながら3つのルールを覚えよう — 1分で終わります！</string>
-    <string name="sudoku_tut_intro_title_2">本格的な解き方のコツを学びますか？</string>
-    <string name="sudoku_tut_intro_body_2">上級者の数字の見つけ方を学ぼう — 当てずっぽうは不要！</string>
     <string name="sudoku_tut_start_lesson">レッスン開始</string>
     <string name="sudoku_tut_skip_all">数独の遊び方は知っています</string>
-    <string name="sudoku_tut_skip_tricks">コツをスキップ</string>
     <string name="sudoku_tut_done_title_1">レッスン完了！</string>
     <string name="sudoku_tut_done_body_1">3つのルールをマスターしました：\n✓ 各行に1〜%1$d\n✓ 各列に1〜%1$d\n✓ 各ブロックに1〜%1$d</string>
     <string name="sudoku_tut_done_title_2">コツをマスターしました！</string>
     <string name="sudoku_tut_done_body_2">✓ 最後に残ったマス\n✓ クロスハッチング\n\nこれで当てずっぽうなしで解けます。楽しんでね！</string>
     <string name="sudoku_tut_next_tricks">次へ：解き方のコツ</string>
-    <string name="sudoku_tut_start_playing">プレイ開始！</string>
+    <string name="sudoku_tut_start_playing">今すぐプレイ</string>
 
     <!-- Game feel: streak / region praise + combo chip -->
     <string name="praise_nice">いいね！</string>

@@ -50,13 +50,10 @@ class SudokuEntryTest {
     }
 
     @Test
-    fun freshStateLocksHardPlusWithZeroCounters() {
+    fun freshStateHasNoLockedRows() {
         val ui = SudokuEntryUiMapper.map(SudokuEntryUiMapper.emptyStatuses(), SudokuTier.EASY, null)
         assertEquals(6, ui.rows.size)
-        assertEquals(listOf(false, false, true, true, true, true), ui.rows.map { it.locked })
-        val needed = ui.rows.filter { it.locked }.map { it.winsNeeded }
-        assertEquals(listOf(2, 4, 10, 14), needed)
-        assertTrue(ui.rows.filter { it.locked }.all { it.winsHave == 0 })
+        assertTrue(ui.rows.none { it.locked })
         assertNull(ui.stats)
         assertFalse(ui.canContinue)
         assertNull(ui.continueTimer)
@@ -66,16 +63,6 @@ class SudokuEntryTest {
     fun gridSizesPerTier() {
         val ui = SudokuEntryUiMapper.map(SudokuEntryUiMapper.emptyStatuses(), SudokuTier.EASY, null)
         assertEquals(listOf(4, 6, 8, 8, 9, 9), ui.rows.map { it.gridSize })
-    }
-
-    @Test
-    fun lockedCounterCapsAndTracksPreviousTier() {
-        val st = SudokuEntryUiMapper.emptyStatuses().map {
-            if (it.tier == SudokuTier.HARD) it.copy(requirementWins = 1) else it
-        }
-        val hard = SudokuEntryUiMapper.map(st, SudokuTier.EASY, null).rows.first { it.tier == SudokuTier.HARD }
-        assertEquals(1, hard.winsHave)
-        assertEquals(SudokuTier.MEDIUM, hard.requiredTier)
     }
 
     @Test
@@ -92,9 +79,9 @@ class SudokuEntryTest {
     }
 
     @Test
-    fun lockedSelectionFallsBackToEasy() {
+    fun selectionKeptForAnyTierAndDefaultsToEasy() {
         val st = SudokuEntryUiMapper.emptyStatuses()
-        assertEquals(SudokuTier.EASY, SudokuEntryUiMapper.resolveSelected(st, SudokuTier.EXPERT))
+        assertEquals(SudokuTier.EXPERT, SudokuEntryUiMapper.resolveSelected(st, SudokuTier.EXPERT))
         assertEquals(SudokuTier.MEDIUM, SudokuEntryUiMapper.resolveSelected(st, SudokuTier.MEDIUM))
         assertEquals(SudokuTier.EASY, SudokuEntryUiMapper.resolveSelected(st, null))
     }
@@ -130,12 +117,10 @@ class SudokuEntryTest {
     }
 
     @Test
-    fun lockedPlayEmitsRequirementAndKeepsSelection() = vmTest { repo, vm ->
-        repo.setWins(SudokuTier.MEDIUM, 1)
+    fun playOnHardTierOpensWithoutWins() = vmTest { _, vm ->
         vm.onPlay(SudokuTier.HARD)
-        val ev = vm.events.first()
-        assertEquals(SudokuEntryEvent.Locked(SudokuTier.HARD, SudokuTier.MEDIUM, 2, 1), ev)
-        assertEquals(SudokuTier.EASY, vm.state.value.selected)
+        assertEquals(SudokuTier.HARD, vm.state.value.selected)
+        assertEquals(SudokuEntryEvent.OpenGame(SudokuTier.HARD, resume = false), vm.events.first())
     }
 
     @Test

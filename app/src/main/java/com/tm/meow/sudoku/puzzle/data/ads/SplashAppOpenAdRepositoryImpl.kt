@@ -27,9 +27,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * GMA Next-Gen splash app-open slot: own units ([BuildConfig.ADMOB_SPLASH_FIRST_APP_OPEN_ID] on a first session,
@@ -134,9 +132,9 @@ class SplashAppOpenAdRepositoryImpl @Inject constructor(
         }
         return try {
             withContext(main) {
-                val activity = awaitResumedActivity()
+                val activity = currentHostActivity()
                 if (activity == null || abandoned) {
-                    dbg("show FAILED: no RESUMED activity within ${RESUME_WAIT_MS}ms (abandoned=$abandoned)")
+                    dbg("show FAILED: no started activity (abandoned=$abandoned)")
                     safeDestroy(taken)
                     return@withContext AdShowResult.FAILED
                 }
@@ -174,16 +172,6 @@ class SplashAppOpenAdRepositoryImpl @Inject constructor(
                     crash.recordNonFatal(t, "splash_appopen.show")
                     safeDestroy(taken)
                     return@withContext AdShowResult.FAILED
-                }
-                // Start watchdog: the SDK never reports showed / failed = treat as failed (the "ad showing" state never sticks).
-                val started = withTimeoutOrNull(SHOW_START_TIMEOUT_MS) {
-                    while (!displayed && !result.isCompleted) delay(POLL_MS)
-                    true
-                }
-                if (started == null) {
-                    crash.log("splash_app_open: show watchdog")
-                    funnel.showFailed()
-                    result.complete(AdShowResult.FAILED)
                 }
                 val outcome = result.await() // dismissed / failed, or released by abandon (lost close callback)
                 safeDestroy(taken)
@@ -223,17 +211,14 @@ class SplashAppOpenAdRepositoryImpl @Inject constructor(
         }
     }
 
-    /** Wait briefly for a RESUMED app activity to host the ad. */
-    private suspend fun awaitResumedActivity(): Activity? {
-        var waited = 0L
-        while (waited <= RESUME_WAIT_MS) {
-            val a = activities.current()
-            val resumed = (a as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
-            if (a != null && resumed) return a
-            delay(POLL_MS)
-            waited += POLL_MS
-        }
-        return null
+    /**
+     * Current app activity, no waiting (the 1.5 s resumed-activity poll was removed): must be at least STARTED (process ON_START fires
+     * before Activity.onResume; the SDK ad activity covers it either way). Null = nothing to host the ad, the show fails.
+     */
+    private fun currentHostActivity(): Activity? {
+        val a = activities.current() ?: return null
+        val ok = (a as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
+        return if (ok) a else null
     }
 
     private fun dbg(msg: String) {
@@ -242,11 +227,6 @@ class SplashAppOpenAdRepositoryImpl @Inject constructor(
 
     private companion object {
         const val TAG = "MeowAds"
-        const val POLL_MS = 50L
-        const val RESUME_WAIT_MS = 1_500L
-
-        /** Start watchdog only (show never reported). There is no long show guard: lost dismiss = ShowAppOpenOnSplash recovery. */
-        const val SHOW_START_TIMEOUT_MS = 8_000L
 
         /** Release placeholder IDs contain this (see app/build.gradle.kts). */
         const val PLACEHOLDER_MARK = "0000000000000000"

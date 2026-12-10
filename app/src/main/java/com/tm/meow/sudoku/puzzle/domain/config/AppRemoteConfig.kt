@@ -1,26 +1,22 @@
 package com.tm.meow.sudoku.puzzle.domain.config
 
-import com.tm.meow.sudoku.puzzle.domain.ads.AdFreePolicy
 import com.tm.meow.sudoku.puzzle.domain.ads.AdPolicyConfig
+import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSize
 import com.tm.meow.sudoku.puzzle.domain.engine.DifficultyCurve
 
 /** Remote Config key names. STABLE: they are the contract with the Firebase console. */
 object RemoteConfigKeys {
-    const val AD_FREE_THROUGH_LEVEL = "ad_free_through_level"
-    const val LEVEL_HOME_NATIVE_AD_SHOW = "level_home_native_ad_show"
-    const val SUDOKU_HOME_NATIVE_AD_SHOW = "sudoku_home_native_ad_show"
+    /** Native under the bottom navigation (Store, Home, Streak, Sudoku, Settings). Replaces `level_home_native_ad_show` (removed from v2.1). */
+    const val HOME_NATIVE_AD_SHOW = "home_native_ad_show"
     const val LEVELS_GAME_NATIVE_AD_SHOW = "levels_game_native_ad_show"
     const val SUDOKU_GAME_NATIVE_AD_SHOW = "sudoku_game_native_ad_show"
     const val LEVELS_GAME_COMPLETED_NATIVE_AD_SHOW = "levels_game_completed_native_ad_show"
     const val SUDOKU_GAME_COMPLETED_NATIVE_AD_SHOW = "sudoku_game_completed_native_ad_show"
     const val SUDOKU_GAME_COMPLETED_INTERSTITIAL_AD_SHOW = "sudoku_game_completed_interstitial_ad_show"
-    const val LEVELS_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY = "levels_game_completed_interstitial_ad_frequency"
-    const val LEVELS_GAME_FIRST_10_LEVELS_COMPLETED_INTERSTITIAL_AD_FREQUENCY = "levels_game_first_10_levels_completed_interstitial_ad_frequency"
-    const val SUDOKU_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY = "sudoku_game_completed_interstitial_ad_frequency"
+    const val LEVELS_GAME_COMPLETED_INTERSTITIAL_AD_SHOW = "levels_game_completed_interstitial_ad_show"
     const val SUDOKU_GAME_RESTARTED_INTERSTITIAL_AD_SHOW ="sudoku_game_restarted_interstitial_ad_show"
     const val LEVELS_GAME_RESTARTED_INTERSTITIAL_AD_SHOW = "levels_game_restarted_interstitial_ad_show"
-    /** Name says "native" but this key gates the Levels / Daily gameplay BACK-icon INTERSTITIAL (published name, final). */
-    const val LEVELS_GAMEPLAY_BACK_BUTTON_NATIVE_AD_SHOW = "levels_gameplay_back_button_native_ad_show"
+    const val LEVELS_GAMEPLAY_BACK_BUTTON_INTERSTITIAL_AD_SHOW = "levels_gameplay_back_button_interstitial_ad_show"
     const val SUDOKU_GAME_BACK_INTERSTITIAL_AD_SHOW = "sudoku_game_back_interstitial_ad_show"
     const val SUDOKU_GAME_BOOSTERS_REWARDED_AD_SHOW = "sudoku_game_boosters_rewarded_ad_show"
     const val LEVELS_GAME_BOOSTERS_REWARDED_AD_SHOW = "levels_game_boosters_rewarded_ad_show"
@@ -36,50 +32,60 @@ object RemoteConfigKeys {
     /** Kill switch for the daily 20:00 notification. */
     const val DAILY_REMINDER_ENABLED = "daily_reminder_enabled"
 
-    /** Kill switch for the splash app-open ad (preload + show). Lifecycle app-open is unaffected. */
+    /** App-wide inner (resume) app-open kill switch. Splash app-open is unaffected. */
+    const val APP_OPEN_AD_SHOW = "app_open_ad_show"
+
+    /** Kill switch for the FIRST-session splash app-open (Home never reached yet). Later launches use [SPLASH_LATER_SESSION_APP_OPEN_AD_SHOW]. */
     const val SPLASH_APP_OPEN_AD_SHOW = "splash_app_open_ad_show"
 
-    /** Splash app-open on a FIRST-session launch (Home never reached yet). ANDed with [SPLASH_APP_OPEN_AD_SHOW]. */
-    const val SPLASH_FIRST_SESSION_APP_OPEN_AD_SHOW = "splash_first_session_app_open_ad_show"
-
-    /** Splash app-open on every LATER-session launch (Home reached before). ANDed with [SPLASH_APP_OPEN_AD_SHOW]. */
+    /** Kill switch for the splash app-open on every LATER-session launch (Home reached before). */
     const val SPLASH_LATER_SESSION_APP_OPEN_AD_SHOW = "splash_later_session_app_open_ad_show"
+
+    /** Levels win interstitial from Level 11 on: N = show on levels divisible by N (1 = every level). Number, default 1. */
+    const val LEVELS_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY = "levels_game_completed_interstitial_ad_frequency"
+
+    /** Levels 1..10 win interstitial: comma-separated level numbers that show an ad, e.g. "2,4,6,8,10". String. */
+    const val LEVELS_GAME_FIRST_10_LEVELS_COMPLETED_INTERSTITIAL_AD_FREQUENCY =
+        "levels_game_first_10_levels_completed_interstitial_ad_frequency"
+
+    /** Sudoku win interstitial cadence N (1 = every win). Number, default 1. Parsed only: Sudoku has no level number to apply it to yet. */
+    const val SUDOKU_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY = "sudoku_game_completed_interstitial_ad_frequency"
 
     /** Levels 1..N get one forced 1-cell region (single colored block). 0 = off. Applies to levels not yet generated. */
     const val LEVELS_SINGLE_COLORED_BLOCK = "levels_single_colored_block"
+
+    /**
+     * Native placement slot SIZE. String: "small" (112dp native) | "xsmall" (88dp native) | "banner" (Adaptive Banner unit).
+     * Case-insensitive; blank / unknown = that placement's shipped size (see [AdPolicyConfig]).
+     */
+    const val HOME_NATIVE_AD_SIZE = "home_native_ad_size"
+    const val LEVELS_GAME_COMPLETED_NATIVE_AD_SIZE = "levels_game_completed_native_ad_size"
+    const val LEVELS_GAME_NATIVE_AD_SIZE = "levels_game_native_ad_size"
+    const val SUDOKU_GAME_COMPLETED_NATIVE_AD_SIZE = "sudoku_game_completed_native_ad_size"
+    const val SUDOKU_GAME_NATIVE_AD_SIZE = "sudoku_game_native_ad_size"
 }
 
 /**
  * Typed Remote Config snapshot. Defaults here ARE the in-app defaults (they equal the shipped ad policy), so a missing
  * or failing config changes nothing. Difficulty curve is deliberately NOT remote (puzzle determinism, generatorVersion);
  * the one exception is [levelsSingleColoredBlock] (only affects levels not yet in the puzzle cache).
- * No master ads switch: each surface has its own key. Interstitial min interval is a hardcoded constant.
+ * No master ads switch: each surface has its own key.
+ * Level-number cadence for the Levels win interstitial comes from the sheet (v2.1); there is no time-based cap.
  */
 data class AppRemoteConfig(
-    val adFreeThroughLevel: Int = AdFreePolicy.AD_FREE_THROUGH_LEVEL,
-    val levelHomeNativeAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
-    val sudokuHomeNativeAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
+    /** Native under the bottom navigation (remote `home_native_ad_show`). */
+    val homeNativeAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
     val levelsGameNativeAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
     val sudokuGameNativeAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
     val levelsCompleteNativeAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
     val sudokuCompleteNativeAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
     val sudokuGameCompletedInterstitialAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
-    /**
-     * Levels win interstitial MASTER switch + cadence, 0..50. 0 = OFF (no Levels / Daily win interstitial at all, levels 1..10 too).
-     * >0 = on; every Nth completed level ABOVE 10 (level % N == 0). Levels 1..10 use the list below.
-     */
-    val levelsGameCompletedInterstitialAdFrequency: Int = AdPolicyConfig.DEFAULT_LEVELS_INTERSTITIAL_FREQUENCY,
-    /** Levels 1..10 win ad after exactly these levels (remote comma list, default "2,4,6,8,10"). */
-    val levelsGameFirst10LevelsCompletedInterstitialAdLevels: Set<Int> = AdPolicyConfig.DEFAULT_LEVELS_FIRST_TEN_INTERSTITIAL_LEVELS,
-    /**
-     * Sudoku win interstitial MASTER switch + cadence, 0..50. 0 = OFF (no Sudoku win interstitial at all, all tiers).
-     * >0 = on (still ANDed with the bool show key); every Nth tier win (N % freq == 0), all tiers from win 1 (no ad-free gate).
-     */
-    val sudokuGameCompletedInterstitialAdFrequency: Int = AdPolicyConfig.DEFAULT_SUDOKU_INTERSTITIAL_FREQUENCY,
+    /** Levels / Daily win interstitial on/off (every win shows; no cadence). */
+    val levelsGameCompletedInterstitialAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
     val sudokuGameRestartedInterstitialAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
     val levelsGameRestartedInterstitialAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
-    /** Interstitial on Levels / Daily gameplay back tap (remote key `levels_gameplay_back_button_native_ad_show`; name says native, gates the interstitial). */
-    val levelsGameplayBackButtonNativeAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
+    /** Interstitial on Levels / Daily gameplay back tap (remote key `levels_gameplay_back_button_interstitial_ad_show`). */
+    val levelsGameplayBackButtonInterstitialAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
     /** Interstitial on Sudoku gameplay back tap. */
     val sudokuGameBackInterstitialAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
     val sudokuGameBoostersRewardedAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
@@ -92,49 +98,62 @@ data class AppRemoteConfig(
     val streakReminderEnabled: Boolean = true,
     /** Daily 20:00 notification on/off. false = nothing scheduled, nothing shown. */
     val dailyReminderEnabled: Boolean = true,
-    /** Splash app-open ad on/off. false = no splash preload, no splash show (lifecycle app-open unchanged). */
+    /** App-wide inner (resume) app-open on/off. false = no inner preload, no inner show (splash app-open unchanged). */
+    val appOpenAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
+    /** First-session splash app-open on/off (first-session unit). */
     val splashAppOpenAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
-    /** First-session splash app-open (first-session unit). Effective only while [splashAppOpenAdShow] is on. */
-    val splashFirstSessionAppOpenAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
-    /** Later-sessions splash app-open (later-session unit). Effective only while [splashAppOpenAdShow] is on. */
+    /** Later-sessions splash app-open on/off (later-session unit). */
     val splashLaterSessionAppOpenAdShow: Boolean = AdPolicyConfig.DEFAULT_SHOW,
+    /** Levels win interstitial cadence from Level 11 on (1 = every level). */
+    val levelsWinInterstitialFrequency: Int = AdPolicyConfig.DEFAULT_FREQUENCY,
+    /** Levels 1..10 that show a win interstitial (raw comma list, parsed by [AdPolicyConfig]). */
+    val levelsFirst10WinInterstitialLevels: String = AdPolicyConfig.DEFAULT_FIRST_10_LEVELS,
+    /** Sudoku win interstitial cadence (parsed, not yet applied). */
+    val sudokuWinInterstitialFrequency: Int = AdPolicyConfig.DEFAULT_FREQUENCY,
     /** Levels 1..N get the single colored block (forced 1-cell region), 0..500, 0 = off. Cached levels never change. */
     val levelsSingleColoredBlock: Int = DifficultyCurve.SINGLE_BLOCK_THROUGH_LEVEL,
+    /** Native slot sizes (remote `*_native_ad_size`). Defaults = the sizes each placement shipped with. */
+    val homeNativeAdSize: NativeAdSize = AdPolicyConfig.DEFAULT_HOME_NATIVE_SIZE,
+    val levelsGameNativeAdSize: NativeAdSize = AdPolicyConfig.DEFAULT_GAME_NATIVE_SIZE,
+    val sudokuGameNativeAdSize: NativeAdSize = AdPolicyConfig.DEFAULT_GAME_NATIVE_SIZE,
+    val levelsCompleteNativeAdSize: NativeAdSize = AdPolicyConfig.DEFAULT_COMPLETE_NATIVE_SIZE,
+    val sudokuCompleteNativeAdSize: NativeAdSize = AdPolicyConfig.DEFAULT_COMPLETE_NATIVE_SIZE,
 ) {
-    /** Splash app-open allowed for this launch type: master kill switch AND the launch-type flag. */
+    /** Splash app-open allowed for this launch type: first session = `splash_app_open_ad_show`, later = `splash_later_session_app_open_ad_show`. */
     fun splashAppOpenEnabled(firstSession: Boolean): Boolean =
-        splashAppOpenAdShow && if (firstSession) splashFirstSessionAppOpenAdShow else splashLaterSessionAppOpenAdShow
+        if (firstSession) splashAppOpenAdShow else splashLaterSessionAppOpenAdShow
 
     fun toAdPolicyConfig(): AdPolicyConfig = AdPolicyConfig(
-        adFreeThroughLevel = adFreeThroughLevel,
-        levelsInterstitialFrequency = levelsGameCompletedInterstitialAdFrequency,
-        levelsFirstTenInterstitialLevels = levelsGameFirst10LevelsCompletedInterstitialAdLevels,
-        sudokuWinInterstitialFrequency = sudokuGameCompletedInterstitialAdFrequency,
-        levelsHomeNativeShow = levelHomeNativeAdShow,
-        sudokuHomeNativeShow = sudokuHomeNativeAdShow,
+        levelsHomeNativeShow = homeNativeAdShow,
         levelsGameNativeShow = levelsGameNativeAdShow,
         sudokuGameNativeShow = sudokuGameNativeAdShow,
         levelsCompleteNativeShow = levelsCompleteNativeAdShow,
         sudokuCompleteNativeShow = sudokuCompleteNativeAdShow,
-        levelsWinInterstitialShow = levelsGameCompletedInterstitialAdFrequency > 0,
-        sudokuWinInterstitialShow = sudokuGameCompletedInterstitialAdShow && sudokuGameCompletedInterstitialAdFrequency > 0,
+        levelsWinInterstitialShow = levelsGameCompletedInterstitialAdShow,
+        sudokuWinInterstitialShow = sudokuGameCompletedInterstitialAdShow,
         levelsRestartInterstitialShow = levelsGameRestartedInterstitialAdShow,
         sudokuRestartInterstitialShow = sudokuGameRestartedInterstitialAdShow,
-        levelsBackInterstitialShow = levelsGameplayBackButtonNativeAdShow,
+        levelsBackInterstitialShow = levelsGameplayBackButtonInterstitialAdShow,
         sudokuBackInterstitialShow = sudokuGameBackInterstitialAdShow,
         levelsBoostersRewardedShow = levelsGameBoostersRewardedAdShow,
         sudokuBoostersRewardedShow = sudokuGameBoostersRewardedAdShow,
         levelsReviveRewardedShow = levelsGameReviveRewardedAdShow,
         sudokuReviveRewardedShow = sudokuGameReviveRewardedAdShow,
+        levelsWinInterstitialFrequency = levelsWinInterstitialFrequency,
+        levelsFirst10WinInterstitialLevels = AdPolicyConfig.parseLevelList(levelsFirst10WinInterstitialLevels),
+        sudokuWinInterstitialFrequency = sudokuWinInterstitialFrequency,
+        levelsHomeNativeSize = homeNativeAdSize,
+        levelsGameNativeSize = levelsGameNativeAdSize,
+        sudokuGameNativeSize = sudokuGameNativeAdSize,
+        levelsCompleteNativeSize = levelsCompleteNativeAdSize,
+        sudokuCompleteNativeSize = sudokuCompleteNativeAdSize,
     )
 
     companion object {
-        val AD_FREE_LEVEL_RANGE = 0..50
-        /** Sudoku win frequency: 0 = off. */
-        val SUDOKU_INTERSTITIAL_FREQUENCY_RANGE = 0..50
-        /** Levels win frequency: 0 = off. */
-        val LEVELS_INTERSTITIAL_FREQUENCY_RANGE = 0..50
         val SINGLE_COLORED_BLOCK_RANGE = 0..500
+
+        /** Cadence N must be >= 1 (0 would divide by zero): out of range = default. */
+        val FREQUENCY_RANGE = 1..1000
     }
 }
 
@@ -144,11 +163,7 @@ object RemoteConfigParser {
     fun parse(read: (String) -> String?): AppRemoteConfig {
         val d = AppRemoteConfig()
         return AppRemoteConfig(
-            adFreeThroughLevel = int(
-                read(RemoteConfigKeys.AD_FREE_THROUGH_LEVEL), d.adFreeThroughLevel, AppRemoteConfig.AD_FREE_LEVEL_RANGE,
-            ),
-            levelHomeNativeAdShow = bool(read(RemoteConfigKeys.LEVEL_HOME_NATIVE_AD_SHOW), d.levelHomeNativeAdShow),
-            sudokuHomeNativeAdShow = bool(read(RemoteConfigKeys.SUDOKU_HOME_NATIVE_AD_SHOW), d.sudokuHomeNativeAdShow),
+            homeNativeAdShow = bool(read(RemoteConfigKeys.HOME_NATIVE_AD_SHOW), d.homeNativeAdShow),
             levelsGameNativeAdShow = bool(read(RemoteConfigKeys.LEVELS_GAME_NATIVE_AD_SHOW), d.levelsGameNativeAdShow),
             sudokuGameNativeAdShow = bool(read(RemoteConfigKeys.SUDOKU_GAME_NATIVE_AD_SHOW), d.sudokuGameNativeAdShow),
             levelsCompleteNativeAdShow = bool(read(RemoteConfigKeys.LEVELS_GAME_COMPLETED_NATIVE_AD_SHOW), d.levelsCompleteNativeAdShow),
@@ -156,19 +171,8 @@ object RemoteConfigParser {
             sudokuGameCompletedInterstitialAdShow = bool(
                 read(RemoteConfigKeys.SUDOKU_GAME_COMPLETED_INTERSTITIAL_AD_SHOW), d.sudokuGameCompletedInterstitialAdShow,
             ),
-            levelsGameCompletedInterstitialAdFrequency = int(
-                read(RemoteConfigKeys.LEVELS_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY),
-                d.levelsGameCompletedInterstitialAdFrequency,
-                AppRemoteConfig.LEVELS_INTERSTITIAL_FREQUENCY_RANGE,
-            ),
-            levelsGameFirst10LevelsCompletedInterstitialAdLevels = levelList(
-                read(RemoteConfigKeys.LEVELS_GAME_FIRST_10_LEVELS_COMPLETED_INTERSTITIAL_AD_FREQUENCY),
-                d.levelsGameFirst10LevelsCompletedInterstitialAdLevels,
-            ),
-            sudokuGameCompletedInterstitialAdFrequency = int(
-                read(RemoteConfigKeys.SUDOKU_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY),
-                d.sudokuGameCompletedInterstitialAdFrequency,
-                AppRemoteConfig.SUDOKU_INTERSTITIAL_FREQUENCY_RANGE,
+            levelsGameCompletedInterstitialAdShow = bool(
+                read(RemoteConfigKeys.LEVELS_GAME_COMPLETED_INTERSTITIAL_AD_SHOW), d.levelsGameCompletedInterstitialAdShow,
             ),
             sudokuGameRestartedInterstitialAdShow = bool(
                 read(RemoteConfigKeys.SUDOKU_GAME_RESTARTED_INTERSTITIAL_AD_SHOW), d.sudokuGameRestartedInterstitialAdShow,
@@ -176,8 +180,8 @@ object RemoteConfigParser {
             levelsGameRestartedInterstitialAdShow = bool(
                 read(RemoteConfigKeys.LEVELS_GAME_RESTARTED_INTERSTITIAL_AD_SHOW), d.levelsGameRestartedInterstitialAdShow,
             ),
-            levelsGameplayBackButtonNativeAdShow = bool(
-                read(RemoteConfigKeys.LEVELS_GAMEPLAY_BACK_BUTTON_NATIVE_AD_SHOW), d.levelsGameplayBackButtonNativeAdShow,
+            levelsGameplayBackButtonInterstitialAdShow = bool(
+                read(RemoteConfigKeys.LEVELS_GAMEPLAY_BACK_BUTTON_INTERSTITIAL_AD_SHOW), d.levelsGameplayBackButtonInterstitialAdShow,
             ),
             sudokuGameBackInterstitialAdShow = bool(
                 read(RemoteConfigKeys.SUDOKU_GAME_BACK_INTERSTITIAL_AD_SHOW), d.sudokuGameBackInterstitialAdShow,
@@ -197,16 +201,33 @@ object RemoteConfigParser {
             streakRewardsEnabled = bool(read(RemoteConfigKeys.STREAK_REWARDS_ENABLED), d.streakRewardsEnabled),
             streakReminderEnabled = bool(read(RemoteConfigKeys.STREAK_REMINDER_ENABLED), d.streakReminderEnabled),
             dailyReminderEnabled = bool(read(RemoteConfigKeys.DAILY_REMINDER_ENABLED), d.dailyReminderEnabled),
+            appOpenAdShow = bool(read(RemoteConfigKeys.APP_OPEN_AD_SHOW), d.appOpenAdShow),
             splashAppOpenAdShow = bool(read(RemoteConfigKeys.SPLASH_APP_OPEN_AD_SHOW), d.splashAppOpenAdShow),
-            splashFirstSessionAppOpenAdShow = bool(
-                read(RemoteConfigKeys.SPLASH_FIRST_SESSION_APP_OPEN_AD_SHOW), d.splashFirstSessionAppOpenAdShow,
-            ),
             splashLaterSessionAppOpenAdShow = bool(
                 read(RemoteConfigKeys.SPLASH_LATER_SESSION_APP_OPEN_AD_SHOW), d.splashLaterSessionAppOpenAdShow,
             ),
             levelsSingleColoredBlock = int(
                 read(RemoteConfigKeys.LEVELS_SINGLE_COLORED_BLOCK), d.levelsSingleColoredBlock,
                 AppRemoteConfig.SINGLE_COLORED_BLOCK_RANGE,
+            ),
+            levelsWinInterstitialFrequency = int(
+                read(RemoteConfigKeys.LEVELS_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY), d.levelsWinInterstitialFrequency,
+                AppRemoteConfig.FREQUENCY_RANGE,
+            ),
+            levelsFirst10WinInterstitialLevels = read(RemoteConfigKeys.LEVELS_GAME_FIRST_10_LEVELS_COMPLETED_INTERSTITIAL_AD_FREQUENCY)
+                ?.takeIf { it.isNotBlank() } ?: d.levelsFirst10WinInterstitialLevels,
+            sudokuWinInterstitialFrequency = int(
+                read(RemoteConfigKeys.SUDOKU_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY), d.sudokuWinInterstitialFrequency,
+                AppRemoteConfig.FREQUENCY_RANGE,
+            ),
+            homeNativeAdSize = NativeAdSize.parse(read(RemoteConfigKeys.HOME_NATIVE_AD_SIZE), d.homeNativeAdSize),
+            levelsGameNativeAdSize = NativeAdSize.parse(read(RemoteConfigKeys.LEVELS_GAME_NATIVE_AD_SIZE), d.levelsGameNativeAdSize),
+            sudokuGameNativeAdSize = NativeAdSize.parse(read(RemoteConfigKeys.SUDOKU_GAME_NATIVE_AD_SIZE), d.sudokuGameNativeAdSize),
+            levelsCompleteNativeAdSize = NativeAdSize.parse(
+                read(RemoteConfigKeys.LEVELS_GAME_COMPLETED_NATIVE_AD_SIZE), d.levelsCompleteNativeAdSize,
+            ),
+            sudokuCompleteNativeAdSize = NativeAdSize.parse(
+                read(RemoteConfigKeys.SUDOKU_GAME_COMPLETED_NATIVE_AD_SIZE), d.sudokuCompleteNativeAdSize,
             ),
         )
     }
@@ -215,21 +236,16 @@ object RemoteConfigParser {
     fun defaults(): Map<String, String> {
         val d = AppRemoteConfig()
         return mapOf(
-            RemoteConfigKeys.AD_FREE_THROUGH_LEVEL to d.adFreeThroughLevel.toString(),
-            RemoteConfigKeys.LEVEL_HOME_NATIVE_AD_SHOW to d.levelHomeNativeAdShow.toString(),
-            RemoteConfigKeys.SUDOKU_HOME_NATIVE_AD_SHOW to d.sudokuHomeNativeAdShow.toString(),
+            RemoteConfigKeys.HOME_NATIVE_AD_SHOW to d.homeNativeAdShow.toString(),
             RemoteConfigKeys.LEVELS_GAME_NATIVE_AD_SHOW to d.levelsGameNativeAdShow.toString(),
             RemoteConfigKeys.SUDOKU_GAME_NATIVE_AD_SHOW to d.sudokuGameNativeAdShow.toString(),
             RemoteConfigKeys.LEVELS_GAME_COMPLETED_NATIVE_AD_SHOW to d.levelsCompleteNativeAdShow.toString(),
             RemoteConfigKeys.SUDOKU_GAME_COMPLETED_NATIVE_AD_SHOW to d.sudokuCompleteNativeAdShow.toString(),
             RemoteConfigKeys.SUDOKU_GAME_COMPLETED_INTERSTITIAL_AD_SHOW to d.sudokuGameCompletedInterstitialAdShow.toString(),
-            RemoteConfigKeys.LEVELS_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY to d.levelsGameCompletedInterstitialAdFrequency.toString(),
-            RemoteConfigKeys.LEVELS_GAME_FIRST_10_LEVELS_COMPLETED_INTERSTITIAL_AD_FREQUENCY to
-                d.levelsGameFirst10LevelsCompletedInterstitialAdLevels.sorted().joinToString(","),
-            RemoteConfigKeys.SUDOKU_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY to d.sudokuGameCompletedInterstitialAdFrequency.toString(),
+            RemoteConfigKeys.LEVELS_GAME_COMPLETED_INTERSTITIAL_AD_SHOW to d.levelsGameCompletedInterstitialAdShow.toString(),
             RemoteConfigKeys.SUDOKU_GAME_RESTARTED_INTERSTITIAL_AD_SHOW to d.sudokuGameRestartedInterstitialAdShow.toString(),
             RemoteConfigKeys.LEVELS_GAME_RESTARTED_INTERSTITIAL_AD_SHOW to d.levelsGameRestartedInterstitialAdShow.toString(),
-            RemoteConfigKeys.LEVELS_GAMEPLAY_BACK_BUTTON_NATIVE_AD_SHOW to d.levelsGameplayBackButtonNativeAdShow.toString(),
+            RemoteConfigKeys.LEVELS_GAMEPLAY_BACK_BUTTON_INTERSTITIAL_AD_SHOW to d.levelsGameplayBackButtonInterstitialAdShow.toString(),
             RemoteConfigKeys.SUDOKU_GAME_BACK_INTERSTITIAL_AD_SHOW to d.sudokuGameBackInterstitialAdShow.toString(),
             RemoteConfigKeys.SUDOKU_GAME_BOOSTERS_REWARDED_AD_SHOW to d.sudokuGameBoostersRewardedAdShow.toString(),
             RemoteConfigKeys.LEVELS_GAME_BOOSTERS_REWARDED_AD_SHOW to d.levelsGameBoostersRewardedAdShow.toString(),
@@ -238,10 +254,18 @@ object RemoteConfigParser {
             RemoteConfigKeys.STREAK_REWARDS_ENABLED to d.streakRewardsEnabled.toString(),
             RemoteConfigKeys.STREAK_REMINDER_ENABLED to d.streakReminderEnabled.toString(),
             RemoteConfigKeys.DAILY_REMINDER_ENABLED to d.dailyReminderEnabled.toString(),
+            RemoteConfigKeys.APP_OPEN_AD_SHOW to d.appOpenAdShow.toString(),
             RemoteConfigKeys.SPLASH_APP_OPEN_AD_SHOW to d.splashAppOpenAdShow.toString(),
-            RemoteConfigKeys.SPLASH_FIRST_SESSION_APP_OPEN_AD_SHOW to d.splashFirstSessionAppOpenAdShow.toString(),
             RemoteConfigKeys.SPLASH_LATER_SESSION_APP_OPEN_AD_SHOW to d.splashLaterSessionAppOpenAdShow.toString(),
             RemoteConfigKeys.LEVELS_SINGLE_COLORED_BLOCK to d.levelsSingleColoredBlock.toString(),
+            RemoteConfigKeys.LEVELS_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY to d.levelsWinInterstitialFrequency.toString(),
+            RemoteConfigKeys.LEVELS_GAME_FIRST_10_LEVELS_COMPLETED_INTERSTITIAL_AD_FREQUENCY to d.levelsFirst10WinInterstitialLevels,
+            RemoteConfigKeys.SUDOKU_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY to d.sudokuWinInterstitialFrequency.toString(),
+            RemoteConfigKeys.HOME_NATIVE_AD_SIZE to d.homeNativeAdSize.remoteValue,
+            RemoteConfigKeys.LEVELS_GAME_NATIVE_AD_SIZE to d.levelsGameNativeAdSize.remoteValue,
+            RemoteConfigKeys.SUDOKU_GAME_NATIVE_AD_SIZE to d.sudokuGameNativeAdSize.remoteValue,
+            RemoteConfigKeys.LEVELS_GAME_COMPLETED_NATIVE_AD_SIZE to d.levelsCompleteNativeAdSize.remoteValue,
+            RemoteConfigKeys.SUDOKU_GAME_COMPLETED_NATIVE_AD_SIZE to d.sudokuCompleteNativeAdSize.remoteValue,
         )
     }
 
@@ -249,16 +273,6 @@ object RemoteConfigParser {
         "true", "1", "t", "yes", "y", "on" -> true
         "false", "0", "f", "no", "n", "off" -> false
         else -> default
-    }
-
-    /**
-     * Comma list of level numbers: split, trim, toIntOrNull, keep 1..10, dedupe. Bad tokens ignored; missing / blank /
-     * no valid token = [default].
-     */
-    private fun levelList(raw: String?, default: Set<Int>): Set<Int> {
-        val parsed = raw?.split(',')?.mapNotNull { it.trim().toIntOrNull() }
-            ?.filter { it in 1..AdPolicyConfig.FIRST_TEN_LAST_LEVEL }?.toSet()
-        return if (parsed.isNullOrEmpty()) default else parsed
     }
 
     /** Out of range = default (not clamped): a typo like 9999 must not silently become a policy value. */

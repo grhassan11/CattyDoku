@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSize
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSlotState
 import com.tm.meow.sudoku.puzzle.ui.ads.NativeAdSlot
 import com.tm.meow.sudoku.puzzle.ui.components.AppNavBar
@@ -33,6 +34,7 @@ internal fun AppBottomChrome(
     adSlot: NativeAdSlotState,
     actions: NavBarActions,
     modifier: Modifier = Modifier,
+    adSize: NativeAdSize = NativeAdSize.SMALL,
 ) {
     val barInsets = if (adSlot.reservesSlot) {
         WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)
@@ -51,6 +53,6 @@ internal fun AppBottomChrome(
             onSettings = actions.onSettings,
             modifier = Modifier.onSizeChanged { onNavBarHeight(it.height) }.windowInsetsPadding(barInsets),
         )
-        Box(Modifier.background(GameColors.ScreenBackground)) { NativeAdSlot(adSlot) }
+        Box(Modifier.background(GameColors.ScreenBackground)) { NativeAdSlot(adSlot, adSize) }
     }
 }

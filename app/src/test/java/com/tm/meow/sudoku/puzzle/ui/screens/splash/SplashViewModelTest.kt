@@ -3,6 +3,7 @@ package com.tm.meow.sudoku.puzzle.ui.screens.splash
 import app.cash.turbine.test
 import com.tm.meow.sudoku.puzzle.domain.ads.AdSessionTracker
 import com.tm.meow.sudoku.puzzle.domain.ads.AdShowResult
+import com.tm.meow.sudoku.puzzle.domain.ads.InterstitialSlot
 import com.tm.meow.sudoku.puzzle.domain.ads.AdsRepository
 import com.tm.meow.sudoku.puzzle.domain.config.AppRemoteConfig
 import com.tm.meow.sudoku.puzzle.domain.config.RemoteConfigRepository
@@ -112,7 +113,7 @@ class SplashViewModelTest {
             if (throws) error("ads down")
         }
 
-        override suspend fun showIfReady(loadWaitTimeoutMs: Long) = AdShowResult.NOT_READY
+        override suspend fun showIfReady(slot: InterstitialSlot) = AdShowResult.NOT_READY
     }
 
     private class Rig(
@@ -143,7 +144,7 @@ class SplashViewModelTest {
         val nativeRepo = CountingNativeRepository()
         private val preloadNative = PreloadGameNativeAd(
             LoadNativeAd(consent, nativeRepo, AdPolicyConfig()),
-            GameNativeAdCache(FakeTimeProvider(today = 20_000L), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+            GameNativeAdCache(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
             this.flags,
         )
         val innerAppOpen = FakeAppOpenRepository()
@@ -165,7 +166,7 @@ class SplashViewModelTest {
             prefetchLevel = PrefetchLevel(
                 GetOrCreatePuzzle(cache, StartLevel(generator), dispatcher = Dispatchers.Unconfined),
             ),
-            gather = GatherConsentAndInitAds(consent, ads, this.flags),
+            gather = GatherConsentAndInitAds(consent, ads),
             isConsentFormShowing = IsConsentFormShowing(tracker),
             showAppOpenOnSplash = showAppOpen,
             preloadNative = preloadNative,
@@ -212,13 +213,11 @@ class SplashViewModelTest {
     }
 
     @Test
-    fun hungConsentIsCutOffAtTheHardCap() = vmTest(Rig(consentMode = ConsentMode.HANGS)) { _, vm ->
+    fun hungConsentHasNoAppSideCap() = vmTest(Rig(consentMode = ConsentMode.HANGS)) { _, vm ->
         vm.events.test {
-            advanceTimeBy(SplashTiming.MAX_MS - 1)
-            expectNoEvents()
-            advanceTimeBy(SplashTiming.TICK_MS * 2)
+            advanceTimeBy(SplashTiming.MAX_MS * 3)
             runCurrent()
-            assertEquals(SplashEvent.Finished, awaitItem())
+            expectNoEvents() // relies on the UMP / SDK callbacks; the 12 s clock only starts at the ad load
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -247,15 +246,11 @@ class SplashViewModelTest {
     }
 
     @Test
-    fun umpFormOnScreenPausesTheHardCap() = vmTest(Rig(consentMode = ConsentMode.HANGS)) { rig, vm ->
+    fun umpFormOnScreenDoesNotCountTowardsTheClock() = vmTest(Rig(consentMode = ConsentMode.HANGS)) { rig, vm ->
         rig.tracker.consentFormShowing = true
         vm.events.test {
             advanceTimeBy(SplashTiming.MAX_MS * 3)
-            expectNoEvents() // user is reading the form: the clock did not run
-            rig.tracker.consentFormShowing = false
-            advanceTimeBy(SplashTiming.MAX_MS + SplashTiming.TICK_MS * 2)
-            runCurrent()
-            assertEquals(SplashEvent.Finished, awaitItem())
+            expectNoEvents() // user is reading the form: nothing finishes
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -334,16 +329,16 @@ class SplashViewModelTest {
         assertEquals(1, rig.remoteConfig.refreshes)
     }
 
-    // Ordering, not gating: the splash fetches after the consent step returns.
+    // Rule 1: the RC fetch is fire-and-forget and starts at once, regardless of consent.
     @Test
-    fun remoteConfigFetchNotStartedWhileConsentIsPending() = vmTest(Rig(consentMode = ConsentMode.HANGS)) { rig, vm ->
+    fun remoteConfigFetchStartsAtOnceNeverBehindConsent() = vmTest(Rig(consentMode = ConsentMode.HANGS)) { rig, vm ->
         vm.events.test {
-            advanceTimeBy(SplashTiming.MAX_MS + SplashTiming.TICK_MS * 2)
+            advanceTimeBy(SplashTiming.TICK_MS * 2)
             runCurrent()
-            assertEquals(SplashEvent.Finished, awaitItem())
+            expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }
-        assertEquals(0, rig.remoteConfig.refreshes)
+        assertEquals(1, rig.remoteConfig.refreshes)
     }
 
     @Test
@@ -408,11 +403,11 @@ class SplashViewModelTest {
     }
 
     @Test
-    fun appOpenLoadStuckFirstLaunchFinishesAtFifteenSecondsFromSplashStart() = vmTest(
+    fun appOpenLoadStuckFirstLaunchFinishesAtTwelveSecondsFromAdLoadStart() = vmTest(
         Rig(splashAds = FakeSplashAppOpenRepository(loading = true)),
     ) { _, vm ->
         vm.events.test {
-            advanceTimeBy(SplashTiming.APP_OPEN_WAIT_FIRST_MS - 100)
+            advanceTimeBy(SplashTiming.MAX_MS - 100)
             expectNoEvents()
             advanceTimeBy(SplashTiming.TICK_MS * 6)
             runCurrent()
@@ -422,11 +417,11 @@ class SplashViewModelTest {
     }
 
     @Test
-    fun appOpenLoadStuckReturningLaunchFinishesAtFifteenSecondsFromSplashStart() = vmTest(
+    fun appOpenLoadStuckReturningLaunchFinishesAtTwelveSecondsFromAdLoadStart() = vmTest(
         Rig(AppFlags(tutorialDone = true), splashAds = FakeSplashAppOpenRepository(loading = true)),
     ) { _, vm ->
         vm.events.test {
-            advanceTimeBy(SplashTiming.APP_OPEN_WAIT_FIRST_MS - 100)
+            advanceTimeBy(SplashTiming.MAX_MS - 100)
             expectNoEvents()
             advanceTimeBy(SplashTiming.TICK_MS * 6)
             runCurrent()
@@ -549,9 +544,8 @@ class SplashViewModelTest {
 
     @Test
     fun appOpenWaitBudget() {
-        assertEquals(14_650L, SplashTiming.appOpenWaitMs(returning = true, elapsedMs = 350))
-        assertEquals(13_800L, SplashTiming.appOpenWaitMs(returning = false, elapsedMs = 1_200))
-        // late consent: never below the returning wait
-        assertEquals(SplashTiming.APP_OPEN_WAIT_MS, SplashTiming.appOpenWaitMs(returning = false, elapsedMs = 10_000))
+        assertEquals(10_800L, SplashTiming.appOpenWaitMs(sinceAdLoadStartMs = 1_200))
+        assertEquals(12_000L, SplashTiming.appOpenWaitMs(sinceAdLoadStartMs = 0))
+        assertEquals(0L, SplashTiming.appOpenWaitMs(sinceAdLoadStartMs = 20_000))
     }
 }

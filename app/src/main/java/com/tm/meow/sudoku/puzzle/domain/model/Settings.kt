@@ -22,7 +22,6 @@ data class Settings(
 /**
  * One-time / bookkeeping flags.
  * [lastPlayedLevel]: 0 = none yet. [installDateEpochDay]: local date, null = not recorded yet.
- * [lastInterstitialLevel] / [sessionAdCount]: ad-gate counters (0 = none).
  */
 data class AppFlags(
     val termsAccepted: Boolean = false,
@@ -30,8 +29,6 @@ data class AppFlags(
     val notificationPromptAsked: Boolean = false,
     val lastPlayedLevel: Int = 0,
     val installDateEpochDay: Long? = null,
-    val lastInterstitialLevel: Int = 0,
-    val sessionAdCount: Int = 0,
     /** Legacy: Terms/Privacy version accepted on the removed Welcome screen. Kept only so stored prefs stay readable; unused. */
     val termsVersion: Int = 0,
     /** Rate us dialog was shown (the automatic prompt is once only, see RateUsPolicy). */
