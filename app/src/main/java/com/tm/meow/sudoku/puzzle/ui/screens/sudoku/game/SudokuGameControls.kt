@@ -52,6 +52,7 @@ import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuTier
 import com.tm.meow.sudoku.puzzle.ui.components.AdBadgeRed
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
+import com.tm.meow.sudoku.puzzle.ui.components.rememberLoggedClick
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.entry.cardIconRes
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.entry.labelRes
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
@@ -65,9 +66,12 @@ internal fun CircleButton(
     modifier: Modifier = Modifier,
     plain: Boolean = false,
     size: Dp = 48.dp,
+    /** Stable button id for `btn_click`; null = this tap already logs its own event (or is not tracked). */
+    analyticsId: String? = null,
     content: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val loggedClick = rememberLoggedClick(onClick, analyticsId)
     Box(
         modifier
             .size(maxOf(size, 48.dp))
@@ -75,7 +79,7 @@ internal fun CircleButton(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
-                onClick = onClick,
+                onClick = loggedClick,
             )
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -132,7 +136,7 @@ internal fun SudokuTopBar(
             Text("?", color = theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FredokaFamily)
         }
         Box(Modifier.width(8.dp))
-        CircleButton(stringResource(R.string.sudoku_restart), onRestart, size = TopBarButtonSize) {
+        CircleButton(stringResource(R.string.sudoku_restart), onRestart, size = TopBarButtonSize, analyticsId = "restart") {
             IconImage(R.drawable.ic_reloading, size = 18.dp, tint = theme.ink)
         }
     }
@@ -172,11 +176,12 @@ internal fun SudokuStatsRow(
                     stringResource(R.string.sudoku_time_description, timeText),
                 )
                 val pauseDescription = stringResource(if (paused) R.string.sudoku_resume else R.string.sudoku_pause)
+                val pauseClick = rememberLoggedClick(onPauseToggle, if (paused) "resume" else null)
                 Box(
                     Modifier
                         .size(width = 48.dp, height = 40.dp)
                         .clip(CircleShape)
-                        .clickable(enabled = canPause, role = Role.Button, onClick = onPauseToggle)
+                        .clickable(enabled = canPause, role = Role.Button, onClick = pauseClick) // pause logs game_pause in the VM; resume logs btn_click
                         .semantics { contentDescription = pauseDescription }
                         .alpha(if (canPause) 1f else 0.4f),
                     contentAlignment = Alignment.Center,
@@ -287,6 +292,7 @@ internal fun SudokuActionRow(
                 null
             },
             onClick = onToggleNotes,
+            analyticsId = "notes_toggle",
         )
         ToolButton(
             label = stringResource(R.string.sudoku_erase),
@@ -355,14 +361,17 @@ private fun ToolButton(
     badge: (@Composable () -> Unit)? = null,
     /** false for full-colour art (the hint bulb): it keeps its own colours instead of the tier ink. */
     tintIcon: Boolean = true,
+    /** `btn_click` id; null = the tap already logs its own event, or is a board edit (not tracked). */
+    analyticsId: String? = null,
 ) {
     val theme = LocalSudokuTierTheme.current
+    val loggedClick = rememberLoggedClick(onClick, analyticsId)
     Column(
         modifier
             .width(76.dp)
             .alpha(if (enabled) 1f else 0.4f)
             .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = loggedClick)
             .semantics(mergeDescendants = true) { contentDescription = description },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

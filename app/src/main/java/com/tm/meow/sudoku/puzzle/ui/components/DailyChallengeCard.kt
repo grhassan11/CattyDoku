@@ -67,7 +67,7 @@ fun DailyChallengeCard(
     }
     val alpha = if (daily == DailyUi.Available) 1f else 0.6f
     val shape = RoundedCornerShape(22.dp)
-    val tapClick = rememberTapClick(onClick)
+    val tapClick = rememberTapClick(onClick, "daily_challenge_card")
     val source = remember { MutableInteractionSource() }
     val press = rememberPressScale(source)
     Row(

@@ -12,7 +12,6 @@ import com.tm.meow.sudoku.puzzle.domain.model.AppFlags
 import com.tm.meow.sudoku.puzzle.domain.model.Settings
 import com.tm.meow.sudoku.puzzle.domain.repository.AppFlagsRepository
 import com.tm.meow.sudoku.puzzle.domain.repository.SettingsRepository
-import com.tm.meow.sudoku.puzzle.domain.sudoku.repository.SudokuWinCounterRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -47,20 +46,5 @@ class AppFlagsRepositoryImpl @Inject constructor(
             val current = prefs.toAppFlags()
             if (current.installDateEpochDay == null) prefs.write(current.copy(installDateEpochDay = epochDay))
         }
-    }
-}
-
-/** All-tier Sudoku win total in the preferences DataStore. One atomic read-modify-write per win. */
-@Singleton
-class SudokuWinCounterRepositoryImpl @Inject constructor(
-    private val dataStore: DataStore<Preferences>,
-) : SudokuWinCounterRepository {
-    override suspend fun incrementAndGet(): Int {
-        var total = 0
-        dataStore.edit { prefs ->
-            total = (prefs[PrefKeys.SUDOKU_TOTAL_WINS] ?: 0).let { if (it < Int.MAX_VALUE) it + 1 else it }
-            prefs[PrefKeys.SUDOKU_TOTAL_WINS] = total
-        }
-        return total
     }
 }

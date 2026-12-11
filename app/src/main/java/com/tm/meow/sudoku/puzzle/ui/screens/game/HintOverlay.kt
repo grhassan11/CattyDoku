@@ -51,7 +51,11 @@ import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.model.PieceSkin
 import com.tm.meow.sudoku.puzzle.ui.components.HintBulb
+import com.tm.meow.sudoku.puzzle.ui.components.LocalUiScreen
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
 import com.tm.meow.sudoku.puzzle.ui.components.PillButton
+import com.tm.meow.sudoku.puzzle.ui.components.TrackOverlay
+import com.tm.meow.sudoku.puzzle.ui.components.rememberLoggedClick
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
 private const val HINT_PULSE_MS = 800
@@ -79,6 +83,8 @@ internal fun HintOverlay(
     targets: Set<Int> = emptySet(),
 ) {
     BackHandler(onBack = onDismiss)
+    TrackOverlay(OverlayNames.HINT_OVERLAY)
+    val scrimClick = rememberLoggedClick(onDismiss, "dismiss_outside", OverlayNames.HINT_OVERLAY)
     // Breathing phase 0..1..0. The infinite transition exists ONLY while this overlay is composed (= visible); none when animations are off.
     val pulse: State<Float>? = if (rememberAnimationsEnabled(null) && targets.isNotEmpty()) {
         rememberInfiniteTransition(label = "hintPulse").animateFloat(
@@ -100,7 +106,7 @@ internal fun HintOverlay(
                 indication = null,
                 onClickLabel = dismissLabel,
                 role = Role.Button,
-                onClick = onDismiss,
+                onClick = scrimClick,
             ),
     ) {
         Canvas(
@@ -159,15 +165,17 @@ internal fun HintOverlay(
                 }
             }
         }
-        HintRuleCard(
-            hint = overlay.hint,
-            word = pieceSkin.word(),
-            onDismiss = onDismiss,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp),
-        )
+        androidx.compose.runtime.CompositionLocalProvider(LocalUiScreen provides OverlayNames.HINT_OVERLAY) {
+            HintRuleCard(
+                hint = overlay.hint,
+                word = pieceSkin.word(),
+                onDismiss = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
+        }
     }
 }
 
@@ -205,6 +213,7 @@ private fun HintRuleCard(hint: HintUi, word: PieceWord, onDismiss: () -> Unit, m
             text = stringResource(R.string.hint_overlay_got_it),
             onClick = onDismiss,
             textSize = 18.sp,
+            analyticsId = "got_it",
         )
     }
 }

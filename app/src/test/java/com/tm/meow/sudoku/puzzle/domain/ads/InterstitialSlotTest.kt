@@ -22,6 +22,12 @@ class InterstitialSlotTest {
     }
 
     @Test
+    fun onlyLevelElevenAndUpResolveToTheElevenPlusSlotForRealLevels() {
+        for (n in 1..10) assertTrue("$n", InterstitialSlot.forLevel(n) != InterstitialSlot.LEVEL_11_PLUS)
+        assertEquals(InterstitialSlot.LEVEL_11_PLUS, InterstitialSlot.forLevel(11))
+    }
+
+    @Test
     fun everySudokuTierMapsToItsOwnSlot() {
         assertEquals(InterstitialSlot.SUDOKU_EASY, InterstitialSlot.forTier(SudokuTier.EASY))
         assertEquals(InterstitialSlot.SUDOKU_MEDIUM, InterstitialSlot.forTier(SudokuTier.MEDIUM))

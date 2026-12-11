@@ -7,7 +7,7 @@ enum class RewardedLoadState {
     /** Nothing requested yet (or SDK off). */
     IDLE,
 
-    /** Preload in flight. */
+    /** Load in flight (one request). */
     LOADING,
 
     /** An ad is ready to show now. */
@@ -35,27 +35,32 @@ enum class RewardedResult {
     FAILED,
 }
 
-/** Rewarded ad SDK boundary (Next-Gen preload API). Impl lives in data/ads. */
+/**
+ * Rewarded ad SDK boundary (Next-Gen `RewardedAd.load`, one request per call, no SDK preloader / auto-refill). Impl lives in
+ * data/ads. One ad unit per [RewardedPlacement] (Levels failed / Levels boosters / Sudoku failed / Sudoku boosters); placements
+ * that resolve to the same unit id share one state. Requests are on demand only (tap): see [retryNow].
+ */
 interface RewardedAdRepository {
-    /** False when the release unit id is still the placeholder (ads off for this format). */
+    /** False when the release unit ids are still placeholders (ads off for this format). */
     val isConfigured: Boolean
 
-    val loadState: StateFlow<RewardedLoadState>
+    /** Preload state of [placement]'s unit. */
+    fun loadState(placement: RewardedPlacement): StateFlow<RewardedLoadState>
 
-    /** Idempotent. Starts the preloader on first call; after a failure it restarts it (throttled). Never throws. */
-    fun preload()
+    /** Early-load hook. The real impl deliberately does NOTHING (no rewarded request ahead of a tap); only fakes count it. Never throws. */
+    fun preload(placement: RewardedPlacement)
 
     /**
-     * User-initiated retry: like [preload] but bypasses the failure throttle. Respects consent / SDK / configured gates and
-     * never starts a second load while one is in flight. Default = [preload] (fakes). Never throws.
+     * The ONLY request point (called from the tap): sends exactly one load for [placement]'s unit unless one is in flight or an ad
+     * is already held. Respects consent / SDK / configured gates. No auto-refill after show or failure. Default = [preload] (fakes). Never throws.
      */
-    fun retryNow() = preload()
+    fun retryNow(placement: RewardedPlacement) = preload(placement)
 
-    /** True when an ad can be polled right now (real SDK check in the impl). Default = state is READY (fakes). */
-    fun isAdAvailable(): Boolean = loadState.value == RewardedLoadState.READY
+    /** True when a loaded ad is held and can be shown right now. Default = state is READY (fakes). */
+    fun isAdAvailable(placement: RewardedPlacement): Boolean = loadState(placement).value == RewardedLoadState.READY
 
-    /** Polls the preloaded ad and shows it. Never throws. The preloader refills itself afterwards. */
-    suspend fun show(): RewardedResult
+    /** Shows [placement]'s held ad (consumed: no refill). Never throws. */
+    suspend fun show(placement: RewardedPlacement): RewardedResult
 }
 
 /**
@@ -73,7 +78,10 @@ data class AdSurfaces(
     val sudokuBoosters: Boolean = false,
     /** Sudoku game-over revive CTA may appear. */
     val sudokuRevive: Boolean = false,
-    val rewardedLoad: RewardedLoadState = RewardedLoadState.IDLE,
+    /** Levels boosters rewarded unit preload state (OFFLINE while offline). Drives the Levels booster dialog + revive CTA helper text. */
+    val levelsBoostersLoad: RewardedLoadState = RewardedLoadState.IDLE,
+    /** Sudoku boosters (hint) rewarded unit preload state (OFFLINE while offline). Drives the Sudoku hint dialog + game-over CTA helper text. */
+    val sudokuBoostersLoad: RewardedLoadState = RewardedLoadState.IDLE,
     /** Levels game-screen compact native slot may be reserved. Driven by remote `levels_game_native_ad_show`. */
     val levelsGameNative: Boolean = false,
     /** Sudoku game-screen compact native slot may be reserved. Independent of [levelsGameNative] and of the ad-free level gate. Remote `sudoku_game_native_ad_show`. */

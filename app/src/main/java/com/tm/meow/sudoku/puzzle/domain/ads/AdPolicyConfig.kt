@@ -14,7 +14,10 @@ enum class RewardedPlacement {
     SUDOKU_BOOSTERS,
 
     /** Sudoku game-over revive (remote `sudoku_game_revive_rewarded_ad_show`). */
-    SUDOKU_REVIVE,
+    SUDOKU_REVIVE;
+
+    /** Booster units: exactly one network request per "Watch ad" tap (no tap-time retry, never preloaded). */
+    val isBooster: Boolean get() = this == LEVELS_BOOSTERS || this == SUDOKU_BOOSTERS
 }
 
 /**
@@ -31,7 +34,7 @@ fun interface AdPolicySource {
  * in AdsModule. Nothing else reads raw numbers. There is NO master switch: every format has its own per-surface switch.
  */
 data class AdPolicyConfig(
-    /** Levels Home bottom native ad (remote `level_home_native_ad_show`). */
+    /** Home bottom native ad under the bottom navigation (remote `home_native_ad_show`; the old `level_home_native_ad_show` / `sudoku_home_native_ad_show` keys are unused). */
     val levelsHomeNativeShow: Boolean = DEFAULT_SHOW,
     /** Levels game-screen compact native slot (remote `levels_game_native_ad_show`). */
     val levelsGameNativeShow: Boolean = DEFAULT_SHOW,
@@ -61,12 +64,6 @@ data class AdPolicyConfig(
     val levelsReviveRewardedShow: Boolean = DEFAULT_SHOW,
     /** Sudoku revive rewarded (remote `sudoku_game_revive_rewarded_ad_show`). */
     val sudokuReviveRewardedShow: Boolean = DEFAULT_SHOW,
-    /** Levels win interstitial cadence from Level 11 on: shows when level % N == 0 (1 = every level). Remote `levels_game_completed_interstitial_ad_frequency`. */
-    val levelsWinInterstitialFrequency: Int = DEFAULT_FREQUENCY,
-    /** Levels 1..10 that show a win interstitial. Remote `levels_game_first_10_levels_completed_interstitial_ad_frequency`. */
-    val levelsFirst10WinInterstitialLevels: Set<Int> = parseLevelList(DEFAULT_FIRST_10_LEVELS),
-    /** Sudoku win interstitial cadence on the TOTAL Sudoku win count across all tiers: shows when totalWins % N == 0 (1 = every win). Remote `sudoku_game_completed_interstitial_ad_frequency`. */
-    val sudokuWinInterstitialFrequency: Int = DEFAULT_FREQUENCY,
     /** Slot size per native placement (remote `home_native_ad_size`, `levels_game_native_ad_size`, `sudoku_game_native_ad_size`, `levels_game_completed_native_ad_size`, `sudoku_game_completed_native_ad_size`). */
     val levelsHomeNativeSize: NativeAdSize = DEFAULT_HOME_NATIVE_SIZE,
     val levelsGameNativeSize: NativeAdSize = DEFAULT_GAME_NATIVE_SIZE,
@@ -103,20 +100,6 @@ data class AdPolicyConfig(
         RewardedPlacement.SUDOKU_REVIVE -> sudokuReviveRewardedShow
     }
 
-    /** Cadence for the Levels win interstitial (non-daily): Levels 1..10 use the explicit list, Level 11+ use level % N == 0. */
-    fun levelsWinCadenceAllows(level: Int): Boolean = when {
-        level <= 0 -> true // unknown level: fail open
-        level <= 10 -> level in levelsFirst10WinInterstitialLevels
-        else -> level % levelsWinInterstitialFrequency.coerceAtLeast(1) == 0
-    }
-
-    /** Cadence for the Sudoku win interstitial: [totalWinsIncludingThis] (all tiers together, persisted) % N == 0. Unknown count (<= 0): fail open. N < 1 falls back to the default. */
-    fun sudokuWinCadenceAllows(totalWinsIncludingThis: Int): Boolean {
-        if (totalWinsIncludingThis <= 0) return true
-        val n = if (sudokuWinInterstitialFrequency >= 1) sudokuWinInterstitialFrequency else DEFAULT_FREQUENCY
-        return totalWinsIncludingThis % n == 0
-    }
-
     companion object {
         /** Default of every per-surface show switch. */
         const val DEFAULT_SHOW = true
@@ -125,17 +108,5 @@ data class AdPolicyConfig(
         val DEFAULT_HOME_NATIVE_SIZE = NativeAdSize.SMALL
         val DEFAULT_GAME_NATIVE_SIZE = NativeAdSize.XSMALL
         val DEFAULT_COMPLETE_NATIVE_SIZE = NativeAdSize.SMALL
-
-        /** Default cadence: every level / win. */
-        const val DEFAULT_FREQUENCY = 1
-
-        /** Default Levels 1..10 list (sheet default; the console value is all ten). */
-        const val DEFAULT_FIRST_10_LEVELS = "2,4,6,8,10"
-
-        /** "2,4,6" -> {2,4,6}. Tokens that are not ints in 1..10 are dropped. An all-invalid / blank string falls back to the default list. */
-        fun parseLevelList(raw: String): Set<Int> {
-            val parsed = raw.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..10 }.toSet()
-            return parsed.ifEmpty { DEFAULT_FIRST_10_LEVELS.split(',').map { it.toInt() }.toSet() }
-        }
     }
 }

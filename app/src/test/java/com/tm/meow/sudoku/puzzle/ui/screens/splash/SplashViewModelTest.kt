@@ -16,11 +16,8 @@ import com.tm.meow.sudoku.puzzle.domain.repository.PuzzleRepository
 import com.tm.meow.sudoku.puzzle.domain.startup.SplashTiming
 import com.tm.meow.sudoku.puzzle.domain.ads.AdsSdkStatus
 import com.tm.meow.sudoku.puzzle.domain.ads.AdPolicyConfig
-import com.tm.meow.sudoku.puzzle.domain.ads.GameNativeAdCache
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdHandle
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdRepository
-import com.tm.meow.sudoku.puzzle.domain.usecase.LoadNativeAd
-import com.tm.meow.sudoku.puzzle.domain.usecase.PreloadGameNativeAd
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import com.tm.meow.sudoku.puzzle.domain.usecase.FakeAppOpenRepository
@@ -88,21 +85,24 @@ class SplashViewModelTest {
         override suspend fun showPrivacyOptions() = Unit
     }
 
-    private class FakeRemoteConfig(private val config: AppRemoteConfig = AppRemoteConfig()) : RemoteConfigRepository {
+    private class FakeRemoteConfig(
+        private val config: AppRemoteConfig = AppRemoteConfig(),
+        /** Completed = fetch finished. Null = finishes at once. */
+        private val fetch: CompletableDeferred<Unit>? = null,
+        private val throwsOnAwait: Boolean = false,
+    ) : RemoteConfigRepository {
         var refreshes = 0
+        var awaits = 0
         override fun current() = config
         override fun refresh() {
             refreshes++
         }
-    }
 
-    private class CountingNativeRepository : NativeAdRepository {
-        var loads = 0
-        override suspend fun load(): NativeAdHandle? {
-            loads++
-            return object : NativeAdHandle {
-                override fun destroy() = Unit
-            }
+        override suspend fun refreshAndAwait() {
+            awaits++
+            refreshes++
+            if (throwsOnAwait) error("rc down")
+            fetch?.await()
         }
     }
 
@@ -126,13 +126,15 @@ class SplashViewModelTest {
         val splashAds: FakeSplashAppOpenRepository = FakeSplashAppOpenRepository(ageMs = 0L),
         config: AppRemoteConfig = AppRemoteConfig(),
         online: Boolean = true,
+        rcFetch: CompletableDeferred<Unit>? = null,
+        rcThrows: Boolean = false,
     ) {
         val flags = FakeAppFlagsRepository(flags)
         val puzzles = FakePuzzleRepository().apply { rows[1] = fixturePuzzle(1) }
         val generator = RecordingGenerator()
         private val cache: PuzzleRepository = if (hangWarm) HangingPuzzleRepository else puzzles
         val consent = FakeConsent(consentMode, canRequestAds)
-        val remoteConfig = FakeRemoteConfig(config)
+        val remoteConfig = FakeRemoteConfig(config, rcFetch, rcThrows)
         val ads = FakeAds(adsThrow)
         val tracker = AdSessionTracker(FakeTimeProvider(today = 20_000L))
         private val sdk = object : AdsSdkStatus {
@@ -141,12 +143,6 @@ class SplashViewModelTest {
         private val connectivity = object : ConnectivityObserver {
             override val isOnline: StateFlow<Boolean> = MutableStateFlow(online)
         }
-        val nativeRepo = CountingNativeRepository()
-        private val preloadNative = PreloadGameNativeAd(
-            LoadNativeAd(consent, nativeRepo, AdPolicyConfig()),
-            GameNativeAdCache(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
-            this.flags,
-        )
         val innerAppOpen = FakeAppOpenRepository()
         private val preloadInner = PreloadAppOpenAd(consent, sdk, innerAppOpen, connectivity = connectivity, tracker = tracker)
         private val showAppOpen = ShowAppOpenOnSplash(
@@ -169,7 +165,6 @@ class SplashViewModelTest {
             gather = GatherConsentAndInitAds(consent, ads),
             isConsentFormShowing = IsConsentFormShowing(tracker),
             showAppOpenOnSplash = showAppOpen,
-            preloadNative = preloadNative,
             refreshRemoteConfig = RefreshRemoteConfig(remoteConfig),
             observeOnline = ObserveOnline(connectivity),
         )
@@ -308,7 +303,7 @@ class SplashViewModelTest {
     }
 
     @Test
-    fun remoteConfigFetchWaitsForConsentThenRunsOnce() = vmTest { rig, vm ->
+    fun remoteConfigFetchRunsOnceAndIsAwaited() = vmTest { rig, vm ->
         vm.events.test {
             advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.TICK_MS * 2)
             runCurrent()
@@ -316,6 +311,7 @@ class SplashViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
         assertEquals(1, rig.remoteConfig.refreshes)
+        assertEquals(1, rig.remoteConfig.awaits)
     }
 
     @Test
@@ -329,7 +325,7 @@ class SplashViewModelTest {
         assertEquals(1, rig.remoteConfig.refreshes)
     }
 
-    // Rule 1: the RC fetch is fire-and-forget and starts at once, regardless of consent.
+    // Rule 1: the RC fetch starts at once, parallel to consent, never behind it (the splash then awaits it).
     @Test
     fun remoteConfigFetchStartsAtOnceNeverBehindConsent() = vmTest(Rig(consentMode = ConsentMode.HANGS)) { rig, vm ->
         vm.events.test {
@@ -466,17 +462,6 @@ class SplashViewModelTest {
         assertEquals(0, r.splashAds.shows)
     }
 
-    @Test
-    fun splashPreloadsBothHomeNativeAds() = vmTest { rig, vm ->
-        vm.events.test {
-            advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.TICK_MS * 4)
-            runCurrent()
-            assertEquals(SplashEvent.Finished, awaitItem())
-            assertEquals(2, rig.nativeRepo.loads)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
     // ---- first vs later session ----
 
     private fun sessionTest(flags: AppFlags, expectFirst: Boolean) {
@@ -542,10 +527,99 @@ class SplashViewModelTest {
         assertEquals(0, r.splashAds.shows)
     }
 
+    // ---- remote config awaited / ad budget ----
+
     @Test
-    fun appOpenWaitBudget() {
-        assertEquals(10_800L, SplashTiming.appOpenWaitMs(sinceAdLoadStartMs = 1_200))
-        assertEquals(12_000L, SplashTiming.appOpenWaitMs(sinceAdLoadStartMs = 0))
-        assertEquals(0L, SplashTiming.appOpenWaitMs(sinceAdLoadStartMs = 20_000))
+    fun splashWaitsForRemoteConfigToFinish() {
+        val fetch = CompletableDeferred<Unit>()
+        val ads = FakeSplashAppOpenRepository(onLoad = { repo, _ -> repo.ageMs = 0L })
+        vmTest(Rig(splashAds = ads, rcFetch = fetch)) { r, vm ->
+            vm.events.test {
+                advanceTimeBy(SplashTiming.MAX_MS * 3) // no app-side cap on the RC wait
+                runCurrent()
+                expectNoEvents()
+                assertEquals("no ad request before config is ready", 0, r.splashAds.loads)
+                fetch.complete(Unit)
+                advanceTimeBy(SplashTiming.TICK_MS * 4)
+                runCurrent()
+                assertEquals(SplashEvent.Finished, awaitItem())
+                assertEquals(1, r.splashAds.loads)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
+    fun remoteConfigFailureCountsAsReady() = vmTest(Rig(rcThrows = true)) { _, vm ->
+        vm.events.test {
+            advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.TICK_MS * 4)
+            runCurrent()
+            assertEquals(SplashEvent.Finished, awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun offlineDoesNotWaitForRemoteConfig() {
+        val fetch = CompletableDeferred<Unit>() // never completes
+        vmTest(Rig(online = false, rcFetch = fetch)) { r, vm ->
+            vm.events.test {
+                runCurrent()
+                assertEquals(SplashEvent.Offline, awaitItem())
+                advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.TICK_MS * 4)
+                runCurrent()
+                assertEquals(SplashEvent.Finished, awaitItem())
+                assertEquals(0, r.remoteConfig.awaits)
+                assertEquals(1, r.remoteConfig.refreshes) // fire-and-forget only
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
+    fun remoteConfigWaitDoesNotEatTheAdBudget() {
+        val fetch = CompletableDeferred<Unit>()
+        vmTest(Rig(splashAds = FakeSplashAppOpenRepository(loading = true), rcFetch = fetch)) { _, vm ->
+            vm.events.test {
+                advanceTimeBy(5_000) // RC still running
+                fetch.complete(Unit)
+                runCurrent()
+                // The ad wait starts only now: full 12 s, not 12 s minus the RC wait.
+                advanceTimeBy(SplashTiming.MAX_MS - 500)
+                expectNoEvents()
+                advanceTimeBy(SplashTiming.TICK_MS * 12)
+                runCurrent()
+                assertEquals(SplashEvent.Finished, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
+    fun adBudgetIsTheFullTwelveSecondsAfterTheGate() = vmTest(
+        Rig(splashAds = FakeSplashAppOpenRepository(loading = true)),
+    ) { _, vm ->
+        vm.events.test {
+            // gate done at MIN_FIRST_MS; the ad wait then runs the full MAX_MS (nothing subtracted for the gate time).
+            advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.MAX_MS - 300)
+            expectNoEvents()
+            advanceTimeBy(SplashTiming.TICK_MS * 12)
+            runCurrent()
+            assertEquals(SplashEvent.Finished, awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun offlineNeverRequestsTheSplashAd() = vmTest(Rig(online = false, splashAds = FakeSplashAppOpenRepository(loading = false))) { r, vm ->
+        vm.events.test {
+            advanceTimeBy(SplashTiming.MIN_FIRST_MS + SplashTiming.TICK_MS * 4)
+            runCurrent()
+            assertEquals(SplashEvent.Offline, awaitItem())
+            assertEquals(SplashEvent.Finished, awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertEquals(0, r.splashAds.loads)
+        assertEquals(0, r.splashAds.shows)
     }
 }

@@ -147,12 +147,9 @@ fun HomeRoute(
         onNodeClick = viewModel::onNodeSelected,
         onSheetDismiss = viewModel::onSheetDismissed,
         onPlayLevel = { lvl ->
+            viewModel.onLevelSheetPlay(lvl)
             viewModel.onSheetDismissed()
             onPlayLevel(lvl)
-        },
-        onRestartLevel = { lvl ->
-            viewModel.onSheetDismissed()
-            viewModel.onRestartLevel(lvl) { onPlayLevel(lvl) }
         },
         onDailyClick = onDailyClick,
         profile = profile,

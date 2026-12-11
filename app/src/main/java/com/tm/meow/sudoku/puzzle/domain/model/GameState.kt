@@ -19,6 +19,7 @@ enum class DragMode { MARK, ERASE }
  * [lockedCells]: booster-placed cats; player ops and undo leave them alone.
  * [correctPlacements]: player placements that earned score (first correct placement per cell).
  * [charges]: booster charges available; missing key = 0.
+ * [comboBonus]: extra points earned by streak combos (ComboScoring); added to the placement score, never refunded.
  */
 data class GameState(
     val board: BoardState,
@@ -30,6 +31,7 @@ data class GameState(
     val correctPlacements: Int = 0,
     val hintsUsed: Int = 0,
     val charges: Map<Booster, Int> = emptyMap(),
+    val comboBonus: Int = 0,
 ) {
     val heartsLost: Int get() = MAX_HEARTS - hearts
     val isPlaying: Boolean get() = status == GameStatus.PLAYING

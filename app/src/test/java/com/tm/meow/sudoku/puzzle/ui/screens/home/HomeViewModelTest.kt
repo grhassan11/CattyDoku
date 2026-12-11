@@ -103,7 +103,6 @@ class HomeViewModelTest {
             observeWorldMap = ObserveWorldMap(progress),
             observeLevelDetail = ObserveLevelDetail(progress),
             observeLevelResumable = ObserveLevelResumable(saved),
-            discardSavedGame = com.tm.meow.sudoku.puzzle.domain.usecase.DiscardSavedGame(saved),
             observeSettings = ObserveSettings(settingsRepo),
             updateSettings = UpdateSettings(settingsRepo),
             observeAdsRemoved = ObserveAdsRemoved(ads),
@@ -365,12 +364,13 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun ctaLabelCompletedKeepsReplayEvenWithSave() {
+    fun ctaLabelSingleButtonPerState() {
         val base = LevelSheetUi(1, 1, 4, com.tm.meow.sudoku.puzzle.domain.model.LevelDifficulty.Easy, false, 0, null, null)
         assertEquals(com.tm.meow.sudoku.puzzle.R.string.level_sheet_play_now, ctaLabel(base))
         assertEquals(com.tm.meow.sudoku.puzzle.R.string.level_sheet_resume, ctaLabel(base.copy(resumable = true)))
+        assertEquals(com.tm.meow.sudoku.puzzle.R.string.level_sheet_play_again, ctaLabel(base.copy(completed = true)))
         assertEquals(
-            com.tm.meow.sudoku.puzzle.R.string.level_sheet_replay,
+            com.tm.meow.sudoku.puzzle.R.string.level_sheet_resume,
             ctaLabel(base.copy(completed = true, resumable = true)),
         )
     }

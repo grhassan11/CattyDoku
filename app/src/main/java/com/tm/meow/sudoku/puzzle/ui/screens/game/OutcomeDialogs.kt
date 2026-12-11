@@ -89,7 +89,9 @@ import com.tm.meow.sudoku.puzzle.ui.components.DownsampledIconImage
 import com.tm.meow.sudoku.puzzle.ui.components.IconArt
 import com.tm.meow.sudoku.puzzle.ui.components.HomePlaceholder
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
 import com.tm.meow.sudoku.puzzle.ui.components.PillButton
+import com.tm.meow.sudoku.puzzle.ui.components.UiScreenScope
 import com.tm.meow.sudoku.puzzle.ui.components.ShadowedIcon
 import com.tm.meow.sudoku.puzzle.ui.components.StatusBarIconsEffect
 import com.tm.meow.sudoku.puzzle.ui.components.Sunburst
@@ -140,25 +142,29 @@ internal fun OutcomeOverlay(
         exit = fadeOut(tween(160)),
     ) {
         when (val shown = outcome ?: last.value) {
-            is OutcomeUi.Won -> WinDialog(
-                level = level,
-                outcome = shown,
-                heartsLost = (maxHearts - shown.heartsLeft).coerceAtLeast(0),
-                daily = daily,
-                pieceSkin = if (daily) PieceSkin.cats() else pieceSkin,
-                onNextLevel = onNextLevel,
-                nativeReserved = nativeReserved,
-                nativeSlot = nativeSlot,
-                nativeSize = nativeSize,
-            )
-            is OutcomeUi.Lost -> LoseDialog(
-                onRetry = onRetry,
-                onHome = onHome,
-                onWatchRevive = onWatchRevive,
-                rewardedLoad = rewardedLoad,
-                rewardedBusy = rewardedBusy,
-                onRetryRewardedLoad = onRetryRewardedLoad,
-            )
+            is OutcomeUi.Won -> UiScreenScope(OverlayNames.GAME_WIN_DIALOG) {
+                WinDialog(
+                    level = level,
+                    outcome = shown,
+                    heartsLost = (maxHearts - shown.heartsLeft).coerceAtLeast(0),
+                    daily = daily,
+                    pieceSkin = if (daily) PieceSkin.cats() else pieceSkin,
+                    onNextLevel = onNextLevel,
+                    nativeReserved = nativeReserved,
+                    nativeSlot = nativeSlot,
+                    nativeSize = nativeSize,
+                )
+            }
+            is OutcomeUi.Lost -> UiScreenScope(OverlayNames.GAME_LOSE_DIALOG) {
+                LoseDialog(
+                    onRetry = onRetry,
+                    onHome = onHome,
+                    onWatchRevive = onWatchRevive,
+                    rewardedLoad = rewardedLoad,
+                    rewardedBusy = rewardedBusy,
+                    onRetryRewardedLoad = onRetryRewardedLoad,
+                )
+            }
             null -> Unit
         }
     }
@@ -338,6 +344,7 @@ internal fun WinScreenLayout(
                     text = ctaText,
                     onClick = { if (inputArmed) onCta() },
                     modifier = Modifier.weight(1f),
+                    analyticsId = if (inputArmed) "win_cta" else null,
                 )
             }
         }
@@ -683,6 +690,7 @@ internal fun LoseScreenLayout(
                     style = style,
                     contentDescription = if (rewardedBusy) loadingAdLabel else reviveDescription,
                     modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
+                    analyticsId = if (inputArmed && !rewardedBusy && !offline) "revive_watch" else null,
                 ) {
                     if (rewardedBusy) {
                         // Same 22dp slot as the icon: no layout jump.
@@ -733,6 +741,7 @@ internal fun LoseScreenLayout(
                     style = ButtonStyle.Blue,
                     horizontalPadding = 12.dp,
                     modifier = Modifier.weight(1f),
+                    analyticsId = if (inputArmed) "lose_home" else null,
                 ) {
                     HomePlaceholder(color = ButtonStyle.Blue.content, shadow = CtaTextShadow)
                     Text(

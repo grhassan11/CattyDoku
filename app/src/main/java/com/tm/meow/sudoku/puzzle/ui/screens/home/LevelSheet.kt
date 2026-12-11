@@ -32,6 +32,8 @@ import com.tm.meow.sudoku.puzzle.domain.model.LevelStars
 import com.tm.meow.sudoku.puzzle.ui.components.Button3D
 import com.tm.meow.sudoku.puzzle.ui.components.ButtonStyle
 import com.tm.meow.sudoku.puzzle.ui.components.IconArt
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
+import com.tm.meow.sudoku.puzzle.ui.components.UiScreenScope
 import com.tm.meow.sudoku.puzzle.ui.components.ShadowedIcon
 import com.tm.meow.sudoku.puzzle.ui.components.ctaTextStyle
 import com.tm.meow.sudoku.puzzle.ui.screens.home.worlds.WorldThemes
@@ -49,7 +51,6 @@ fun LevelSheet(
     onDismiss: () -> Unit,
     onPlay: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    onRestart: (Int) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val description = stringResource(R.string.level_sheet_description, sheet.level)
@@ -59,22 +60,24 @@ fun LevelSheet(
         sheetState = sheetState,
         containerColor = GameColors.ScreenBackground,
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 16.dp)
-                .semantics { paneTitle = description },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            LevelSheetContent(sheet, onPlay, onRestart)
+        UiScreenScope(OverlayNames.LEVEL_SHEET) { // PLAY button already logs level_N_bottomsheet_btn_tapped
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 16.dp)
+                    .semantics { paneTitle = description },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                LevelSheetContent(sheet, onPlay)
+            }
         }
     }
 }
 
 @Composable
-private fun LevelSheetContent(sheet: LevelSheetUi, onPlay: (Int) -> Unit, onRestart: (Int) -> Unit) {
+private fun LevelSheetContent(sheet: LevelSheetUi, onPlay: (Int) -> Unit) {
     val worldName = WorldThemes.forLevel(sheet.level).name
     Text(
         stringResource(R.string.level_sheet_title, sheet.level),
@@ -140,24 +143,6 @@ private fun LevelSheetContent(sheet: LevelSheetUi, onPlay: (Int) -> Unit, onRest
             style = ctaTextStyle(),
         )
     }
-    if (showsRestart(sheet)) {
-        Spacer(Modifier.height(12.dp))
-        Button3D(
-            onClick = { onRestart(sheet.level) },
-            modifier = Modifier.fillMaxWidth(),
-            style = ButtonStyle.Primary,
-        ) {
-            Text(
-                stringResource(R.string.level_sheet_restart),
-                color = Color.White,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FredokaFamily,
-                maxLines = 1,
-                style = ctaTextStyle(),
-            )
-        }
-    }
 }
 
 @Composable
@@ -196,13 +181,10 @@ private fun RowDivider() {
     HorizontalDivider(color = GameColors.Wordmark.copy(alpha = 0.15f))
 }
 
-/** Resume state (real in-progress save, not completed): sheet shows Resume (green) + Restart (orange). */
-internal fun showsRestart(sheet: LevelSheetUi): Boolean = !sheet.completed && sheet.resumable
-
-/** Completed = Replay (unchanged); else a real in-progress save = Resume; else Play. */
+/** Single CTA label: real in-progress save = Resume (wins); else completed = Play Again; else Play Now. */
 internal fun ctaLabel(sheet: LevelSheetUi): Int = when {
-    sheet.completed -> R.string.level_sheet_replay
     sheet.resumable -> R.string.level_sheet_resume
+    sheet.completed -> R.string.level_sheet_play_again
     else -> R.string.level_sheet_play_now
 }
 

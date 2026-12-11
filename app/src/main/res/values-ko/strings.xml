@@ -435,9 +435,8 @@
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">플레이</string>
     <string name="level_sheet_play_now">지금 플레이</string>
-    <string name="level_sheet_replay">다시 하기</string>
+    <string name="level_sheet_play_again">다시 플레이</string>
     <string name="level_sheet_resume">이어하기</string>
-    <string name="level_sheet_restart">다시 시작</string>
     <string name="exit_sheet_message">정말 종료하시겠어요?</string>
     <string name="exit_sheet_cancel">취소</string>
     <string name="exit_remove_ads">광고 제거</string>
@@ -555,6 +554,14 @@
     <string name="praise_meowvelous">냥더풀!</string>
     <string name="praise_clawsome">발톱짱!</string>
     <string name="praise_clear">클리어!</string>
+    <string name="praise_perfect">완벽해요!</string>
+    <string name="praise_excellent">훌륭해요!</string>
+    <string name="praise_fabulous">환상적이에요!</string>
+    <string name="praise_swift">빠르다!</string>
+    <string name="praise_awesome">멋져요!</string>
+    <string name="praise_unstoppable">멈출 수 없어요!</string>
+    <string name="praise_well_done">잘했어요!</string>
+    <string name="praise_wow">와우!</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">콤보 x%1$d</string>
     <string name="home_nav_home">홈</string>

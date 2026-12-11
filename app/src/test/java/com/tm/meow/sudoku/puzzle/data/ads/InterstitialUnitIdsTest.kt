@@ -12,19 +12,19 @@ class InterstitialUnitIdsTest {
     fun everySlotHasAnInterstitialUnitId() {
         for (slot in InterstitialSlot.entries) {
             val id = InterstitialUnitIds.of(slot)
-            assertTrue("$slot: $id", id.matches(Regex("ca-app-pub-\d+/\d+")))
+            assertTrue("$slot: $id", id.matches(Regex("""ca-app-pub-\d+/\d+""")))
         }
     }
 
     @Test
-    fun extremeReusesMasterUntilItsOwnUnitExists() {
-        assertEquals(InterstitialUnitIds.of(InterstitialSlot.SUDOKU_MASTER), InterstitialUnitIds.of(InterstitialSlot.SUDOKU_EXTREME))
+    fun extremeHasItsOwnUnitDistinctFromMaster() {
+        assertNotEquals(InterstitialUnitIds.of(InterstitialSlot.SUDOKU_MASTER), InterstitialUnitIds.of(InterstitialSlot.SUDOKU_EXTREME))
     }
 
     @Test
-    fun allOtherSlotsHaveDistinctUnits() {
-        val ids = InterstitialSlot.entries.filter { it != InterstitialSlot.SUDOKU_EXTREME }.map { InterstitialUnitIds.of(it) }
-        assertEquals(16, ids.toSet().size)
+    fun everySlotHasADistinctUnit() {
+        val ids = InterstitialSlot.entries.map { InterstitialUnitIds.of(it) }
+        assertEquals(InterstitialSlot.entries.size, ids.toSet().size)
     }
 
     @Test

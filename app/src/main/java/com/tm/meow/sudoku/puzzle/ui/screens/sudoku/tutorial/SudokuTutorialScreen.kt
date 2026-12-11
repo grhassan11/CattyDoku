@@ -77,6 +77,7 @@ import com.tm.meow.sudoku.puzzle.ui.components.ChunkyDialogBlue
 import com.tm.meow.sudoku.puzzle.ui.components.DownsampledIconImage
 import com.tm.meow.sudoku.puzzle.ui.components.IconArt
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
 import com.tm.meow.sudoku.puzzle.ui.components.PillButton
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.CellHighlight
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.CircleButton
@@ -462,6 +463,8 @@ private fun IntroDialog(onStart: () -> Unit, onSkip: () -> Unit) {
     ChunkyDialog(
         title = stringResource(R.string.sudoku_tut_lesson_1_name),
         onDismiss = onSkip,
+        analyticsName = OverlayNames.SUDOKU_TUTORIAL_INTRO,
+        analyticsLogDismiss = false, // skip / close ends the tutorial: sudoku_tutorial_end logs it
         borderColor = TutDialogBorder,
         ledgeColor = TutDialogLedge,
         headerColor = TutDialogHeader,
@@ -478,6 +481,7 @@ private fun IntroDialog(onStart: () -> Unit, onSkip: () -> Unit) {
                 textSize = 18.sp,
                 horizontalPadding = 16.dp,
                 modifier = Modifier.fillMaxWidth(),
+                analyticsId = "start_lesson",
             )
             Spacer(Modifier.height(6.dp))
             LinkText(stringResource(R.string.sudoku_tut_skip_all), onSkip)
@@ -504,6 +508,8 @@ private fun CompleteDialog(lesson: Int, n: Int, onNext: () -> Unit, onFinish: ()
     ChunkyDialog(
         title = stringResource(if (first) R.string.sudoku_tut_lesson_1_name else R.string.sudoku_tut_lesson_2_name),
         onDismiss = onFinish,
+        analyticsName = OverlayNames.SUDOKU_TUTORIAL_COMPLETE,
+        analyticsLogDismiss = false, // buttons advance / end the tutorial: sudoku_tutorial_step / _end log them
         borderColor = TutDialogBorder,
         ledgeColor = TutDialogLedge,
         headerColor = TutDialogHeader,

@@ -571,7 +571,7 @@ class GameViewModelTest {
         val c = vm.ready()
         val placed = c.lastCorrectPlacement!!
         assertEquals(com.tm.meow.sudoku.puzzle.domain.engine.ScoreConfig.DEFAULT.pointsPerCorrectPlacement, placed.points)
-        assertEquals(PraiseKind.CLEAR, placed.praise)
+        assertTrue(c.praise!!.kind in PraisePicker.CAT_POOL) // random cat word; "Clear" is reserved for a swiped line
         val cleared = c.regionCleared!!
         assertEquals(c.board.cell(0, 1).region, cleared.region)
         assertEquals(0, cleared.row)

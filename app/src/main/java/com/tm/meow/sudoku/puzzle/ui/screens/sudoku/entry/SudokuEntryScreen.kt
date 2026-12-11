@@ -60,7 +60,9 @@ import com.tm.meow.sudoku.puzzle.ui.components.IconArt
 import com.tm.meow.sudoku.puzzle.ui.components.HeadingBanner
 import com.tm.meow.sudoku.puzzle.ui.components.HeadingImage
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
 import com.tm.meow.sudoku.puzzle.ui.components.PillButton
+import com.tm.meow.sudoku.puzzle.ui.components.UiScreenScope
 import com.tm.meow.sudoku.puzzle.ui.components.ShadowedIcon
 import com.tm.meow.sudoku.puzzle.ui.components.LocalNavBarOverlap
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.cappedSp
@@ -459,6 +461,7 @@ private fun StatCell(label: String, value: String) {
 @Composable
 private fun ConfirmNewGameDialog(tierName: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
+        UiScreenScope(OverlayNames.SUDOKU_CONFIRM_NEW_GAME) {
         Surface(shape = CardShape, color = GameColors.Card, shadowElevation = 6.dp) {
             Column(
                 Modifier.padding(20.dp),
@@ -484,14 +487,17 @@ private fun ConfirmNewGameDialog(tierName: String, onConfirm: () -> Unit, onDism
                     onClick = onConfirm,
                     modifier = Modifier.fillMaxWidth(),
                     style = ButtonStyle.Pink,
+                    analyticsId = "confirm_yes",
                 )
                 PillButton(
                     text = stringResource(R.string.sudoku_new_game_confirm_no),
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
                     filled = false,
+                    analyticsId = "confirm_no",
                 )
             }
+        }
         }
     }
 }

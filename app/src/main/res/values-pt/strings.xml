@@ -443,9 +443,8 @@
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">Jogar</string>
     <string name="level_sheet_play_now">Jogar agora</string>
-    <string name="level_sheet_replay">Jogar de Novo</string>
+    <string name="level_sheet_play_again">Jogar de novo</string>
     <string name="level_sheet_resume">Continuar</string>
-    <string name="level_sheet_restart">Reiniciar</string>
     <string name="exit_sheet_message">Tem certeza de que deseja sair?</string>
     <string name="exit_sheet_cancel">Cancelar</string>
     <string name="exit_sheet_exit">Sair</string>
@@ -564,6 +563,14 @@
     <string name="praise_meowvelous">Miau-ravilhoso!</string>
     <string name="praise_clawsome">Garra-fantástico!</string>
     <string name="praise_clear">Limpo!</string>
+    <string name="praise_perfect">Perfeito!</string>
+    <string name="praise_excellent">Excelente!</string>
+    <string name="praise_fabulous">Fabuloso!</string>
+    <string name="praise_swift">Rápido!</string>
+    <string name="praise_awesome">Incrível!</string>
+    <string name="praise_unstoppable">Imparável!</string>
+    <string name="praise_well_done">Muito bem!</string>
+    <string name="praise_wow">Uau!</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">Combo x%1$d</string>
     <string name="home_nav_home">Início</string>

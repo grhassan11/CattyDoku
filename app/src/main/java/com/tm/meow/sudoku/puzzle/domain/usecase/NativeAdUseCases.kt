@@ -4,7 +4,6 @@ import com.tm.meow.sudoku.puzzle.domain.ads.AdFormat
 import com.tm.meow.sudoku.puzzle.domain.ads.AdFreePolicy
 import com.tm.meow.sudoku.puzzle.domain.ads.AdPolicySource
 import com.tm.meow.sudoku.puzzle.domain.ads.AdSessionTracker
-import com.tm.meow.sudoku.puzzle.domain.ads.GameNativeAdCache
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdHandle
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdRepository
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSize
@@ -101,47 +100,6 @@ class LoadNativeAd(
     fun isAllowedAt(placement: AdPlacement, playerLevel: Int = Int.MAX_VALUE): Boolean = isAllowed(placement)
 }
 
-/**
- * Preload the native ad for any [AdPlacement] (Home placements from Splash, game placements from Home) into
- * [GameNativeAdCache]. Same gates as [LoadNativeAd] run BEFORE any request (consent, Remove Ads, remote switch, offline,
- * SDK; no level gate); gated = nothing requested. Idempotent, never throws.
- */
-class PreloadGameNativeAd(
-    private val loadNative: LoadNativeAd,
-    private val cache: GameNativeAdCache,
-    private val flags: AppFlagsRepository,
-) {
-    operator fun invoke(placement: AdPlacement, size: NativeAdSize = loadNative.sizeFor(placement)) {
-        // Banner rule: the request is sent on the screen that shows it (never warmed from Splash / Home). Nothing to preload.
-        if (size == NativeAdSize.BANNER) return
-        if (!loadNative.isAllowed(placement)) return // cheap gate: no coroutine, no flags read
-        cache.preload(placement, size) {
-            loadNative(placement, size = size) // re-checks every gate right before the request
-        }
-    }
-}
-
-/**
- * Home / game-screen entry: hand over the cached native ad if the gates still allow it (waits briefly for a preload that is
- * still in flight instead of racing it with a second request). Null = caller falls back to [LoadNativeAd].
- */
-class TakeGameNativeAd(
-    private val loadNative: LoadNativeAd,
-    private val cache: GameNativeAdCache,
-) {
-    suspend operator fun invoke(
-        placement: AdPlacement,
-        playerLevel: Int,
-        size: NativeAdSize = loadNative.sizeFor(placement),
-    ): NativeAdHandle? {
-        if (size == NativeAdSize.BANNER) return null // banners are never cached: caller loads live on this screen
-        if (!loadNative.isAllowedAt(placement, playerLevel)) return null
-        cache.take(placement, size)?.let { return it }
-        cache.awaitPreload(placement, size) // no timeout: ends when the in-flight preload (load + its single retry) ends
-        return cache.take(placement, size)
-    }
-}
-
 /** Navigation reports whether the current screen blocks app-open (Settings + sub-screens). Read on each foreground only. */
 class SetAppOpenScreenSuppressed(private val tracker: AdSessionTracker) {
     operator fun invoke(suppressed: Boolean) {
@@ -161,13 +119,22 @@ fun interface ExternalLaunchMarker {
     }
 }
 
-/** Home reached: the start flow (Splash with consent, Tutorial) is over, app-open may now fire. */
+/**
+ * Home reached: the start flow (Splash with consent, Tutorial) is over, app-open may now fire. Also requests the inner (resume)
+ * app-open ad (sheet: "ad request sent on Home screen"); [PreloadAppOpenAd] is idempotent and gated (kill switch, consent, SDK, offline).
+ */
 class MarkStartFlowComplete(
     private val tracker: AdSessionTracker,
     private val flags: AppFlagsRepository? = null,
+    private val preloadAppOpen: PreloadAppOpenAd? = null,
 ) {
     operator fun invoke() {
         tracker.startFlowComplete = true
+        try {
+            preloadAppOpen?.invoke()
+        } catch (t: Throwable) {
+            // best effort: the app-open observer / splash end request it too
+        }
     }
 
     /**

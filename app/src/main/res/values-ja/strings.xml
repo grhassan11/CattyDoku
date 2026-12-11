@@ -435,9 +435,8 @@
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">プレイ</string>
     <string name="level_sheet_play_now">今すぐプレイ</string>
-    <string name="level_sheet_replay">もう一度</string>
+    <string name="level_sheet_play_again">もう一度プレイ</string>
     <string name="level_sheet_resume">続ける</string>
-    <string name="level_sheet_restart">やり直す</string>
     <string name="exit_sheet_message">本当に終了しますか？</string>
     <string name="exit_sheet_cancel">キャンセル</string>
     <string name="exit_remove_ads">広告を削除</string>
@@ -555,6 +554,14 @@
     <string name="praise_meowvelous">ニャンダフル！</string>
     <string name="praise_clawsome">ツメすごい！</string>
     <string name="praise_clear">クリア！</string>
+    <string name="praise_perfect">パーフェクト！</string>
+    <string name="praise_excellent">エクセレント！</string>
+    <string name="praise_fabulous">ファビュラス！</string>
+    <string name="praise_swift">スイスイ！</string>
+    <string name="praise_awesome">すごい！</string>
+    <string name="praise_unstoppable">止まらない！</string>
+    <string name="praise_well_done">よくできました！</string>
+    <string name="praise_wow">ワオ！</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">コンボ x%1$d</string>
     <string name="home_nav_home">ホーム</string>

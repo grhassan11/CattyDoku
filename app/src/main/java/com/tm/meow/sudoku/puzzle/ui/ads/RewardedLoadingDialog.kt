@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.tm.meow.sudoku.puzzle.R
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
+import com.tm.meow.sudoku.puzzle.ui.components.TrackOverlay
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 import kotlinx.coroutines.delay
@@ -48,6 +50,7 @@ internal fun RewardedLoadingDialog(
     modifier: Modifier = Modifier,
 ) {
     if (!visible) return
+    TrackOverlay(OverlayNames.REWARDED_LOADING)
     val texts = listOf(stringResource(R.string.rewarded_loading_title), stringResource(R.string.lose_loading_ad))
     var index by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {

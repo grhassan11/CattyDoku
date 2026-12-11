@@ -61,12 +61,12 @@ class CatPuzzleApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        if (BuildConfig.DEBUG) enableStrictMode()
-        // Hilt has injected by now (super.onCreate). Gives UMP / ads wrappers a foreground Activity.
-        currentActivityProvider.register(this)
         // Null without google-services.json: skip, so Firebase stays no-op (see firebase/FirebaseAvailability.kt).
         FirebaseApp.initializeApp(this)
         FirebaseAnalytics.getInstance(this).setAnalyticsCollectionEnabled(true)
+        if (BuildConfig.DEBUG) enableStrictMode()
+        // Hilt has injected by now (super.onCreate). Gives UMP / ads wrappers a foreground Activity.
+        currentActivityProvider.register(this)
         // Also re-enables installs where an older version stored "collection off".
         crashReporter.setCollectionEnabled(true)
 

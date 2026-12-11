@@ -1,7 +1,94 @@
 package com.tm.meow.sudoku.puzzle.ui.screens.game
 
-/** Short praise word shown near the top of the board. The composable maps each to a string resource. */
-enum class PraiseKind { NICE, PURRFECT, MEOWVELOUS, CLAWSOME, CLEAR }
+import com.tm.meow.sudoku.puzzle.domain.model.CellMark
+
+/**
+ * Short praise word shown near the top of the board. The composable maps each to a string resource.
+ * NICE..CLAWSOME are the older streak-milestone words (no longer picked, kept for [StreakLogic.praiseAt]); CLEAR is reserved
+ * for a swiped line; the rest (with NICE) form the random pool for a correct cat placement ([PraisePicker]).
+ */
+enum class PraiseKind { NICE, PURRFECT, MEOWVELOUS, CLAWSOME, CLEAR, PERFECT, EXCELLENT, FABULOUS, SWIFT, AWESOME, UNSTOPPABLE, WELL_DONE, WOW }
+
+/** Praise word + the token that makes each one play exactly once. */
+@androidx.compose.runtime.Immutable
+data class PraiseUi(val kind: PraiseKind, val token: Int)
+
+/** Random praise word for a correct cat placement, and which words have a voice clip. Pure Kotlin, unit tested. */
+object PraisePicker {
+    /** "Clear" is reserved for a swiped line, so it is not in the cat pool. */
+    val CAT_POOL: List<PraiseKind> = listOf(
+        PraiseKind.PERFECT, PraiseKind.EXCELLENT, PraiseKind.FABULOUS, PraiseKind.SWIFT, PraiseKind.AWESOME,
+        PraiseKind.UNSTOPPABLE, PraiseKind.WELL_DONE, PraiseKind.WOW, PraiseKind.NICE,
+    )
+
+    /** Random pool word, never equal to [previous]. [roll] is any random int. */
+    fun nextForCat(previous: PraiseKind?, roll: Int): PraiseKind {
+        val pool = CAT_POOL
+        val prevIdx = if (previous == null) -1 else pool.indexOf(previous)
+        if (prevIdx < 0) return pool[roll.mod(pool.size)]
+        val i = roll.mod(pool.size - 1)
+        return pool[if (i >= prevIdx) i + 1 else i]
+    }
+
+    /** Words without a voice clip: text only. */
+    fun hasVoice(kind: PraiseKind): Boolean = voiceSfx(kind) != null
+
+    fun voiceSfx(kind: PraiseKind): SfxKind? = when (kind) {
+        PraiseKind.NICE -> SfxKind.PRAISE_NICE
+        PraiseKind.EXCELLENT -> SfxKind.PRAISE_EXCELLENT
+        PraiseKind.FABULOUS -> SfxKind.PRAISE_FABULOUS
+        PraiseKind.SWIFT -> SfxKind.PRAISE_SWIFT
+        PraiseKind.AWESOME -> SfxKind.PRAISE_AWESOME
+        PraiseKind.UNSTOPPABLE -> SfxKind.PRAISE_UNSTOPPABLE
+        PraiseKind.WELL_DONE -> SfxKind.PRAISE_WELL_DONE
+        PraiseKind.WOW -> SfxKind.PRAISE_WOW
+        else -> null // PERFECT, CLEAR and the old milestone words: text only
+    }
+}
+
+/** Detects a row / column that a swipe just filled with correct crosses. Pure Kotlin, unit tested. */
+object LineClear {
+    /**
+     * True when, after a drag, at least one row or column is newly "all crosses except its cat cell": every non-solution cell
+     * is X and the solution cell is not X (so every cross is correct). [solutionCol] = solution column of each row.
+     * [before] / [after] are flat row-major marks of the n x n board.
+     */
+    fun newlyCompleted(n: Int, solutionCol: (Int) -> Int, before: List<CellMark>, after: List<CellMark>): Boolean {
+        if (n <= 1 || before.size != n * n || after.size != n * n) return false
+        val solRow = IntArray(n) { -1 }
+        for (r in 0 until n) {
+            val c = solutionCol(r)
+            if (c in 0 until n) solRow[c] = r
+        }
+        for (r in 0 until n) {
+            val c = solutionCol(r)
+            if (c !in 0 until n) continue
+            if (rowDone(n, r, c, after) && !rowDone(n, r, c, before)) return true
+        }
+        for (c in 0 until n) {
+            val r = solRow[c]
+            if (r < 0) continue
+            if (colDone(n, c, r, after) && !colDone(n, c, r, before)) return true
+        }
+        return false
+    }
+
+    private fun rowDone(n: Int, r: Int, solCol: Int, m: List<CellMark>): Boolean {
+        for (c in 0 until n) {
+            val isX = m[r * n + c] == CellMark.X
+            if (isX == (c == solCol)) return false // non-solution must be X, solution must not
+        }
+        return true
+    }
+
+    private fun colDone(n: Int, c: Int, solRow: Int, m: List<CellMark>): Boolean {
+        for (r in 0 until n) {
+            val isX = m[r * n + c] == CellMark.X
+            if (isX == (r == solRow)) return false
+        }
+        return true
+    }
+}
 
 /**
  * Cosmetic in-run streak of consecutive correct placements. Never persisted, never part of the score.

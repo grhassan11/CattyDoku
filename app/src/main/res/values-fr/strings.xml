@@ -443,9 +443,8 @@
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">Jouer</string>
     <string name="level_sheet_play_now">Jouer maintenant</string>
-    <string name="level_sheet_replay">Rejouer</string>
+    <string name="level_sheet_play_again">Rejouer</string>
     <string name="level_sheet_resume">Reprendre</string>
-    <string name="level_sheet_restart">Recommencer</string>
     <string name="exit_sheet_message">Veux-tu vraiment quitter ?</string>
     <string name="exit_sheet_cancel">Annuler</string>
     <string name="exit_remove_ads">Supprimer les pubs</string>
@@ -565,6 +564,14 @@
     <string name="praise_meowvelous">Miaou-gnifique !</string>
     <string name="praise_clawsome">Griffe-tastique !</string>
     <string name="praise_clear">Validé !</string>
+    <string name="praise_perfect">Parfait !</string>
+    <string name="praise_excellent">Excellent !</string>
+    <string name="praise_fabulous">Fabuleux !</string>
+    <string name="praise_swift">Rapide !</string>
+    <string name="praise_awesome">Génial !</string>
+    <string name="praise_unstoppable">Inarrêtable !</string>
+    <string name="praise_well_done">Bien joué !</string>
+    <string name="praise_wow">Waouh !</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">Combo x%1$d</string>
     <string name="home_nav_home">Accueil</string>

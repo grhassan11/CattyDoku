@@ -57,6 +57,14 @@ class SfxPlayer(context: Context) {
             load(SfxKind.UI_TAP, R.raw.sfx_ui_tap)
             load(SfxKind.CROSS, R.raw.sfx_cross)
             load(SfxKind.MOUSE, R.raw.sfx_mouse)
+            load(SfxKind.PRAISE_AWESOME, R.raw.praise_awesome)
+            load(SfxKind.PRAISE_EXCELLENT, R.raw.praise_excellent)
+            load(SfxKind.PRAISE_FABULOUS, R.raw.praise_fabulous)
+            load(SfxKind.PRAISE_NICE, R.raw.praise_nice)
+            load(SfxKind.PRAISE_SWIFT, R.raw.praise_swift)
+            load(SfxKind.PRAISE_UNSTOPPABLE, R.raw.praise_unstoppable)
+            load(SfxKind.PRAISE_WELL_DONE, R.raw.praise_well_done)
+            load(SfxKind.PRAISE_WOW, R.raw.praise_wow)
             // Random cat meows layered on the correct-placement chime (see play).
             intArrayOf(
                 R.raw.sfx_cat_2, R.raw.sfx_cat_3, R.raw.sfx_cat_4,

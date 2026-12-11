@@ -118,7 +118,6 @@ fun HomeScreen(
     bottomOverlap: Dp,
     modifier: Modifier = Modifier,
     onRemoveAds: () -> Unit = {},
-    onRestartLevel: (Int) -> Unit = {},
     onLanguage: () -> Unit = {},
     languageTag: String = "en",
     onLockedNodeClick: () -> Unit = {},
@@ -261,7 +260,7 @@ fun HomeScreen(
         )
 
         state.levelSheet?.let { sheet ->
-            LevelSheet(sheet = sheet, onDismiss = onSheetDismiss, onPlay = onPlayLevel, onRestart = onRestartLevel)
+            LevelSheet(sheet = sheet, onDismiss = onSheetDismiss, onPlay = onPlayLevel)
         }
 
         SnackbarHost(
@@ -314,7 +313,7 @@ private fun JumpToCurrentPill(
                 .clip(CircleShape)
                 .defaultMinSize(minHeight = 48.dp)
                 .semantics(mergeDescendants = true) { contentDescription = label }
-                .clickable(role = Role.Button, onClick = rememberTapClick(onClick))
+                .clickable(role = Role.Button, onClick = rememberTapClick(onClick, "jump_to_current"))
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -440,7 +439,7 @@ private fun RemoveAdsBadge(layout: RemoveAdsBadgeLayout, onClick: () -> Unit, mo
 @Composable
 private fun LanguageButton(languageTag: String, onClick: () -> Unit, size: Dp, modifier: Modifier = Modifier) {
     val description = stringResource(R.string.language_title)
-    val tapClick = rememberTapClick(onClick)
+    val tapClick = rememberTapClick(onClick, "language_button")
     val source = remember { MutableInteractionSource() }
     val scale = rememberPressScale(source)
     Box(

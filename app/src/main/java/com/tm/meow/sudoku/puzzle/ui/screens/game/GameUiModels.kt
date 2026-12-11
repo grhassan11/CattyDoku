@@ -130,6 +130,8 @@ data class GameContentUi(
     val regionCleared: RegionClearedUi? = null,
     /** Cosmetic in-run streak of consecutive correct placements (combo chip). Not persisted, not in the score. */
     val comboStreak: Int = 0,
+    /** Latest praise word (random on a correct cat, "Clear" on a swiped line). Token-gated: plays once per new token. */
+    val praise: PraiseUi? = null,
 )
 
 /**
@@ -143,8 +145,6 @@ data class CorrectPlacementUi(
     val token: Int,
     /** Score gained by this placement (domain delta, before vs after). 0 = no popup. */
     val points: Int = 0,
-    /** Praise word to flash with this placement (streak milestone, else "Clear!"). Null = none. */
-    val praise: PraiseKind? = null,
     /** Combo streak after this placement (0 for the cat booster): scales / recolours the "+N" popup. */
     val streak: Int = 0,
 )
@@ -215,6 +215,16 @@ enum class SfxKind {
 
     /** Mouse booster used. */
     MOUSE,
+
+    /** Spoken praise words (correct cat placement). "Perfect" / "Clear" have no clip. Gated by the Sound AND Voice settings. */
+    PRAISE_AWESOME,
+    PRAISE_EXCELLENT,
+    PRAISE_FABULOUS,
+    PRAISE_NICE,
+    PRAISE_SWIFT,
+    PRAISE_UNSTOPPABLE,
+    PRAISE_WELL_DONE,
+    PRAISE_WOW,
 }
 
 /** One-shot effects (delivered through a Channel). */

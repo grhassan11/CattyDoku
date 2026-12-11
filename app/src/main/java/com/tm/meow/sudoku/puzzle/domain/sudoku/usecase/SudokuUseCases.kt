@@ -19,8 +19,6 @@ import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuTierStatus
 import com.tm.meow.sudoku.puzzle.domain.sudoku.repository.SudokuRepository
 import com.tm.meow.sudoku.puzzle.domain.usecase.ConsumeBooster
 import com.tm.meow.sudoku.puzzle.domain.usecase.RecordPlayedToday
-import com.tm.meow.sudoku.puzzle.domain.sudoku.repository.SudokuWinCounterRepository
-import com.tm.meow.sudoku.puzzle.domain.usecase.RecordSudokuWon
 import com.tm.meow.sudoku.puzzle.domain.usecase.ShowInterstitialIfAllowed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -183,20 +181,16 @@ data class SudokuCompletion(
     val firstWinInTier: Boolean = false,
     val streakDayAdded: Boolean = false,
     val justUnlocked: List<SudokuTier> = emptyList(),
-    /** Persisted total Sudoku wins across ALL tiers, including this win. Null = lost, or the counter failed (ad cadence fails open). */
-    val totalWins: Int? = null,
 )
 
 /**
  * Finish a game. SOLVED: merge progress, count today in the SHARED streak (idempotent per day), count the win toward the
- * interstitial pacing, clear the save. GAME_OVER: clear the save only (play was already counted at start). PLAYING: no-op.
+ * clear the save. GAME_OVER: clear the save only (play was already counted at start). PLAYING: no-op.
  * No reward on win. Call ONCE per finished game.
  */
 class CompleteSudoku(
     private val repo: SudokuRepository,
     private val recordPlayedToday: RecordPlayedToday,
-    private val recordWon: RecordSudokuWon,
-    private val recordTotalWin: RecordSudokuTotalWin? = null,
 ) {
     suspend operator fun invoke(state: SudokuGameState): SudokuCompletion {
         when (state.status) {
@@ -211,15 +205,6 @@ class CompleteSudoku(
         val before = repo.getProgress(tier)
         val after = repo.recordWin(tier, state.elapsedMs, state.score)
         val streakAdded = recordPlayedToday()
-        recordWon()
-        // Persisted all-tier total for the win-interstitial cadence. Never blocks a win: a counter failure = unknown (fail open).
-        val totalWins = try {
-            recordTotalWin?.invoke()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            null
-        }
         repo.clearActiveGame(tier)
         val unlocked = SudokuTier.entries.filter {
             it.unlockTier == tier && before.wins < it.unlockWins && after.wins >= it.unlockWins
@@ -232,7 +217,6 @@ class CompleteSudoku(
             firstWinInTier = before.wins == 0,
             streakDayAdded = streakAdded,
             justUnlocked = unlocked,
-            totalWins = totalWins,
         )
     }
 }
@@ -262,21 +246,18 @@ class GetActiveSudokuElapsed(private val repo: SudokuRepository) {
 /**
  * Sudoku interstitials (rules in [SudokuAdRules]): after a win (called when the player taps Next puzzle / Back) and before a
  * restart. Reuses [ShowInterstitialIfAllowed] with the own triggers [AdTrigger.SUDOKU_WON_CONTINUE] / [AdTrigger.SUDOKU_RESTART]:
- * kill switch, Remove Ads, consent and ad readiness still apply; no ad-free level, cadence or cap (every win shows).
+ * kill switch, Remove Ads, consent and ad readiness still apply; no ad-free level or cap (every win shows).
  * Both return true when an ad was shown; false = proceed at once (fail open).
  */
 class ShowSudokuInterstitialIfAllowed(
     private val show: ShowInterstitialIfAllowed,
     private val config: AdPolicySource,
 ) {
-    /**
-     * [totalWinsIncludingThis] = persisted Sudoku wins across ALL tiers including this one; the policy shows when it is a
-     * multiple of `sudoku_game_completed_interstitial_ad_frequency`. Null = unknown (fail open). Uses the [tier]'s own ad unit.
-     */
-    suspend fun onWin(tier: SudokuTier, totalWinsIncludingThis: Int?): Boolean {
+    /** Win interstitial. Uses the [tier]'s own ad unit. */
+    suspend fun onWin(tier: SudokuTier): Boolean {
         return show(
             AdTrigger.SUDOKU_WON_CONTINUE, level = 0, isDaily = false,
-            slot = InterstitialSlot.forTier(tier), sudokuTotalWins = totalWinsIncludingThis,
+            slot = InterstitialSlot.forTier(tier),
         )
     }
 
@@ -292,9 +273,4 @@ class ShowSudokuInterstitialIfAllowed(
     /** Home / Quit (or system back) on the out-of-hearts dialog. Same switch as restart; uses the [tier]'s ad unit. */
     suspend fun onHome(tier: SudokuTier): Boolean =
         show(AdTrigger.SUDOKU_HOME, level = 0, isDaily = false, slot = InterstitialSlot.forTier(tier))
-}
-
-/** Count one Sudoku win in the persisted all-tier total and return it (including this win). Call once per finished win ([CompleteSudoku]). */
-class RecordSudokuTotalWin(private val repo: SudokuWinCounterRepository) {
-    suspend operator fun invoke(): Int = repo.incrementAndGet()
 }

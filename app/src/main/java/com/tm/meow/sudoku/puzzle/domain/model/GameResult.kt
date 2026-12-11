@@ -7,6 +7,8 @@ data class ScoreBreakdown(
     val heartPenalty: Int,
     val hintPenalty: Int,
     val total: Int,
+    /** Streak-combo extra points, already included in [total]. */
+    val comboBonus: Int = 0,
 )
 
 /** Final outcome of a level. */

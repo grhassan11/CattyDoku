@@ -435,9 +435,8 @@
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">開始</string>
     <string name="level_sheet_play_now">立即開始</string>
-    <string name="level_sheet_replay">重玩</string>
+    <string name="level_sheet_play_again">再玩一次</string>
     <string name="level_sheet_resume">繼續</string>
-    <string name="level_sheet_restart">重新開始</string>
     <string name="exit_sheet_message">確定要離開嗎？</string>
     <string name="exit_sheet_cancel">取消</string>
     <string name="exit_remove_ads">移除廣告</string>
@@ -555,6 +554,14 @@
     <string name="praise_meowvelous">喵喵超讚！</string>
     <string name="praise_clawsome">爪爪霸氣！</string>
     <string name="praise_clear">完成！</string>
+    <string name="praise_perfect">完美！</string>
+    <string name="praise_excellent">太棒了！</string>
+    <string name="praise_fabulous">超讚！</string>
+    <string name="praise_swift">神速！</string>
+    <string name="praise_awesome">厲害！</string>
+    <string name="praise_unstoppable">勢不可擋！</string>
+    <string name="praise_well_done">做得好！</string>
+    <string name="praise_wow">哇！</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">連擊 x%1$d</string>
     <string name="home_nav_home">首頁</string>

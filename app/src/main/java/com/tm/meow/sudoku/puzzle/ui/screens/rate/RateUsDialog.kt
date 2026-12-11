@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.ui.components.ChunkyDialog
 import com.tm.meow.sudoku.puzzle.ui.components.ChunkyDialogPurple
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
 
 /**
  * Own "Rate us" dialog on [ChunkyDialog] (light-purple palette): [RateUsContent] under a header with title + close X.
@@ -36,6 +37,8 @@ internal fun RateUsDialog(
         surfaceColor = ChunkyDialogPurple.Surface,
         titleColor = ChunkyDialogPurple.DarkPurple,
         closeIconColor = ChunkyDialogPurple.DarkPurple,
+        analyticsName = OverlayNames.RATE_DIALOG,
+        analyticsLogDismiss = false, // rate_prompt "dismissed" already logs close / back / scrim
     ) {
         RateUsContent(
             onStarSelected = onStarSelected,

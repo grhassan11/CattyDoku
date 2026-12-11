@@ -2,8 +2,6 @@ package com.tm.meow.sudoku.puzzle.di
 
 import com.tm.meow.sudoku.puzzle.data.language.AppCompatLanguageRepository
 import com.tm.meow.sudoku.puzzle.data.repository.AppFlagsRepositoryImpl
-import com.tm.meow.sudoku.puzzle.data.repository.SudokuWinCounterRepositoryImpl
-import com.tm.meow.sudoku.puzzle.domain.sudoku.repository.SudokuWinCounterRepository
 import com.tm.meow.sudoku.puzzle.data.repository.InventoryRepositoryImpl
 import com.tm.meow.sudoku.puzzle.data.repository.ProfileRepositoryImpl
 import com.tm.meow.sudoku.puzzle.data.repository.ProgressRepositoryImpl
@@ -62,7 +60,6 @@ abstract class RepositoryModule {
     @Binds abstract fun bindSettings(impl: SettingsRepositoryImpl): SettingsRepository
 
     @Binds abstract fun bindAppFlags(impl: AppFlagsRepositoryImpl): AppFlagsRepository
-    @Binds abstract fun bindSudokuWinCounter(impl: SudokuWinCounterRepositoryImpl): SudokuWinCounterRepository
 
     @Binds abstract fun bindTimeProvider(impl: SystemTimeProvider): TimeProvider
 

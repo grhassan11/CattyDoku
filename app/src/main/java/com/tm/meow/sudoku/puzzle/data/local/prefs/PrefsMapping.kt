@@ -45,9 +45,6 @@ internal object PrefKeys {
     val PAYER = booleanPreferencesKey("payer")
     val NOTIFICATION_PERMISSION_GRANTED = booleanPreferencesKey("notification_permission_granted")
 
-    /** Total Sudoku wins across all tiers (win-interstitial cadence). Absent = 0. */
-    val SUDOKU_TOTAL_WINS = intPreferencesKey("sudoku_total_wins")
-
     /** Home reached once (splash first vs later session). Absent on upgraded installs: derived, see LaunchSessionPolicy. */
     val HOME_REACHED = booleanPreferencesKey("home_reached")
 

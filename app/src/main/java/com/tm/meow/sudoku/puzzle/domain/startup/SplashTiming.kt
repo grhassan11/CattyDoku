@@ -3,8 +3,9 @@ package com.tm.meow.sudoku.puzzle.domain.startup
 /**
  * When the in-app splash may hand over. Pure: callers pass elapsed time and what finished.
  *
- * Two jobs run while the splash shows:
+ * Three jobs run in parallel while the splash shows:
  *  - consent gate (UMP + MobileAds.initialize): REQUIRED, no app-side cap (relies on the SDK callbacks; fail-open inside the use case);
+ *  - Remote Config fetch: REQUIRED, no app-side cap; success or failure = done; offline = done at once (cached / defaults). Never behind consent;
  *  - warm-up (puzzle cache prefetch): best effort, abandoned after [WARM_CAP_MS].
  * No fake waits beyond the brand minimum. The caller does not advance [elapsedMs] while the UMP form is on
  * screen (the user is reading it) or while the app is in the background, so the caps only measure our own foreground waiting.
@@ -17,19 +18,14 @@ object SplashTiming {
     const val MIN_RETURNING_MS = 350L
 
     /**
-     * Splash app-open ad budget (12 s). Counted from the moment the splash ad load actually starts (after UMP consent + MobileAds
-     * init), in foreground time; UMP form time is not part of it. On expiry the splash proceeds without an ad.
+     * Splash app-open ad budget (12 s), always the FULL amount (nothing is subtracted). Starts at 0 once consent + SDK init and
+     * Remote Config are done and the splash ad wait begins, in foreground time; UMP form time, the RC wait and the warm-up are
+     * not part of it. On expiry the splash proceeds without an ad.
      */
     const val MAX_MS = 12_000L
 
     /** Warm-up is optional: stop waiting for it after this. */
     const val WARM_CAP_MS = 3_000L
-
-    /**
-     * Wait budget handed to the splash app-open wait: what remains of [MAX_MS] after [sinceAdLoadStartMs] of foreground time
-     * spent since the ad load started (clamped at 0).
-     */
-    fun appOpenWaitMs(sinceAdLoadStartMs: Long): Long = (MAX_MS - sinceAdLoadStartMs).coerceAtLeast(0L)
 
     /** Loop step for the ticker. */
     const val TICK_MS = 50L
@@ -59,6 +55,13 @@ object SplashTiming {
 
     fun minMs(returning: Boolean): Long = if (returning) MIN_RETURNING_MS else MIN_FIRST_MS
 
-    fun shouldProceed(elapsedMs: Long, consentDone: Boolean, warmDone: Boolean, returning: Boolean): Boolean =
-        consentDone && elapsedMs >= minMs(returning) && (warmDone || elapsedMs >= WARM_CAP_MS)
+    /** Gate: consent + SDK init done AND Remote Config done (success or failure) AND brand minimum AND (warm-up done or capped). */
+    fun shouldProceed(
+        elapsedMs: Long,
+        consentDone: Boolean,
+        configDone: Boolean,
+        warmDone: Boolean,
+        returning: Boolean,
+    ): Boolean =
+        consentDone && configDone && elapsedMs >= minMs(returning) && (warmDone || elapsedMs >= WARM_CAP_MS)
 }

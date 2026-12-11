@@ -211,6 +211,21 @@ class ShowAppOpenOnSplashTest {
     }
 
     @Test
+    fun offlineAtTheWaitDecisionRequestsNothingEvenWithoutPreload() = runTest {
+        val r = Rig(online = false)
+        assertEquals(SplashAdOutcome.UNAVAILABLE, r.uc(SplashTiming.MAX_MS, true))
+        assertEquals(0L, currentTime)
+        assertEquals(0, r.splash.loads)
+    }
+
+    @Test
+    fun fullTwelveSecondBudgetIsUsedWhenNothingLoads() = runTest {
+        val r = Rig(FakeSplashAppOpenRepository(loading = true))
+        assertEquals(SplashAdOutcome.TIMED_OUT, r.uc(SplashTiming.MAX_MS, true))
+        assertEquals(SplashTiming.MAX_MS, currentTime)
+    }
+
+    @Test
     fun noConsentOrSdkNotReadySkips() = runTest {
         assertEquals(SplashAdOutcome.UNAVAILABLE, Rig(FakeSplashAppOpenRepository(ageMs = 0L), allow = false).uc(wait, true))
         assertEquals(SplashAdOutcome.UNAVAILABLE, Rig(FakeSplashAppOpenRepository(ageMs = 0L), ready = false).uc(wait, true))

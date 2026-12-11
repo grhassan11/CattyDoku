@@ -57,6 +57,7 @@ fun SavedGame.toEntity(): SavedGameEntity = SavedGameEntity(
     charges = ChargesCodec.encode(state.charges),
     updatedAt = savedAtMs,
     wrongX = if (wrongX.isEmpty()) ByteArray(0) else IndexSetCodec.encode(wrongX),
+    comboBonus = state.comboBonus,
 )
 
 /** @throws CodecException on a corrupt row. */
@@ -72,6 +73,7 @@ fun SavedGameEntity.toDomain(): SavedGame = SavedGame(
         correctPlacements = correctPlacements,
         hintsUsed = hintsUsed,
         charges = ChargesCodec.decode(charges),
+        comboBonus = comboBonus.coerceAtLeast(0),
     ),
     elapsedMs = elapsedMs,
     savedAtMs = updatedAt,

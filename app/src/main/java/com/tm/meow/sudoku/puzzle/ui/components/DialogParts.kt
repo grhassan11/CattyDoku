@@ -73,12 +73,14 @@ fun PillButton(
     textSize: TextUnit = 22.sp,
     horizontalPadding: Dp = 24.dp,
     style: ButtonStyle = if (filled) ButtonStyle.Primary else ButtonStyle.Secondary,
+    analyticsId: String? = null,
 ) {
     val content = style.content
     Button3D(
         onClick = onClick,
         modifier = modifier,
         style = style,
+        analyticsId = analyticsId,
         horizontalPadding = horizontalPadding,
     ) {
         if (leadingIconRes != null) {

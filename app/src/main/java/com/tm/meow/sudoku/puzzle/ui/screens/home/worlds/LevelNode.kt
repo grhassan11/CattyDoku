@@ -173,7 +173,7 @@ fun LevelNode(
         NodeState.Current -> stringResource(R.string.world_node_current, level)
         NodeState.Locked -> stringResource(R.string.world_node_locked, level)
     }
-    val tap = rememberTapClick(if (locked) onLockedClick else onClick)
+    val tap = rememberTapClick(if (locked) onLockedClick else onClick, if (locked) "level_node_locked" else null) // unlocked tap logs level_N_island_tapped in HomeViewModel
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val press = animateFloatAsState(

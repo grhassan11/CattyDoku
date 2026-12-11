@@ -4,20 +4,20 @@ package com.tm.meow.sudoku.puzzle.domain.ads
 enum class AdTrigger {
     /**
      * Levels win: fired the moment the LAST cat is placed (puzzle solved), BEFORE the Level Complete dialog (name kept for history;
-     * there is no Continue-tap ad any more). Cadence: levels frequency / first-10 list.
+     * there is no Continue-tap ad any more).
      */
     LEVEL_WON_CONTINUE,
 
     /**
      * Sudoku win: fired the moment the LAST number is placed, BEFORE the win dialog (name kept for history; no Continue-tap ad).
-     * Cadence: persisted all-tier win total % frequency. Per-surface switch, Remove Ads, tutorial and consent also apply.
+     * Per-surface switch, Remove Ads, tutorial and consent apply.
      */
     SUDOKU_WON_CONTINUE,
 
-    /** User confirmed a Sudoku restart (Restart dialog) or game-over Retry (once per failed game: VM rule). Not cadence-paced. */
+    /** User confirmed a Sudoku restart (Restart dialog) or game-over Retry (once per failed game: VM rule). */
     SUDOKU_RESTART,
 
-    /** User tapped Home / Quit (or system back) on the Sudoku out-of-hearts dialog. Same switch as [SUDOKU_RESTART]; not cadence-paced. */
+    /** User tapped Home / Quit (or system back) on the Sudoku out-of-hearts dialog. Same switch as [SUDOKU_RESTART]. */
     SUDOKU_HOME,
 
     /**
@@ -57,9 +57,6 @@ enum class AdSkipReason {
 
     /** No validated internet connection: no ad can load, never wait for one. */
     OFFLINE,
-
-    /** Win cadence (Levels: remote frequency / first-10 list; Sudoku: total-win frequency): this win is not an ad win. */
-    CADENCE,
 }
 
 sealed interface AdDecision {
@@ -75,14 +72,10 @@ data class InterstitialContext(
     val level: Int,
     val isDaily: Boolean = false,
     val inTutorial: Boolean = false,
-    /** Diagnostic only (debug log). Not part of any decision: Levels cadence is level-number based. */
-    val winsSinceLastAd: Int = 0,
     /** Remove Ads owned (monthly active OR forever): no interstitial ever. */
     val adsRemoved: Boolean = false,
     /** Validated internet connection present. Default true (callers that do not track connectivity). */
     val online: Boolean = true,
-    /** Sudoku win only: persisted total Sudoku wins across ALL tiers, counting this one. Null / <= 0 = unknown (fail open). */
-    val sudokuTotalWins: Int? = null,
 )
 
 /** Pure show/skip decision. Ad readiness is NOT decided here (that is the AdsRepository's job). */
@@ -100,14 +93,6 @@ object InterstitialPolicy {
         if (ctx.inTutorial) return skip(AdSkipReason.TUTORIAL)
         if (!ctx.online) return skip(AdSkipReason.OFFLINE)
         if (!ctx.canRequestAds) return skip(AdSkipReason.NO_CONSENT)
-        // Levels win cadence (sheet v2.1): level-number based, daily always shows. No time-based cap.
-        if (ctx.trigger == AdTrigger.LEVEL_WON_CONTINUE && !ctx.isDaily && !config.levelsWinCadenceAllows(ctx.level)) {
-            return skip(AdSkipReason.CADENCE)
-        }
-        // Sudoku win cadence: total wins across all tiers % N == 0 (N = 1: every win). Restart / back are not paced.
-        if (ctx.trigger == AdTrigger.SUDOKU_WON_CONTINUE && !config.sudokuWinCadenceAllows(ctx.sudokuTotalWins ?: 0)) {
-            return skip(AdSkipReason.CADENCE)
-        }
         return AdDecision.Show
     }
 

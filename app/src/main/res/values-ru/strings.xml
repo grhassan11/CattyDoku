@@ -447,9 +447,8 @@
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">Играть</string>
     <string name="level_sheet_play_now">Играть сейчас</string>
-    <string name="level_sheet_replay">Переиграть</string>
+    <string name="level_sheet_play_again">Играть снова</string>
     <string name="level_sheet_resume">Продолжить</string>
-    <string name="level_sheet_restart">Заново</string>
     <string name="exit_sheet_message">Точно хочешь выйти?</string>
     <string name="exit_sheet_cancel">Отмена</string>
     <string name="exit_remove_ads">Убрать рекламу</string>
@@ -570,6 +569,14 @@
     <string name="praise_meowvelous">Мяу-ниально!</string>
     <string name="praise_clawsome">Когте-вау!</string>
     <string name="praise_clear">Готово!</string>
+    <string name="praise_perfect">Идеально!</string>
+    <string name="praise_excellent">Отлично!</string>
+    <string name="praise_fabulous">Великолепно!</string>
+    <string name="praise_swift">Быстро!</string>
+    <string name="praise_awesome">Круто!</string>
+    <string name="praise_unstoppable">Не остановить!</string>
+    <string name="praise_well_done">Молодец!</string>
+    <string name="praise_wow">Вау!</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">Комбо x%1$d</string>
     <string name="home_nav_home">Главная</string>

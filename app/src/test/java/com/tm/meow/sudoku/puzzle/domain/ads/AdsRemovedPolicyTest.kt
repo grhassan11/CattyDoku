@@ -40,7 +40,6 @@ class AdsRemovedPolicyTest {
         trigger = AdTrigger.LEVEL_WON_CONTINUE,
         canRequestAds = true,
         level = 20,
-        winsSinceLastAd = 2,
         adsRemoved = adsRemoved,
     )
 
@@ -102,9 +101,10 @@ class AdsRemovedPolicyTest {
 
     private class Rewarded : RewardedAdRepository {
         override val isConfigured = true
-        override val loadState: StateFlow<RewardedLoadState> = MutableStateFlow(RewardedLoadState.READY)
-        override fun preload() = Unit
-        override suspend fun show(): RewardedResult = RewardedResult.EARNED
+        private val state: StateFlow<RewardedLoadState> = MutableStateFlow(RewardedLoadState.READY)
+        override fun loadState(placement: RewardedPlacement): StateFlow<RewardedLoadState> = state
+        override fun preload(placement: RewardedPlacement) = Unit
+        override suspend fun show(placement: RewardedPlacement): RewardedResult = RewardedResult.EARNED
     }
 
     private class NativeHandle : NativeAdHandle {

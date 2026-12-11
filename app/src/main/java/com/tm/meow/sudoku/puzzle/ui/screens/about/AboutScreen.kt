@@ -114,6 +114,7 @@ private fun AboutTopBar(onBack: () -> Unit) {
             onBack,
             modifier = Modifier.align(Alignment.CenterStart),
             size = TopBarButtonSize,
+            analyticsId = "back",
         ) {
             IconImage(R.drawable.ic_back, size = 18.dp, tint = GameColors.Body)
         }

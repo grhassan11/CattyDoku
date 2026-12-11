@@ -23,6 +23,11 @@ turbine = "1.2.1"
 mockk = "1.14.13"
 # Ads / consent (phase 9). Kept as is: bump SDK + adapters TOGETHER.
 adsMobileSdk = "1.7.0"
+# AdMob-console mediation adapters (Next-Gen compatible, built vs ads-mobile-sdk 1.7.0). Bump TOGETHER with adsMobileSdk.
+mediationMeta = "6.22.1.0"
+mediationUnityAds = "4.22.0"
+mediationUnity = "4.22.0.0"
+mediationPangle = "8.4.0.6.0"
 # Explicit UMP pin = the version Gradle already resolves transitively from the ads SDK (4.0.0: aar in Gradle cache + release R8 configuration.txt). Bump with the SDK.
 ump = "4.0.0"
 # Play Billing (Store). 9.2.1 in use. Keep core + ktx on the same version.
@@ -78,6 +83,11 @@ mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 # GMA Next-Gen SDK ONLY (com.google.android.libraries.ads.mobile.sdk). Legacy play-services-ads* excluded in app/build.gradle.kts.
 ads-mobile-sdk = { module = "com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk", version.ref = "adsMobileSdk" }
 ump = { module = "com.google.android.ump:user-messaging-platform", version.ref = "ump" }
+# Mediation adapters (config in AdMob console only; adapters auto-initialize inside MobileAds.initialize).
+ads-mediation-meta = { module = "com.google.ads.mediation:facebook", version.ref = "mediationMeta" }
+ads-mediation-unity = { module = "com.google.ads.mediation:unity", version.ref = "mediationUnity" }
+unity-ads = { module = "com.unity3d.ads:unity-ads", version.ref = "mediationUnityAds" }
+ads-mediation-pangle = { module = "com.google.ads.mediation:pangle", version.ref = "mediationPangle" }
 
 # Google Play Billing (KTX pulls in the core library).
 billing-ktx = { module = "com.android.billingclient:billing-ktx", version.ref = "billing" }

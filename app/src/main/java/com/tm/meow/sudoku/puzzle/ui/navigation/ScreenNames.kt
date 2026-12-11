@@ -16,5 +16,6 @@ internal fun screenNameFor(routePattern: String?): String? = when (routePattern)
     Routes.GAME_PATTERN -> "game"
     Routes.SETTINGS -> "settings"
     Routes.SHOP_PATTERN -> "shop"
+    Routes.ABOUT -> "about"
     else -> null
 }

@@ -202,7 +202,7 @@ enum class SplashAdOutcome(val label: String) {
  *    resume ad.
  *  - [preload] starts the splash load once consent + SDK init are done. Gated: Remove Ads, RC flag (master AND launch type),
  *    offline, consent, SDK. ONE retry [SplashTiming.AD_RETRY_DELAY_MS] after a failed load, no more.
- *  - [invoke] waits up to `waitMs` of FOREGROUND time (budget: rest of the 12 s counted from the ad load start). Checks at once, then every
+ *  - [invoke] waits up to `waitMs` of FOREGROUND time (budget: the full 12 s, handed in by the splash, starting at 0 when the wait begins). Checks at once, then every
  *    [SplashTiming.AD_CHECK_MS]: Remove Ads / flag off / consent or SDK gone = leave; ad loaded = show now; load + retry failed =
  *    leave; budget used = leave. Offline at start = leave at once. While `foreground` is false (app in background) the wait and the
  *    checks pause; the next check comes one full period after the return.
@@ -269,7 +269,7 @@ class ShowAppOpenOnSplash(
         true
     }
 
-    /** Start the splash ad load (consent + SDK init done). Idempotent, gated, never throws. */
+    /** Start the splash ad load (consent + SDK init + config done). Offline right now = no request. Idempotent, gated, never throws. */
     fun preload(firstSession: Boolean) {
         try {
             val blocked = requestBlocker(firstSession)

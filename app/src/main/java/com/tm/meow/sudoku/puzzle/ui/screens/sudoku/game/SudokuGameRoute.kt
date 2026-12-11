@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.ads.InterstitialSlot
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSlotState
+import com.tm.meow.sudoku.puzzle.domain.ads.RewardedPlacement
 import com.tm.meow.sudoku.puzzle.domain.usecase.AdPlacement
 import com.tm.meow.sudoku.puzzle.domain.model.Booster
 import com.tm.meow.sudoku.puzzle.ui.ads.AdsUiEvent
@@ -88,15 +89,12 @@ fun SudokuGameRoute(
     }
 
     // Keep an interstitial loaded for the win / restart boundary (no level gate). Idempotent; re-kicks when consent / SDK state changes.
-    LaunchedEffect(surfaces, state.loading, state.tier) { if (!state.loading) adsViewModel.preloadInterstitialAd(InterstitialSlot.forTier(state.tier)) }
+    // introKey changes on every fresh board (new puzzle, Restart dialog restart, game-over Retry): the tier's interstitial is requested again then.
+    LaunchedEffect(surfaces, state.loading, state.tier, state.introKey) { if (!state.loading) adsViewModel.preloadInterstitialAd(InterstitialSlot.forTier(state.tier)) }
 
-    // Keep a rewarded ad ready while the hint stock is empty or the out-of-hints dialog is open. Revive requests on tap, never earlier.
+    // Booster (hint) rewarded unit: NO early request. It is requested once, on the "Watch" tap (AdsViewModel.watchSudokuHintAd).
     val hintDialogOpen = state.dialog == SudokuDialogUi.HintNeeded
     val gameOverOpen = state.dialog is SudokuDialogUi.GameOver
-    LaunchedEffect(surfaces.sudokuBoosters, state.hintCharges, hintDialogOpen, rewardedBusy) {
-        val want = surfaces.sudokuBoosters && (state.hintCharges == 0 || hintDialogOpen)
-        if (want && !state.loading) adsViewModel.preloadRewardedAd()
-    }
     // Game-over dialog closed: drop a pending revive load-then-show (a running ad is untouched).
     LaunchedEffect(gameOverOpen) { if (!gameOverOpen) adsViewModel.cancelPendingRewarded() }
     // Hint rewarded turned off underneath the open dialog (consent revoked etc): close it.
@@ -120,20 +118,23 @@ fun SudokuGameRoute(
         }
     }
 
-    // Puzzle solved sticky native (sudoku_game_completed_native_ad_show, Home-style 112dp). Warm the cache while playing; request at
-    // win time (the dialog is Won from the winning move, while the win interstitial may still be up); fresh per win; released on leave.
+    // Puzzle solved sticky native (sudoku_game_completed_native_ad_show, Home-style 112dp). Requested when the SECOND-LAST correct
+    // number is placed (one cell left to solve), never earlier; the win moment requests again as a fallback (no-op while held /
+    // loading); fresh per win; released on leave.
     val completeNative by adsViewModel.completeNative.collectAsStateWithLifecycle()
     val wonShown = state.dialog is SudokuDialogUi.Won
-    LaunchedEffect(surfaces.sudokuCompleteNative, state.loading, surfaces.sudokuCompleteNativeSize) {
-        if (surfaces.sudokuCompleteNative && !state.loading) {
-            adsViewModel.preloadCompleteNative(AdPlacement.SUDOKU_COMPLETE, surfaces.sudokuCompleteNativeSize)
-        }
-    }
+    // Cells still to be placed correctly (sum of the number-pad "remaining" counts): 1 = the second-last number was just placed.
+    val oneNumberToGo = !state.loading && state.padKeys.isNotEmpty() && state.padKeys.sumOf { it.remaining } == 1
     LaunchedEffect(wonShown) {
         if (wonShown) {
             adsViewModel.requestCompleteNative(AdPlacement.SUDOKU_COMPLETE, surfaces.sudokuCompleteNativeSize)
         } else {
             adsViewModel.releaseCompleteNative()
+        }
+    }
+    LaunchedEffect(oneNumberToGo, surfaces.sudokuCompleteNative, surfaces.sudokuCompleteNativeSize) {
+        if (oneNumberToGo && surfaces.sudokuCompleteNative) {
+            adsViewModel.requestCompleteNative(AdPlacement.SUDOKU_COMPLETE, surfaces.sudokuCompleteNativeSize)
         }
     }
     // No native ad under dialogs (restart / win / game over / out of hints): slot stays reserved, ad view detaches. Pause does NOT affect it.
@@ -191,7 +192,7 @@ fun SudokuGameRoute(
         state = state,
         timeText = timeText,
         snackbarHostState = snackbarHostState,
-        rewardedLoad = surfaces.rewardedLoad,
+        rewardedLoad = surfaces.sudokuBoostersLoad,
         rewardedBusy = rewardedBusy,
         onBack = viewModel::onBack,
         // "?" opens the tutorial: hold the clock + save first (same as the Store hop); ON_RESUME on return restarts it.
@@ -223,7 +224,7 @@ fun SudokuGameRoute(
         } else {
             null
         },
-        onRetryRewardedLoad = adsViewModel::preloadRewardedAd,
+        onRetryRewardedLoad = {}, // no early/retry request: the Watch tap itself loads
         // Shop opens on the HINT section. Dialog closes, clock holds + saves; the badge refreshes from the inventory flow on return.
         onOpenStore = {
             viewModel.onHintDialog(false)

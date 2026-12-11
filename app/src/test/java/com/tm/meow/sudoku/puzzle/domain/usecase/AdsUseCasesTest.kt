@@ -212,16 +212,14 @@ class AdsUseCasesTest {
         val show = ShowInterstitialIfAllowed(consent, ads, tracker, config)
     }
 
-    /** Rig with wins recorded and the clock advanced (session age no longer matters to the policy). */
+    /** Rig with the clock advanced (session age no longer matters to the policy). */
     private fun rig(
         consentState: ConsentState = ConsentState(canRequestAds = true),
         adResult: AdShowResult = AdShowResult.SHOWN,
         flags: AppFlags = AppFlags(),
         config: AdPolicyConfig = AdPolicyConfig(),
-        wins: Int = 2,
         advanceMs: Long = 200_000L,
     ): Rig = Rig(consentState, adResult, flags, config).also {
-        repeat(wins) { _ -> it.tracker.recordWin() }
         it.time.now += advanceMs
     }
 
@@ -230,13 +228,12 @@ class AdsUseCasesTest {
         val r = rig()
         assertTrue(r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 20))
         assertEquals(1, r.ads.showCalls)
-        assertEquals(0, r.tracker.winsSinceLastAd)
         assertEquals(r.time.now, r.tracker.lastAdShownMs)
     }
 
     @Test
     fun policyDenialNeverTouchesTheSdk() = runTest {
-        val r = rig(wins = 1, config = AdPolicyConfig(levelsWinInterstitialShow = false))
+        val r = rig(config = AdPolicyConfig(levelsWinInterstitialShow = false))
         assertFalse(r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 16))
         assertEquals(0, r.ads.showCalls)
     }
@@ -280,12 +277,11 @@ class AdsUseCasesTest {
     }
 
     @Test
-    fun notReadyOrFailedDoesNotRecordAndKeepsWinCount() = runTest {
+    fun notReadyOrFailedDoesNotRecord() = runTest {
         for (res in listOf(AdShowResult.NOT_READY, AdShowResult.FAILED)) {
             val r = rig(adResult = res)
             assertFalse("$res", r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 20))
             assertEquals(1, r.ads.showCalls)
-            assertEquals(2, r.tracker.winsSinceLastAd)
         }
     }
 
@@ -293,7 +289,6 @@ class AdsUseCasesTest {
     fun backToBackAdsAllowedNoCooldownNoSessionAgeNoCap() = runTest {
         val r = rig(advanceMs = 0L)
         assertTrue(r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 20))
-        r.tracker.recordWin(); r.tracker.recordWin()
         assertTrue(r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 25))
         assertTrue(r.show(AdTrigger.LEVEL_WON_CONTINUE, level = 30))
     }
@@ -307,17 +302,6 @@ class AdsUseCasesTest {
         }
         val uc = ShowInterstitialIfAllowed(r.consent, throwing, r.tracker, AdPolicyConfig())
         assertFalse(uc(AdTrigger.LEVEL_WON_CONTINUE, level = 20))
-    }
-
-    @Test
-    fun recordLevelWonIgnoresDaily() {
-        val tracker = AdSessionTracker(FakeTimeProvider())
-        val record = RecordLevelWon(tracker)
-        record(isDaily = true)
-        assertEquals(0, tracker.winsSinceLastAd)
-        record(isDaily = false)
-        record(isDaily = false)
-        assertEquals(2, tracker.winsSinceLastAd)
     }
 
     @Test
@@ -390,17 +374,6 @@ class AdsUseCasesTest {
         // no slot: never fall back to a Levels unit for a Sudoku boundary
         assertFalse(r.show(AdTrigger.SUDOKU_RESTART, level = 0))
         assertEquals(2, r.ads.showCalls)
-    }
-
-    @Test
-    fun sudokuWinCadenceAppliesOnTotalWinsThroughTheUseCase() = runTest {
-        val r = rig(config = AdPolicyConfig(sudokuWinInterstitialFrequency = 2))
-        val slot = InterstitialSlot.SUDOKU_MASTER
-        assertFalse(r.show(AdTrigger.SUDOKU_WON_CONTINUE, level = 0, slot = slot, sudokuTotalWins = 1))
-        assertTrue(r.show(AdTrigger.SUDOKU_WON_CONTINUE, level = 0, slot = slot, sudokuTotalWins = 2))
-        assertFalse(r.show(AdTrigger.SUDOKU_WON_CONTINUE, level = 0, slot = InterstitialSlot.SUDOKU_HARD, sudokuTotalWins = 3))
-        assertTrue(r.show(AdTrigger.SUDOKU_WON_CONTINUE, level = 0, slot = InterstitialSlot.SUDOKU_HARD, sudokuTotalWins = 4))
-        assertEquals(listOf(slot, InterstitialSlot.SUDOKU_HARD), r.ads.shownSlots) // skipped wins never reach the SDK
     }
 
     @Test

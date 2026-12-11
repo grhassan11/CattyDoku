@@ -1,6 +1,5 @@
 package com.tm.meow.sudoku.puzzle.ui.ads
 
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsEvent
@@ -24,11 +23,7 @@ import com.tm.meow.sudoku.puzzle.domain.usecase.LoadNativeAd
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveAdSurfaces
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveInterstitialLoad
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveOnline
-import com.tm.meow.sudoku.puzzle.domain.usecase.PreloadGameNativeAd
 import com.tm.meow.sudoku.puzzle.domain.usecase.PreloadInterstitialAd
-import com.tm.meow.sudoku.puzzle.domain.usecase.TakeGameNativeAd
-import com.tm.meow.sudoku.puzzle.domain.usecase.PreloadRewardedAd
-import com.tm.meow.sudoku.puzzle.domain.usecase.RecordLevelWon
 import com.tm.meow.sudoku.puzzle.domain.usecase.RetryAdsInit
 import com.tm.meow.sudoku.puzzle.domain.usecase.ShowInterstitialIfAllowed
 import com.tm.meow.sudoku.puzzle.domain.usecase.ShowRewardedAd
@@ -58,8 +53,7 @@ import kotlinx.coroutines.launch
 /** One-shot messages for the game screen (snackbar text is resolved in the UI). */
 sealed interface AdsUiEvent {
     /**
-     * Revive: the ad could not be loaded / shown (fail, timeout, offline, policy). Nothing was granted. Also fired when a booster
-     * reward callback itself threw after an ad failure (rare); booster ad failures otherwise GRANT the reward (no event).
+     * The reward callback itself threw after an ad failure (rare). Ad failures otherwise GRANT the reward (no event, no toast).
      */
     data object RewardedUnavailable : AdsUiEvent
 
@@ -71,30 +65,28 @@ sealed interface AdsUiEvent {
  * Ad boundary for the game screen. Use cases only; the Activity-bound show happens in the data layer.
  * [afterWin] / [beforeRetry] ALWAYS call [onDone] exactly once, ad or no ad (fail open). One full-screen ad action at a
  * time: [busy] ignores taps while an interstitial or rewarded request is in flight (no double navigation / double grant).
- * Rewarded: [watchBoosterAd] calls its callback once on the earned-reward result OR when the ad fails (reward anyway), never on dismiss.
- * [watchReviveAd] / [watchSudokuReviveAd] REQUEST the ad on tap ([rewardedLoading] = loading dialog), show it when loaded and call
- * their callback ONLY on the earned-reward result; load failure / timeout / show failure = [AdsUiEvent.RewardedUnavailable], no grant.
+ * Rewarded (4 units, one per [RewardedPlacement]): NO unit is ever requested ahead of time. Boosters and revive are REQUESTED
+ * once, on the "Watch" / "Watch Ad to Continue" tap. Every watch ([watchBoosterAd] / [watchSudokuHintAd] / [watchReviveAd] /
+ * [watchSudokuReviveAd]) shows the loading dialog ([rewardedLoading]) while the unit loads, shows the ad as soon as it is loaded
+ * and calls its callback once on the earned-reward result OR when the ad cannot be loaded / shown (shipped policy: a failed ad
+ * still grants the reward and closes the dialog, no toast), never on a plain dismiss.
  * Game native slot (banner-sized compact native, replaces the old banner): held here (survives recomposition / dialogs /
- * Activity recreation), destroyed when the surface turns off or the VM clears.
+ * Activity recreation), destroyed when the surface turns off or the VM clears. Natives are requested live on the screen / moment
+ * the sheet says (never warmed ahead of time).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class AdsViewModel @Inject constructor(
-    private val recordLevelWon: RecordLevelWon,
     private val showInterstitial: ShowInterstitialIfAllowed,
     private val preloadInterstitial: PreloadInterstitialAd,
     private val observeInterstitialLoad: ObserveInterstitialLoad,
     observeAdSurfaces: ObserveAdSurfaces,
-    private val preloadRewarded: PreloadRewardedAd,
     private val showRewarded: ShowRewardedAd,
     private val grantBoosterReward: GrantBoosterReward,
     private val loadNative: LoadNativeAd,
-    private val takeGameNative: TakeGameNativeAd,
-    private val preloadGameNative: PreloadGameNativeAd,
     private val retryAdsInit: RetryAdsInit,
     observeOnline: ObserveOnline = ObserveOnline(AlwaysOnline),
     private val analytics: AnalyticsLogger = NoopAnalyticsLogger,
-    private val savedState: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
     private val busy = AtomicBoolean(false)
@@ -104,24 +96,19 @@ class AdsViewModel @Inject constructor(
 
     /** Interstitial slot the screen asked to keep loaded (null until the first [preloadInterstitialAd]). Only this slot is retried / observed. */
     private val interstitialSlot = MutableStateFlow<InterstitialSlot?>(null)
-    private var rewardedPreloadRequested = false
-
     init {
-        // Offline preloads are skipped by the use cases (and the interstitial retry is parked, not spent): when the network is
-        // back, re-ask once so the next boundary finds an ad ready.
+        // Offline interstitial preload is skipped (retry parked, not spent): when the network is back, re-ask once so the next
+        // boundary finds an ad ready. Rewarded is never re-asked here (on-demand on tap only).
         viewModelScope.launch {
             isOnline.collect { online ->
                 if (!online) return@collect
                 interstitialSlot.value?.let { preloadInterstitialAd(it) }
-                if (rewardedPreloadRequested) preloadRewardedAd()
             }
         }
     }
 
     private var interstitialRetriesUsed = 0
     private var interstitialRetryJob: Job? = null
-    private var rewardedRetriesUsed = 0
-    private var rewardedRetryJob: Job? = null
     private fun scheduleInterstitialRetry() {
         val slot = interstitialSlot.value ?: return
         if (interstitialRetriesUsed >= PRELOAD_MAX_RETRIES) return
@@ -137,18 +124,6 @@ class AdsViewModel @Inject constructor(
         }
     }
 
-    private fun scheduleRewardedRetry() {
-        if (!rewardedPreloadRequested || rewardedRetriesUsed >= PRELOAD_MAX_RETRIES) return
-        rewardedRetryJob?.cancel()
-        rewardedRetryJob = viewModelScope.launch {
-            delay(PRELOAD_RETRY_DELAY_MS)
-            // surfaces.rewardedLoad is OFFLINE while offline, so FAILED here also means online.
-            if (surfaces.value.rewardedLoad != RewardedLoadState.FAILED) return@launch
-            rewardedRetriesUsed++
-            preloadRewarded(surfaces.value.playerLevel.coerceAtLeast(screenLevel.value))
-        }
-    }
-
     private val _rewardedBusy = MutableStateFlow(false)
 
     /** True while a rewarded request / ad is in flight (UI disables the CTAs). */
@@ -156,15 +131,13 @@ class AdsViewModel @Inject constructor(
 
     private val _rewardedLoading = MutableStateFlow(false)
 
-    /** True only while a request-on-tap (revive) ad is loading: UI shows the "Warming up your rewards" dialog. False once loaded / failed / cancelled. */
+    /** True only while a tapped rewarded ad (revive / booster) is loading: UI shows the "Warming up your rewards" / "Loading ad..." dialog. False once loaded / failed / cancelled. */
     val rewardedLoading: StateFlow<Boolean> = _rewardedLoading.asStateFlow()
 
     private val screenLevel = MutableStateFlow(0)
 
     /** Level on screen (0 = daily / loading). Combined with persisted progress for the ad-free rule. */
     fun setScreenLevel(level: Int) {
-        // A different real level on screen: its first Retry may show the ad again. Level 0 (loading / daily) never clears (process-death restore).
-        if (level > 0 && retryAdLevel != null && retryAdLevel != level) setRetryAdLevel(null)
         screenLevel.value = level
     }
 
@@ -174,7 +147,7 @@ class AdsViewModel @Inject constructor(
 
     // Declared after [surfaces] and the retry fields: the first collection may run inline (Main.immediate).
     init {
-        // One delayed retry per failed interstitial / rewarded load, then stop until the next trigger (same pattern as the native slot).
+        // One delayed retry per failed interstitial load, then stop until the next trigger (same pattern as the native slot).
         viewModelScope.launch {
             interstitialSlot.filterNotNull().flatMapLatest { observeInterstitialLoad(it) }.distinctUntilChanged().collect { state ->
                 when (state) {
@@ -185,18 +158,6 @@ class AdsViewModel @Inject constructor(
                     AdLoadState.FAILED -> scheduleInterstitialRetry()
                     AdLoadState.IDLE -> interstitialRetryJob?.cancel()
                     AdLoadState.LOADING -> Unit // a retry attempt in flight: keep the counter
-                }
-            }
-        }
-        viewModelScope.launch {
-            surfaces.map { it.rewardedLoad }.distinctUntilChanged().collect { state ->
-                when (state) {
-                    RewardedLoadState.READY -> {
-                        rewardedRetriesUsed = 0
-                        rewardedRetryJob?.cancel()
-                    }
-                    RewardedLoadState.FAILED -> scheduleRewardedRetry()
-                    else -> Unit
                 }
             }
         }
@@ -228,42 +189,19 @@ class AdsViewModel @Inject constructor(
     }
 
     /**
-     * Level whose Retry interstitial was already SHOWN (null = none). Survives process death (SavedStateHandle). Cleared on a win
-     * and when the screen moves to a different level; a skipped / failed / not-ready ad does not consume it.
-     */
-    private var retryAdLevel: Int? = savedState.get<Int>(KEY_RETRY_AD_LEVEL)
-
-    private fun setRetryAdLevel(level: Int?) {
-        retryAdLevel = level
-        savedState[KEY_RETRY_AD_LEVEL] = level
-    }
-
-    /**
-     * Call when a level is WON (diagnostic win counter). Daily wins are ignored. Also re-arms the Retry ad for the next failure.
-     * Not idempotent for the counter: call exactly once per win (the LevelWon event does).
-     */
-    fun onLevelWon(isDaily: Boolean) {
-        setRetryAdLevel(null)
-        recordLevelWon(isDaily)
-    }
-
-    /**
      * Win interstitial, fired at the moment the last cat is placed (LevelWon event); [onDone] releases the held Level Complete dialog.
-     * Cadence (levels frequency / first-10 list) is decided in the policy; [onDone] runs whether or not an ad showed.
+     * [onDone] runs whether or not an ad showed.
      */
     fun afterWin(level: Int, isDaily: Boolean, onDone: () -> Unit): Boolean =
         run(AdTrigger.LEVEL_WON_CONTINUE, level, isDaily, onDone)
 
     /**
      * Lose dialog Retry: maybe an interstitial (remote `levels_game_restarted_interstitial_ad_show`, default on) BEFORE [onDone].
-     * At most once per failed level: a second Retry on the same level skips the ad (just [onDone]).
+     * Every Retry tap is eligible (no per-level limit). The caller re-requests the level's interstitial after the restart
+     * ([preloadInterstitialAd]).
      */
-    fun beforeRetry(level: Int, isDaily: Boolean, onDone: () -> Unit): Boolean {
-        val already = retryAdLevel == level
-        return run(AdTrigger.LOSE_RETRY, level, isDaily, onDone, skipAd = already) { shown ->
-            if (shown) setRetryAdLevel(level)
-        }
-    }
+    fun beforeRetry(level: Int, isDaily: Boolean, onDone: () -> Unit): Boolean =
+        run(AdTrigger.LOSE_RETRY, level, isDaily, onDone)
 
     /** Lose screen Home / system back: same gating + RC switch as [beforeRetry], BEFORE [onDone] (navigates Home). */
     fun beforeLoseHome(level: Int, isDaily: Boolean, onDone: () -> Unit): Boolean =
@@ -282,13 +220,11 @@ class AdsViewModel @Inject constructor(
         level: Int,
         isDaily: Boolean,
         onDone: () -> Unit,
-        skipAd: Boolean = false,
-        onResult: (shown: Boolean) -> Unit = {},
     ): Boolean {
         if (!busy.compareAndSet(false, true)) return false
         viewModelScope.launch {
             try {
-                if (!skipAd) onResult(showInterstitial(trigger, level, isDaily))
+                showInterstitial(trigger, level, isDaily)
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -303,21 +239,11 @@ class AdsViewModel @Inject constructor(
 
     // ------------------------------------------------------------ rewarded
 
-    /**
-     * Keep a rewarded ad loaded for BOOSTERS. Call when any booster is empty (request on booster reaching zero). Revive never preloads: it requests on tap.
-     * Policy (ad-free levels, consent, SDK) is decided in the use case; the preloader refills itself after each show.
-     */
-    fun preloadRewardedAd() {
-        rewardedPreloadRequested = true
-        rewardedRetriesUsed = 0 // fresh trigger: the single retry is available again
-        preloadRewarded(surfaces.value.playerLevel.coerceAtLeast(screenLevel.value))
-    }
-
-    /** Levels booster dialog "Watch Video": on EARNED grant +1 [booster] to inventory, then [onGranted] (game refreshes charges). */
+    /** Levels booster dialog "Watch Video": on EARNED (or ad failure) grant +1 [booster] to inventory, then [onGranted] (game refreshes charges). */
     fun watchBoosterAd(booster: Booster, onGranted: () -> Unit) =
         watchBooster(booster, RewardedPlacement.LEVELS_BOOSTERS, onGranted)
 
-    /** Sudoku out-of-hints dialog "Watch": on EARNED grant +1 hint, then [onGranted]. Gated by the Sudoku boosters switch. */
+    /** Sudoku out-of-hints dialog "Watch": on EARNED (or ad failure) grant +1 hint, then [onGranted]. Gated by the Sudoku boosters switch. */
     fun watchSudokuHintAd(onGranted: () -> Unit) =
         watchBooster(Booster.HINT, RewardedPlacement.SUDOKU_BOOSTERS, onGranted)
 
@@ -329,14 +255,14 @@ class AdsViewModel @Inject constructor(
         })
     }
 
-    /** Levels lose dialog "Watch Ad to Continue": request the ad now, on EARNED only call [onGranted] (game revives with +1 life and continues). */
+    /** Levels lose dialog "Watch Ad to Continue": request the ad now, on EARNED (or ad failure) call [onGranted] (game revives with +1 life and continues). */
     fun watchReviveAd(onGranted: () -> Unit) = watchRevive(RewardedPlacement.LEVELS_REVIVE, onGranted)
 
-    /** Sudoku game-over "Watch Ad": on EARNED call [onGranted] (game revives). Gated by the Sudoku revive switch. */
+    /** Sudoku game-over "Watch Ad": on EARNED (or ad failure) call [onGranted] (game revives). Gated by the Sudoku revive switch. */
     fun watchSudokuReviveAd(onGranted: () -> Unit) = watchRevive(RewardedPlacement.SUDOKU_REVIVE, onGranted)
 
     private fun watchRevive(rewardedPlacement: RewardedPlacement, onGranted: () -> Unit) {
-        watch(placement = "revive", rewardedPlacement = rewardedPlacement, requestOnTap = true, onEarned = {
+        watch(placement = "revive", rewardedPlacement = rewardedPlacement, onEarned = {
             analytics.log(AnalyticsEvent.RewardedEarned("revive"))
             onGranted()
         })
@@ -353,16 +279,14 @@ class AdsViewModel @Inject constructor(
     private fun watch(
         placement: String,
         rewardedPlacement: RewardedPlacement,
-        requestOnTap: Boolean = false,
         onEarned: suspend () -> Unit,
     ) {
         if (!isOnline.value) return // offline: the CTA is disabled and shows a helper text; never attempt a load
         if (!busy.compareAndSet(false, true)) return
         _rewardedBusy.value = true
         watchJob = viewModelScope.launch {
-            // Booster: reward is granted exactly once per tap: EARNED, or the ad FAILED (load fail / not ready / show fail / error).
-            // Revive ([requestOnTap]): EARNED only; any failure = RewardedUnavailable event, no grant.
-            // A user dismiss before the reward is earned grants nothing.
+            // Reward is granted exactly once per tap: EARNED, or the ad could not be loaded / shown (shipped policy: a failed ad
+            // never blocks the reward, no toast). A user dismiss before the reward is earned grants nothing.
             var granted = false
             suspend fun grantOnce() {
                 if (granted) return
@@ -370,36 +294,33 @@ class AdsViewModel @Inject constructor(
                 onEarned()
             }
             try {
-                if (requestOnTap) {
-                    waitingForLoad = true
-                    _rewardedLoading.value = true
-                    val ready = try {
-                        showRewarded.awaitReady(rewardedPlacement)
-                    } finally {
-                        waitingForLoad = false
-                        _rewardedLoading.value = false
-                    }
-                    if (!ready) {
-                        analytics.log(AnalyticsEvent.RewardedFailed(placement))
-                        _events.trySend(AdsUiEvent.RewardedUnavailable) // no reward without an earned-reward callback
-                        return@launch
-                    }
+                // Loading dialog ("Warming up your rewards" / "Loading ad...") while the unit loads; hidden as soon as it is ready or failed.
+                waitingForLoad = true
+                _rewardedLoading.value = true
+                val ready = try {
+                    showRewarded.awaitReady(rewardedPlacement)
+                } finally {
+                    waitingForLoad = false
+                    _rewardedLoading.value = false
+                }
+                if (!ready) {
+                    analytics.log(AnalyticsEvent.RewardedFailed(placement))
+                    grantOnce() // load failed / timed out: grant + close, nothing else shown
+                    return@launch
                 }
                 when (showRewarded(surfaces.value.playerLevel.coerceAtLeast(screenLevel.value), rewardedPlacement)) {
                     RewardedResult.EARNED -> grantOnce()
                     RewardedResult.DISMISSED -> _events.trySend(AdsUiEvent.RewardNotEarned)
                     RewardedResult.NOT_READY, RewardedResult.FAILED -> {
                         analytics.log(AnalyticsEvent.RewardedFailed(placement))
-                        if (requestOnTap) _events.trySend(AdsUiEvent.RewardedUnavailable) else grantOnce() // booster: reward anyway
+                        grantOnce() // show failure: reward anyway
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
                 analytics.log(AnalyticsEvent.RewardedFailed(placement))
-                if (requestOnTap) {
-                    if (!granted) _events.trySend(AdsUiEvent.RewardedUnavailable)
-                } else if (!granted) {
+                if (!granted) {
                     try {
                         grantOnce()
                     } catch (e: CancellationException) {
@@ -412,8 +333,7 @@ class AdsViewModel @Inject constructor(
                 busy.set(false)
                 _rewardedBusy.value = false
                 _rewardedLoading.value = false
-                // Boosters: warm the next one (request-on-boosters-empty). Revive is request-on-tap only: no preload afterwards.
-                if (!requestOnTap) preloadRewardedAd()
+                // No re-request here: every rewarded unit is requested only by the next tap.
             }
         }
     }
@@ -458,9 +378,9 @@ class AdsViewModel @Inject constructor(
         _gameNative.value = NativeAdSlotState.Loading
         gameNativeJob = viewModelScope.launch {
             val level = surfaces.value.playerLevel.coerceAtLeast(screenLevel.value)
-            // Preloaded ad first (instant bind); fall back to a live request when the cache has nothing.
+            // Requested live, the moment the gameplay screen opens (sheet): no warm-up, no cache.
             suspend fun attempt(): NativeAdHandle? = try {
-                takeGameNative(placement, level, size) ?: loadNative(placement, level, size)
+                loadNative(placement, level, size)
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -481,7 +401,6 @@ class AdsViewModel @Inject constructor(
             } else {
                 gameNativeRetriesUsed = 0
                 _gameNative.value = NativeAdSlotState.Loaded(handle)
-                preloadGameNative(placement, size) // next game of this mode (no-op when gated / already cached / loading / banner)
             }
         }
     }
@@ -517,17 +436,11 @@ class AdsViewModel @Inject constructor(
 
     private var completeNativeJob: Job? = null
 
-    /** Warm the cache while the level is played so the win screen binds instantly. No-op when gated (use case checks every gate). */
-    fun preloadCompleteNative(
-        placement: AdPlacement = AdPlacement.LEVELS_COMPLETE,
-        size: NativeAdSize = loadNative.sizeFor(placement),
-    ) {
-        preloadGameNative(placement, size) // banner = no-op (loaded live at win time)
-    }
-
     /**
-     * Win time: take the preloaded ad (or load live) for the completion screen. No-op when one is held / loading. Gated or no
-     * fill = Failed (UI keeps the skeleton only if the slot is reserved; Remove Ads / switch off reserve nothing).
+     * Request the completion-screen native (banner when RC size = "banner"). The game screens call it when the SECOND-LAST correct
+     * cat / number is placed (sheet), so it is loading / loaded by the time the win screen shows; the win moment calls it again as a
+     * fallback (resumed game already past that point), which is a no-op while one is held / loading. Gated or no fill = Failed (UI
+     * keeps the skeleton only if the slot is reserved; Remove Ads / switch off reserve nothing).
      */
     fun requestCompleteNative(
         placement: AdPlacement = AdPlacement.LEVELS_COMPLETE,
@@ -538,7 +451,7 @@ class AdsViewModel @Inject constructor(
         completeNativeJob = viewModelScope.launch {
             val level = surfaces.value.playerLevel.coerceAtLeast(screenLevel.value)
             val handle = try {
-                takeGameNative(placement, level, size) ?: loadNative(placement, level, size)
+                loadNative(placement, level, size)
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -566,8 +479,6 @@ class AdsViewModel @Inject constructor(
     }
 
     private companion object {
-        const val KEY_RETRY_AD_LEVEL = "retry_ad_level"
-
         /** One retry after a failed native load, then stop until the next screen entry. */
         const val NATIVE_MAX_RETRIES = 1
         const val NATIVE_RETRY_DELAY_MS = 2_000L

@@ -231,7 +231,7 @@ fun BoardView(
         modifier
             .size(metrics.cardSideDp(n).dp)
             // Levels game screen only (opt-in via metrics): soft drop shadow; clip=false so placement FX are not cut.
-            .then(if (metrics.concentricCard && ownShadow) Modifier.shadow(3.dp, cardShape, clip = false) else Modifier)
+            .then(if (metrics.concentricCard && ownShadow) Modifier.tintedShadow(3.dp, cardShape, LocalGameSurface.current.shadowColor, clip = false) else Modifier)
             .background(LocalGameSurface.current.boardCard, cardShape)
             .padding(metrics.cardPaddingDp.dp),
     ) {

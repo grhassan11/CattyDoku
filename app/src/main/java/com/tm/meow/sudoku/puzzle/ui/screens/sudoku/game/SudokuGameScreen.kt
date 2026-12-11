@@ -48,6 +48,9 @@ import com.tm.meow.sudoku.puzzle.domain.model.Booster
 import com.tm.meow.sudoku.puzzle.domain.model.PieceSkin
 import com.tm.meow.sudoku.puzzle.ui.ads.GameNativeAdSlot
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
+import com.tm.meow.sudoku.puzzle.ui.components.UiScreenScope
+import com.tm.meow.sudoku.puzzle.ui.components.rememberLoggedClick
 import com.tm.meow.sudoku.puzzle.ui.screens.game.BoosterAdDialog
 import com.tm.meow.sudoku.puzzle.ui.screens.game.rememberAnimationsEnabled
 import com.tm.meow.sudoku.puzzle.ui.screens.game.rememberBoardIntro
@@ -256,26 +259,30 @@ fun SudokuGameScreen(
             )
             // Win ad pending (it fires at the winning move): dialog stays hidden until it closes / fails; the win is already saved.
             is SudokuDialogUi.Won -> if (!state.winAdHeld) {
-                SudokuWinDialog(
-                    dialog.win,
-                    onNext = onWinNext,
-                    onDone = onWinDone,
-                    nativeReserved = completeNativeReserved,
-                    nativeSlot = completeNativeSlot,
-                    nativeSize = completeNativeSize,
-                )
+                UiScreenScope(OverlayNames.SUDOKU_WIN_DIALOG) {
+                    SudokuWinDialog(
+                        dialog.win,
+                        onNext = onWinNext,
+                        onDone = onWinDone,
+                        nativeReserved = completeNativeReserved,
+                        nativeSlot = completeNativeSlot,
+                        nativeSize = completeNativeSize,
+                    )
+                }
             } else {
                 Unit
             }
-            is SudokuDialogUi.GameOver -> SudokuGameOverDialog(
-                dialog.mistakes,
-                onRestart = onRestart,
-                onQuit = onQuit,
-                onWatchRevive = onWatchRevive,
-                rewardedLoad = rewardedLoad,
-                rewardedBusy = rewardedBusy,
-                onRetryRewardedLoad = onRetryRewardedLoad,
-            )
+            is SudokuDialogUi.GameOver -> UiScreenScope(OverlayNames.SUDOKU_GAME_OVER_DIALOG) {
+                SudokuGameOverDialog(
+                    dialog.mistakes,
+                    onRestart = onRestart,
+                    onQuit = onQuit,
+                    onWatchRevive = onWatchRevive,
+                    rewardedLoad = rewardedLoad,
+                    rewardedBusy = rewardedBusy,
+                    onRetryRewardedLoad = onRetryRewardedLoad,
+                )
+            }
         }
 
         SnackbarHost(
@@ -298,7 +305,7 @@ private fun PausePanel(onResume: () -> Unit, modifier: Modifier = Modifier) {
         modifier
             .clip(RoundedCornerShape(14.dp))
             .background(GameColors.Card)
-            .clickable(role = Role.Button, onClick = onResume)
+            .clickable(role = Role.Button, onClick = rememberLoggedClick(onResume, "pause_panel_resume"))
             .semantics { contentDescription = description },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

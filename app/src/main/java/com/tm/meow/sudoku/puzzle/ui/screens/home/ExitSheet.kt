@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.ui.components.Button3D
 import com.tm.meow.sudoku.puzzle.ui.components.ButtonStyle
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
+import com.tm.meow.sudoku.puzzle.ui.components.UiScreenScope
 import com.tm.meow.sudoku.puzzle.ui.components.ctaTextStyle
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
@@ -56,6 +58,7 @@ fun ExitSheet(
         sheetState = sheetState,
         containerColor = GameColors.ScreenBackground,
     ) {
+        UiScreenScope(OverlayNames.EXIT_SHEET) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -102,6 +105,7 @@ fun ExitSheet(
                         modifier = Modifier.weight(1f),
                         style = ButtonStyle.Secondary,
                         horizontalPadding = 8.dp,
+                        analyticsId = "cancel",
                     ) {
                         Text(
                             stringResource(R.string.exit_sheet_cancel),
@@ -119,6 +123,7 @@ fun ExitSheet(
                     modifier = Modifier.weight(1f),
                     style = ButtonStyle.Red,
                     horizontalPadding = 8.dp,
+                    analyticsId = "exit_app",
                 ) {
                     Text(
                         stringResource(R.string.exit_sheet_exit),
@@ -132,6 +137,7 @@ fun ExitSheet(
                     )
                 }
             }
+        }
         }
     }
 }

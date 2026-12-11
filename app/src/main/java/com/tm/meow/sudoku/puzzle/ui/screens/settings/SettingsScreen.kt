@@ -47,6 +47,7 @@ import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.ui.components.HeadingBanner
 import com.tm.meow.sudoku.puzzle.ui.components.HeadingImage
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
+import com.tm.meow.sudoku.puzzle.ui.components.rememberLoggedClick
 import com.tm.meow.sudoku.puzzle.ui.components.contentMaxWidth
 import com.tm.meow.sudoku.puzzle.ui.components.MicPlaceholder
 import com.tm.meow.sudoku.puzzle.ui.components.MusicNotePlaceholder
@@ -101,14 +102,14 @@ fun SettingsScreen(
                     settings,
                     onSettingChanged,
                     gameplayExtra = if (showHowToPlay) {
-                        { LinkRow(stringResource(R.string.settings_how_to_play), onHowToPlay, R.drawable.ic_game_tutorials, showChevron = true, hint = stringResource(R.string.settings_how_to_play_hint)) }
+                        { LinkRow(stringResource(R.string.settings_how_to_play), onHowToPlay, R.drawable.ic_game_tutorials, showChevron = true, hint = stringResource(R.string.settings_how_to_play_hint), analyticsId = "how_to_play") }
                     } else {
                         null
                     },
                 )
 
                 Group(stringResource(R.string.settings_group_general)) {
-                    LinkRow(stringResource(R.string.language_row_label), onLanguage, R.drawable.ic_language, showChevron = true, value = languageName)
+                    LinkRow(stringResource(R.string.language_row_label), onLanguage, R.drawable.ic_language, showChevron = true, value = languageName, analyticsId = "language")
                 }
 
                 Group(stringResource(R.string.settings_group_notifications)) {
@@ -140,15 +141,15 @@ fun SettingsScreen(
                 Group(stringResource(R.string.settings_group_support)) {
                     LinkRow(stringResource(R.string.settings_rate_us), onRateUs, R.drawable.ic_rate, showChevron = true)
                     RowDivider()
-                    LinkRow(stringResource(R.string.settings_feedback), onFeedback, R.drawable.ic_feedback, showChevron = true)
+                    LinkRow(stringResource(R.string.settings_feedback), onFeedback, R.drawable.ic_feedback, showChevron = true, analyticsId = "feedback")
                     if (onPrivacyOptions != null) {
                         RowDivider()
-                        LinkRow(stringResource(R.string.settings_privacy), onPrivacyOptions, R.drawable.ic_privacy, showChevron = true)
+                        LinkRow(stringResource(R.string.settings_privacy), onPrivacyOptions, R.drawable.ic_privacy, showChevron = true, analyticsId = "privacy_options")
                     }
                     RowDivider()
-                    LinkRow(stringResource(R.string.shop_footer_privacy), onPrivacyPolicy, R.drawable.ic_policy, showChevron = true)
+                    LinkRow(stringResource(R.string.shop_footer_privacy), onPrivacyPolicy, R.drawable.ic_policy, showChevron = true, analyticsId = "privacy_policy")
                     RowDivider()
-                    LinkRow(stringResource(R.string.settings_about), onAbout, R.drawable.ic_info, showChevron = true)
+                    LinkRow(stringResource(R.string.settings_about), onAbout, R.drawable.ic_info, showChevron = true, analyticsId = "about")
                 }
             }
         }
@@ -316,8 +317,9 @@ private fun LinkRow(
     showChevron: Boolean = false,
     hint: String? = null,
     value: String? = null,
+    analyticsId: String? = null,
 ) {
-    Surface(onClick = onClick, color = Color.Transparent) {
+    Surface(onClick = rememberLoggedClick(onClick, analyticsId), color = Color.Transparent) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

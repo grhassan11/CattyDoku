@@ -68,13 +68,14 @@ class SettingsViewModel @Inject constructor(
 
     /** Language dialog Confirm: apply + persist (platform recreates the activity). No-op when unchanged or unknown. */
     fun onLanguageConfirmed(tag: String) {
-        if (tag == _languageTag.value) return
+        val previous = _languageTag.value
+        if (tag == previous) return
         val applied = try {
             setAppLanguage(tag)
         } catch (t: Throwable) {
             null // best effort: the picker simply keeps the old language
         } ?: return
-        analytics.log(AnalyticsEvent.LanguageChange(applied.tag))
+        analytics.log(AnalyticsEvent.AppLanguageChanged(previous, applied.tag))
         analytics.setUserProperty(AnalyticsUserProps.APP_LANGUAGE, applied.tag)
         _languageTag.value = applied.tag
     }

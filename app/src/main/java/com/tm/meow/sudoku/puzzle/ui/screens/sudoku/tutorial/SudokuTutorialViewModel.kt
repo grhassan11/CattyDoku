@@ -7,6 +7,7 @@ import com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsEvent
 import com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsLogger
 import com.tm.meow.sudoku.puzzle.domain.analytics.NoopAnalyticsLogger
 import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuSize
+import com.tm.meow.sudoku.puzzle.domain.sudoku.model.SudokuTier
 import com.tm.meow.sudoku.puzzle.domain.sudoku.tutorial.SudokuTutorialEngine
 import com.tm.meow.sudoku.puzzle.domain.sudoku.tutorial.SudokuTutorialPhase
 import com.tm.meow.sudoku.puzzle.domain.sudoku.tutorial.SudokuTutorialScript
@@ -25,7 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
-/** One-shot: leave the tutorial (the done flag is already saved). */
+/** One-shot: leave the tutorial (the size flag was saved when it opened). */
 sealed interface SudokuTutorialEvent {
     data object Finished : SudokuTutorialEvent
 }
@@ -33,7 +34,8 @@ sealed interface SudokuTutorialEvent {
 /**
  * Drives the scripted Sudoku tutorial of one board size (nav arg `size` = SudokuSize.name, 9x9 when missing). Everything is
  * in memory (restart = step 1): no game, save, score, streak, hint stock, ads or progress is touched. The only write is
- * that size's seen flag, set on finish, skip or back.
+ * seen flag of the board size being entered (set only when nav arg `next` = SudokuTier.name is present), set as soon as the tutorial is shown so quitting
+ * mid-way never re-shows it. Tutorial is once per board size (tiers sharing a size share the flag). A manual re-open ("?" in game, `next` empty) writes nothing.
  */
 @HiltViewModel
 class SudokuTutorialViewModel @Inject constructor(
@@ -46,6 +48,8 @@ class SudokuTutorialViewModel @Inject constructor(
         ?.let { id -> SudokuSize.entries.firstOrNull { it.name == id } }
         ?: SudokuSize.S9
     private val sizeLabel = "${size.n}x${size.n}"
+    private val entering: Boolean = savedState.get<String>(Routes.ARG_SUDOKU_TUTORIAL_NEXT)
+        ?.let { id -> SudokuTier.entries.any { it.name == id } } ?: false
 
     // Main-thread only (UI callbacks and viewModelScope run on Main).
     private var tutorial: SudokuTutorialState = SudokuTutorialEngine.initial(size)
@@ -58,6 +62,17 @@ class SudokuTutorialViewModel @Inject constructor(
 
     init {
         analytics.log(AnalyticsEvent.SudokuTutorialBegin(sizeLabel))
+        if (entering) {
+            viewModelScope.launch {
+                try {
+                    completeTutorial(size)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (ignored: Throwable) {
+                    // Flag not saved: the tutorial may show once more for this size. Never block the tutorial.
+                }
+            }
+        }
     }
 
     fun onStartLesson() = apply(SudokuTutorialEngine.start(tutorial))
@@ -72,23 +87,14 @@ class SudokuTutorialViewModel @Inject constructor(
         if (next == null) onExit() else apply(SudokuTutorialEngine.start(next))
     }
 
-    /** Finish, skip, back and system back all end here: save the flag once, then leave. */
+    /** Finish, skip, back and system back all end here: leave once. */
     fun onExit() {
         if (finishing) return
         finishing = true
         val completed = tutorial.lesson >= SudokuTutorialScript.LESSON_COUNT &&
             tutorial.phase == SudokuTutorialPhase.LESSON_COMPLETE
         analytics.log(AnalyticsEvent.SudokuTutorialEnd(completed, sizeLabel))
-        viewModelScope.launch {
-            try {
-                completeTutorial(size)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                // Flag not saved: the gate may show the tutorial once more. Never block leaving.
-            }
-            eventChannel.send(SudokuTutorialEvent.Finished)
-        }
+        viewModelScope.launch { eventChannel.send(SudokuTutorialEvent.Finished) }
     }
 
     private fun apply(next: SudokuTutorialState) {
@@ -101,7 +107,7 @@ class SudokuTutorialViewModel @Inject constructor(
     }
 }
 
-/** First-play gate for the Sudoku entry screen: should the tutorial of a board size open before its first game? */
+/** First-play gate for the Sudoku entry screen: should the tutorial open before the first game of this board size? */
 @HiltViewModel
 class SudokuTutorialGateViewModel @Inject constructor(
     private val isDone: IsSudokuTutorialDone,

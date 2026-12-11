@@ -102,22 +102,8 @@ class SudokuGameViewModel @Inject constructor(
     /** True from the winning move until the win interstitial closed / failed / was skipped / timed out. Hides the win dialog; back + buttons are ignored. */
     private var winAdHeld = false
 
-    /**
-     * True once the game-over Retry interstitial was SHOWN for this tier's failed game (at most once per failed game; the Restart
-     * dialog is not limited). Saved (process death safe); cleared on a win. A skipped / failed ad does not consume it.
-     */
-    private var retryAdShown: Boolean = savedState.get<Boolean>(KEY_RETRY_AD_SHOWN) ?: false
-
-    private fun setRetryAdShown(value: Boolean) {
-        retryAdShown = value
-        savedState[KEY_RETRY_AD_SHOWN] = value
-    }
-
     /** Lost state whose `level_end` (lose) is held back: the rewarded continue can still revive it. Logged when the loss truly ends. */
     private var pendingLoss: SudokuGameState? = null
-
-    /** Persisted all-tier Sudoku win total including this win (win-interstitial cadence); null = unknown / not a win. */
-    private var winCount: Int? = null
 
     private var clockJob: Job? = null
     private var clockOrigin = 0L
@@ -454,11 +440,12 @@ class SudokuGameViewModel @Inject constructor(
         applyHolds()
     }
 
-    /** Confirmed Restart (dialog) or game-over Retry: [restartWithAd] (ad first for non-Easy tiers), then same puzzle, fresh board, clock from zero. */
+    /** Confirmed Restart (dialog) or game-over Retry: [restartWithAd] (ad first, every tap), then same puzzle, fresh board, clock from zero. */
     fun onRestart() = restartWithAd()
 
     /**
-     * Interstitial FIRST (non-Easy tiers; fail open), only then the fresh board and the clock. The Restart dialog (clock hold)
+     * Interstitial FIRST (every tier, every tap; fail open), only then the fresh board and the clock. The route requests the
+     * tier's interstitial again once the fresh board starts (introKey changes). The Restart dialog (clock hold)
      * stays up while the ad loads / shows, so the clock cannot run before the ad is dismissed. If the player closed the
      * dialog during the short load wait, the restart is dropped (no surprise reset).
      */
@@ -469,13 +456,11 @@ class SudokuGameViewModel @Inject constructor(
         restartBusy = true
         val before = dialog
         val t = g.tier
-        // Game-over Retry: ad at most once per failed game. Restart dialog (voluntary): always eligible.
-        val isRetry = before is SudokuDialogUi.GameOver
-        val skipAd = isRetry && retryAdShown
+        // Game-over Retry and the Restart dialog: both always eligible (no per-game limit).
         viewModelScope.launch {
             try {
                 try {
-                    if (!skipAd && showInterstitial.onRestart(t) && isRetry) setRetryAdShown(true)
+                    showInterstitial.onRestart(t)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -497,7 +482,6 @@ class SudokuGameViewModel @Inject constructor(
         analytics.log(AnalyticsEvent.LevelRestart(levelContext(g), attemptStats(g))) // restart is NOT a quit
         logStart(fresh)
         completed = false
-        winCount = null
         userPaused = false
         dialog = SudokuDialogUi.None
         game = fresh
@@ -548,8 +532,6 @@ class SudokuGameViewModel @Inject constructor(
                     // best effort
                 }
             }
-            winCount = if (won) result.totalWins else null
-            if (won) setRetryAdShown(false) // next failure may show the Retry ad again
             // The win is already persisted ([CompleteSudoku] above). Win ad fires NOW (winning move), eligibility rules unchanged;
             // the win dialog stays hidden until it closes / fails / is skipped. Always released (fail open).
             val holdForAd = won && showWinAd
@@ -568,7 +550,7 @@ class SudokuGameViewModel @Inject constructor(
     private suspend fun showWinAd(tier: SudokuTier) {
         try {
             // No time cap: returns when the ad closes / fails / is not ready (SDK callbacks end it).
-            showInterstitial.onWin(tier, winCount)
+            showInterstitial.onWin(tier)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -743,6 +725,5 @@ class SudokuGameViewModel @Inject constructor(
     private companion object {
         const val TICK_MS = 1_000L
         const val SAVE_DEBOUNCE_MS = 1_000L
-        const val KEY_RETRY_AD_SHOWN = "retry_ad_shown"
     }
 }

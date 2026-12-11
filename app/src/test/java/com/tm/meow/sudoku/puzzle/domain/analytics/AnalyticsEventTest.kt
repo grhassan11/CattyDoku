@@ -50,6 +50,7 @@ class AnalyticsEventTest {
         AnalyticsEvent.BeginCheckout("cat_pack_5"),
         AnalyticsEvent.Purchase("cat_pack_5", 1.99, "USD", "GPA.1"),
         AnalyticsEvent.ScreenView("home"),
+        AnalyticsEvent.BtnClick("home", "nav_store"),
         AnalyticsEvent.PurchaseSuccess("cat_pack_5"),
         AnalyticsEvent.PurchaseFail("cat_pack_5", "network"),
         AnalyticsEvent.RestorePurchases(1),
@@ -124,6 +125,13 @@ class AnalyticsEventTest {
         assertEquals("home", AnalyticsEvent.ScreenView("home").params["screen_name"])
         assertEquals("other", AnalyticsEvent.ShopOpen("other").params["entry_point"])
         assertEquals("screen", AnalyticsEvent.SettingsOpen("screen").params["entry_point"])
+    }
+
+    @Test
+    fun btnClickIsOneFixedNameWithScreenAndButtonParams() {
+        val e = AnalyticsEvent.BtnClick("home", "nav_store")
+        assertEquals("btn_click", e.name)
+        assertEquals(mapOf<String, Any>("screen" to "home", "button" to "nav_store"), e.params)
     }
 
     @Test

@@ -19,6 +19,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.tm.meow.sudoku.puzzle.domain.ads.InterstitialSlot
+import com.tm.meow.sudoku.puzzle.domain.ads.RewardedPlacement
 import com.tm.meow.sudoku.puzzle.domain.ads.NativeAdSlotState
 import com.tm.meow.sudoku.puzzle.domain.usecase.AdPlacement
 import androidx.compose.ui.platform.LocalContext
@@ -109,9 +110,14 @@ fun GameRoute(
         }
     }
     val completeNative by adsViewModel.completeNative.collectAsStateWithLifecycle()
-    // Warm the completion-screen native while playing, so it binds instantly when the screen appears after the win ad.
-    LaunchedEffect(adLevel, surfaces.levelsCompleteNative, surfaces.levelsCompleteNativeSize) {
-        if (surfaces.levelsCompleteNative) adsViewModel.preloadCompleteNative(AdPlacement.LEVELS_COMPLETE, surfaces.levelsCompleteNativeSize)
+    // Completion-screen native (sheet): requested when the SECOND-LAST correct cat is placed (one region left to solve), never earlier.
+    // Declared after the release effect above so a resume already at that point releases first, then requests.
+    val oneCatToGo = content != null && content.outcome == null &&
+        content.regions.isNotEmpty() && content.regions.count { it.solved } == content.regions.size - 1
+    LaunchedEffect(oneCatToGo, surfaces.levelsCompleteNative, surfaces.levelsCompleteNativeSize) {
+        if (oneCatToGo && surfaces.levelsCompleteNative) {
+            adsViewModel.requestCompleteNative(AdPlacement.LEVELS_COMPLETE, surfaces.levelsCompleteNativeSize)
+        }
     }
 
     // Lose-screen Home interstitial, exactly once per lose screen, for Home tap AND system back (same pattern as the win ad):
@@ -184,15 +190,10 @@ fun GameRoute(
     LaunchedEffect(adLevel) { adsViewModel.setScreenLevel(adLevel) }
     // Keep an interstitial loaded for the win / retry boundary: on entry and whenever level / consent / SDK state changes.
     // Idempotent (no double-load); ad-free levels, consent, SDK, Remove Ads are gated in the use case.
-    LaunchedEffect(adLevel, surfaces) { adsViewModel.preloadInterstitialAd(InterstitialSlot.forLevel(adLevel)) }
+    // adLevel is 0 while the level is loading and for daily: never request a unit then (0 would resolve to the 11+ slot).
+    LaunchedEffect(adLevel, adIsDaily, surfaces) { if (adLevel >= 1 && !adIsDaily) adsViewModel.preloadInterstitialAd(InterstitialSlot.forLevel(adLevel)) }
 
-    // Keep a rewarded ad preloaded while any booster is empty (request when a booster reaches zero). Revive requests on tap, never earlier.
-    val boosters = content?.boosters
-    val anyBoosterEmpty = boosters != null && (boosters.catCharges == 0 || boosters.hintCharges == 0 || (!boosters.thirdLocked && boosters.mouseCharges == 0))
-    LaunchedEffect(surfaces.levelsBoosters, anyBoosterEmpty, rewardedBusy, boosterDialog) {
-        val want = surfaces.levelsBoosters && (anyBoosterEmpty || boosterDialog != null)
-        if (want) adsViewModel.preloadRewardedAd()
-    }
+    // Booster rewarded unit: NO early request. It is requested once, on the "Watch ad" tap (AdsViewModel.watchBoosterAd).
     // Boosters rewarded turned off underneath an open dialog (e.g. consent revoked): close it.
     LaunchedEffect(surfaces.levelsBoosters) { if (!surfaces.levelsBoosters) boosterDialog = null }
 
@@ -210,7 +211,7 @@ fun GameRoute(
     val adsUi = GameAdsUi(
         rewardedSurface = surfaces.levelsBoosters,
         reviveSurface = surfaces.levelsRevive,
-        rewardedLoad = surfaces.rewardedLoad,
+        rewardedLoad = surfaces.levelsBoostersLoad,
         rewardedBusy = rewardedBusy,
         nativeReserved = surfaces.levelsGameNativeSlot,
         nativeSlot = if (nativeVisible) gameNative else NativeAdSlotState.Hidden,
@@ -271,9 +272,9 @@ fun GameRoute(
                 // Level Complete dialog waits for its close; not eligible / offline / not ready / failed = dialog at once.
                 is GameUiEvent.LevelWon -> {
                     val daily = event.level <= 0
-                    adsViewModel.onLevelWon(isDaily = daily)
                     winDialogHeld = true
-                    adsViewModel.requestCompleteNative(AdPlacement.LEVELS_COMPLETE, surfaces.levelsCompleteNativeSize) // preloaded one binds at once; gated / off = nothing reserved on screen
+                    // Normally already requested at the second-last cat (no-op then); fallback for a resume past that point. Gated / off = nothing reserved on screen.
+                    adsViewModel.requestCompleteNative(AdPlacement.LEVELS_COMPLETE, surfaces.levelsCompleteNativeSize)
                     val started = adsViewModel.afterWin(if (daily) 0 else event.level, daily) { winDialogHeld = false }
                     if (!started) winDialogHeld = false // another ad action in flight: no win ad, show the dialog
                 }
@@ -373,10 +374,15 @@ fun GameRoute(
                 }
             }
         },
-        // Retry boundary: interstitial gated by levels_game_restarted_interstitial_ad_show (default on) + the pacing guards.
-        // Revive is a separate rewarded CTA.
+        // Retry boundary: interstitial gated by levels_game_restarted_interstitial_ad_show (default on), every tap. The level's
+        // interstitial is requested again right after the restart. Revive is a separate rewarded CTA.
         onLoseHome = loseHome,
-        onLoseRetry = { adsViewModel.beforeRetry(adLevel, adIsDaily, onDone = viewModel::onRestart) },
+        onLoseRetry = {
+            adsViewModel.beforeRetry(adLevel, adIsDaily) {
+                viewModel.onRestart()
+                if (adLevel >= 1 && !adIsDaily) adsViewModel.preloadInterstitialAd(InterstitialSlot.forLevel(adLevel))
+            }
+        },
         modifier = Modifier.fillMaxSize(),
         ads = adsUi,
         boosterDialog = boosterDialog,
@@ -389,7 +395,7 @@ fun GameRoute(
                 viewModel.onBoosterRewardGranted()
             }
         },
-        onRetryRewardedLoad = adsViewModel::preloadRewardedAd,
+        onRetryRewardedLoad = {}, // no early/retry request: the Watch tap itself loads
         // Shop opens on the matching pack section. The dialog closes so it is not waiting on return. The game timer
         // pauses with the screen (ON_PAUSE above, plus the explicit pause below) and the board state stays in the ViewModel.
         onOpenStore = { booster ->

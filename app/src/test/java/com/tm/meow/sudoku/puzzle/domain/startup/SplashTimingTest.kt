@@ -6,8 +6,8 @@ import org.junit.Test
 
 class SplashTimingTest {
 
-    private fun proceed(elapsed: Long, consent: Boolean, warm: Boolean, returning: Boolean) =
-        SplashTiming.shouldProceed(elapsed, consent, warm, returning)
+    private fun proceed(elapsed: Long, consent: Boolean, warm: Boolean, returning: Boolean, config: Boolean = true) =
+        SplashTiming.shouldProceed(elapsed, consent, config, warm, returning)
 
     @Test
     fun firstLaunchWaitsForMinimumEvenWhenEverythingIsDone() {
@@ -31,11 +31,22 @@ class SplashTimingTest {
     }
 
     @Test
-    fun adBudgetIsTwelveSecondsFromAdLoadStart() {
+    fun neverProceedsWithoutConfigAtAnyElapsedTime() {
+        assertFalse(proceed(SplashTiming.MIN_FIRST_MS, consent = true, warm = true, returning = false, config = false))
+        assertFalse(proceed(SplashTiming.MAX_MS * 10, consent = true, warm = true, returning = true, config = false))
+        assertFalse(proceed(SplashTiming.MAX_MS * 10, consent = true, warm = false, returning = false, config = false))
+        assertTrue(proceed(SplashTiming.MIN_FIRST_MS, consent = true, warm = true, returning = false, config = true))
+    }
+
+    @Test
+    fun configAndConsentBothRequired() {
+        assertFalse(proceed(SplashTiming.MAX_MS, consent = false, warm = true, returning = true, config = false))
+        assertFalse(proceed(SplashTiming.MAX_MS, consent = false, warm = true, returning = true, config = true))
+    }
+
+    @Test
+    fun adBudgetIsTheFullTwelveSeconds() {
         assertTrue(SplashTiming.MAX_MS == 12_000L)
-        assertTrue(SplashTiming.appOpenWaitMs(0L) == 12_000L)
-        assertTrue(SplashTiming.appOpenWaitMs(1_200L) == 10_800L)
-        assertTrue(SplashTiming.appOpenWaitMs(20_000L) == 0L)
     }
 
     @Test

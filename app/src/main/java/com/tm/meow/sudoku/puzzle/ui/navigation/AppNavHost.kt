@@ -19,10 +19,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.tm.meow.sudoku.puzzle.domain.analytics.AttemptMode
-import com.tm.meow.sudoku.puzzle.domain.usecase.AdPlacement
 import com.tm.meow.sudoku.puzzle.ui.ads.LevelsHomeAdsViewModel
 import com.tm.meow.sudoku.puzzle.ui.components.NavDailyViewModel
 import com.tm.meow.sudoku.puzzle.ui.components.NavTab
@@ -39,6 +41,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import com.tm.meow.sudoku.puzzle.ui.components.LocalNavBarOverlap
 import com.tm.meow.sudoku.puzzle.ui.components.LocalOverlayHost
+import com.tm.meow.sudoku.puzzle.ui.components.LocalUiScreen
 import com.tm.meow.sudoku.puzzle.ui.components.OverlayHost
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -151,9 +154,9 @@ private fun NavHostController.popIfResumed() {
     if (currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) popBackStack()
 }
 
-/** Only act while the top entry is RESUMED (ignores a second tap during a transition). */
+/** Act once the top entry is STARTED or later: a tab tap during the enter transition must not be dropped (navigate is single-top, so repeats are safe). */
 private inline fun NavHostController.ifResumed(block: () -> Unit) {
-    if (currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) block()
+    if (currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true) block()
 }
 
 /**
@@ -231,14 +234,6 @@ fun AppNavHost(
     var navBarPx by remember { mutableIntStateOf(0) }
     val homeOverlapPx = if (chromeVisible) navBarPx else 0
     val homeOverlap = with(LocalDensity.current) { homeOverlapPx.toDp() }
-    // Which game native to preload after the bar ad settles: Sudoku after the Sudoku tab, Levels after Home. Store / Settings keep the last mode.
-    var sudokuMode by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(selectedTab) {
-        if (selectedTab == NavTab.HOME) sudokuMode = false else if (selectedTab == NavTab.SUDOKU) sudokuMode = true
-    }
-    LaunchedEffect(sudokuMode) {
-        adsViewModel.setGamePlacement(if (sudokuMode) AdPlacement.SUDOKU_GAME else AdPlacement.LEVELS_GAME)
-    }
     // Chrome appears (Home reached, back from game / tutorial / About): load the ad (idempotent: keeps a fresh one) + re-read the
     // daily. Chrome disappears (game etc.): destroy the ad; a fresh one loads on return. Tab switches do NOT re-run this.
     LaunchedEffect(chromeVisible) {
@@ -278,10 +273,18 @@ fun AppNavHost(
     val overlayHost = remember { OverlayHost() }
     Box(modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-    CompositionLocalProvider(LocalNavBarOverlap provides homeOverlap, LocalOverlayHost provides overlayHost) {
+    CompositionLocalProvider(
+        LocalNavBarOverlap provides homeOverlap,
+        LocalOverlayHost provides overlayHost,
+        LocalUiScreen provides (screenNameFor(backStackEntry?.destination?.route) ?: ""), // `screen` param of btn_click
+    ) {
     NavHost(
         navController = navController,
         startDestination = Routes.SPLASH,
+        enterTransition = { fadeIn(tween(120)) },
+        exitTransition = { fadeOut(tween(120)) },
+        popEnterTransition = { fadeIn(tween(120)) },
+        popExitTransition = { fadeOut(tween(120)) },
         // Chrome visible: it owns the bottom system-bar inset, so screens above must not pad for it a second time.
         modifier = Modifier
             .weight(1f)

@@ -141,27 +141,39 @@ class SudokuTutorialUiTest {
 
     private fun vmTest(
         size: SudokuSize = SudokuSize.S9,
+        tier: SudokuTier? = SudokuTier.MASTER,
         flags: FakeAppFlagsRepository = FakeAppFlagsRepository(),
         block: suspend (FakeAppFlagsRepository, SudokuTutorialViewModel) -> Unit,
     ) = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
-            val handle = SavedStateHandle(mapOf(Routes.ARG_SUDOKU_TUTORIAL_SIZE to size.name))
-            block(flags, SudokuTutorialViewModel(handle, CompleteSudokuTutorial(flags)))
+            val args = mutableMapOf<String, Any?>(Routes.ARG_SUDOKU_TUTORIAL_SIZE to size.name)
+            if (tier != null) args[Routes.ARG_SUDOKU_TUTORIAL_NEXT] = tier.name
+            block(flags, SudokuTutorialViewModel(SavedStateHandle(args), CompleteSudokuTutorial(flags)))
         } finally {
             Dispatchers.resetMain()
         }
     }
 
     @Test
-    fun exitSavesOnlyThatSizesFlagAndEmitsFinishedOnce() = vmTest(SudokuSize.S6) { flags, vm ->
+    fun openingMarksOnlyThatSizeAndExitEmitsFinishedOnce() = vmTest(SudokuSize.S8, SudokuTier.HARD) { flags, vm ->
+        assertEquals(AppFlags(sudokuTutorialSeen = setOf(SudokuSize.S8)), flags.flags.first())
         vm.events.test {
             vm.onExit()
             vm.onExit()
             assertEquals(SudokuTutorialEvent.Finished, awaitItem())
             expectNoEvents()
         }
-        assertEquals(AppFlags(sudokuTutorialSeen = setOf(SudokuSize.S6)), flags.flags.first())
+        assertEquals(AppFlags(sudokuTutorialSeen = setOf(SudokuSize.S8)), flags.flags.first())
+    }
+
+    @Test
+    fun manualReopenWritesNothing() = vmTest(SudokuSize.S9, null) { flags, vm ->
+        vm.events.test {
+            vm.onExit()
+            assertEquals(SudokuTutorialEvent.Finished, awaitItem())
+        }
+        assertEquals(AppFlags(), flags.flags.first())
     }
 
     @Test
@@ -182,18 +194,18 @@ class SudokuTutorialUiTest {
     }
 
     @Test
-    fun playingTheTutorialWritesNothingUntilExit() = vmTest(SudokuSize.S8) { flags, vm ->
+    fun playingTheTutorialWritesNothingBeyondTheOpenFlag() = vmTest(SudokuSize.S8) { flags, vm ->
         vm.onStartLesson()
         var step = SudokuTutorialScript.lesson(SudokuSize.S8, 1).steps.first()
         vm.onCellTap(step.cell)
         vm.onDigit(step.digit)
         assertEquals(1, vm.state.value.solved)
-        assertEquals(AppFlags(), flags.flags.first())
+        val opened = flags.flags.first()
         step = SudokuTutorialScript.lesson(SudokuSize.S8, 1).steps[1]
         vm.onCellTap(step.cell)
         vm.onDigit(step.digit)
         assertEquals(2, vm.state.value.solved)
-        assertEquals(AppFlags(), flags.flags.first())
+        assertEquals(opened, flags.flags.first())
     }
 
     @Test
@@ -206,24 +218,28 @@ class SudokuTutorialUiTest {
     }
 
     @Test
-    fun gateShowsPerSizeUntilThatSizesFlagIsSet() = vmTest { flags, _ ->
+    fun gateShowsPerSizeUntilThatSizesFlagIsSet() = vmTest(tier = null) { flags, _ ->
         val gate = SudokuTutorialGateViewModel(IsSudokuTutorialDone(flags))
         for (size in sizes) assertTrue("$size", gate.shouldShow(size))
-        CompleteSudokuTutorial(flags).invoke(SudokuSize.S6)
-        assertFalse(gate.shouldShow(SudokuSize.S6))
+        CompleteSudokuTutorial(flags).invoke(SudokuSize.S8)
+        assertFalse(gate.shouldShow(SudokuSize.S8))
         assertTrue(gate.shouldShow(SudokuSize.S4))
-        assertTrue(gate.shouldShow(SudokuSize.S8))
+        assertTrue(gate.shouldShow(SudokuSize.S6))
         assertTrue(gate.shouldShow(SudokuSize.S9))
-        CompleteSudokuTutorial(flags).invoke(SudokuSize.S6) // idempotent
-        assertEquals(setOf(SudokuSize.S6), flags.flags.first().sudokuTutorialSeen)
+        CompleteSudokuTutorial(flags).invoke(SudokuSize.S8) // idempotent
+        assertEquals(setOf(SudokuSize.S8), flags.flags.first().sudokuTutorialSeen)
     }
 
     @Test
-    fun sudokuFlagsAreSeparateFromTheQueensTutorialFlag() = vmTest { flags, vm ->
-        vm.events.test {
-            vm.onExit()
-            awaitItem()
-        }
+    fun secondTierOfSameSizeDoesNotShowAgainButOtherSizeDoes() = vmTest(SudokuSize.S8, SudokuTier.HARD) { flags, _ ->
+        val gate = SudokuTutorialGateViewModel(IsSudokuTutorialDone(flags))
+        assertFalse(gate.shouldShow(SudokuTier.HARD.size))
+        assertFalse(gate.shouldShow(SudokuTier.EXPERT.size)) // shares 8x8 with HARD
+        assertTrue(gate.shouldShow(SudokuTier.MASTER.size))
+    }
+
+    @Test
+    fun sudokuFlagsAreSeparateFromTheQueensTutorialFlag() = vmTest { flags, _ ->
         val f = flags.flags.first()
         assertTrue(SudokuSize.S9 in f.sudokuTutorialSeen)
         assertFalse(f.tutorialDone)

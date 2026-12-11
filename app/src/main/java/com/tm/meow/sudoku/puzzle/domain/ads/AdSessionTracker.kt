@@ -15,13 +15,6 @@ class AdSessionTracker(private val time: TimeProvider) {
     @Volatile var lastAdShownMs: Long? = null
         private set
 
-    @Volatile var winsSinceLastAd: Int = 0
-        private set
-
-    /** Sudoku wins since the last shown interstitial (own cadence; Levels keeps [winsSinceLastAd]). */
-    @Volatile var sudokuWinsSinceLastAd: Int = 0
-        private set
-
     private val fullScreenAdShowingFlow = MutableStateFlow(false)
 
     /** Observable mirror of [fullScreenAdShowing]; the audio controller silences music + SFX while true. */
@@ -101,33 +94,19 @@ class AdSessionTracker(private val time: TimeProvider) {
         return at != NONE
     }
 
-    /**
-     * App-open shown: starts the shared full-screen cool-down ([lastAdShownMs], read by the splash) but does
-     * NOT reset [winsSinceLastAd].
-     */
+    /** App-open shown: stamps [lastAdShownMs] (read by the splash "already shown this splash" guard). */
     fun recordAppOpenShown() {
         lastAdShownMs = time.monotonicMillis()
     }
 
-    /**
-     * Rewarded ad shown (user opted in): starts the shared full-screen cool-down ([lastAdShownMs], read by the splash) but does NOT reset [winsSinceLastAd].
-     */
+    /** Rewarded ad shown (user opted in): stamps [lastAdShownMs] (splash "already shown" guard). */
     fun recordRewardedShown() {
         lastAdShownMs = time.monotonicMillis()
     }
 
-    fun recordWin() {
-        winsSinceLastAd += 1
-    }
-
-    fun recordSudokuWin() {
-        sudokuWinsSinceLastAd += 1
-    }
-
+    /** Interstitial shown: stamps [lastAdShownMs] (splash "already shown" guard). */
     fun recordShown() {
         lastAdShownMs = time.monotonicMillis()
-        winsSinceLastAd = 0
-        sudokuWinsSinceLastAd = 0
     }
 
     fun now(): Long = time.monotonicMillis()

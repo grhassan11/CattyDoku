@@ -65,6 +65,7 @@ import com.tm.meow.sudoku.puzzle.domain.tutorial.TutorialTextKey
 import com.tm.meow.sudoku.puzzle.ui.components.Confetti
 import com.tm.meow.sudoku.puzzle.ui.components.HintBulb
 import com.tm.meow.sudoku.puzzle.ui.components.PillButton
+import com.tm.meow.sudoku.puzzle.ui.components.rememberLoggedClick
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 import kotlin.math.max
@@ -319,7 +320,7 @@ private fun BottomBlock(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         state.bottom?.let { BottomCard(stringResource(it.res())) }
-        if (state.hintPill) HintPill(onHintPill)
+        if (state.hintPill) HintPill(rememberLoggedClick(onHintPill, "hint_pill"))
         if (state.showContinue) {
             PillButton(
                 text = stringResource(if (state.continueIsFinal) R.string.tutorial_start_game else R.string.tutorial_got_it),
@@ -327,7 +328,7 @@ private fun BottomBlock(
                 modifier = Modifier.width(CTA_WIDTH_DP.dp),
             )
             if (state.continueIsFinal) {
-                TextLink(stringResource(R.string.tutorial_replay), GameColors.Body.copy(alpha = 0.85f), onReplay)
+                TextLink(stringResource(R.string.tutorial_replay), GameColors.Body.copy(alpha = 0.85f), rememberLoggedClick(onReplay, "replay"))
             }
         }
         if (state.showSkip) TextLink(

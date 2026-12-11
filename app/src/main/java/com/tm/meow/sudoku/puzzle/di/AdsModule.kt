@@ -1,5 +1,6 @@
 package com.tm.meow.sudoku.puzzle.di
 
+import com.tm.meow.sudoku.puzzle.domain.crash.CrashReporter
 import android.util.Log
 import com.tm.meow.sudoku.puzzle.BuildConfig
 import com.tm.meow.sudoku.puzzle.domain.ads.AdLogger
@@ -46,16 +47,9 @@ import com.tm.meow.sudoku.puzzle.domain.usecase.PreloadAppOpenAd
 import com.tm.meow.sudoku.puzzle.domain.usecase.ShowAppOpenIfAllowed
 import com.tm.meow.sudoku.puzzle.domain.usecase.ShowAppOpenOnSplash
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveConsentState
-import com.tm.meow.sudoku.puzzle.domain.usecase.RecordLevelWon
 import com.tm.meow.sudoku.puzzle.domain.usecase.RefreshRemoteConfig
 import com.tm.meow.sudoku.puzzle.domain.usecase.ShowInterstitialIfAllowed
 import com.tm.meow.sudoku.puzzle.domain.usecase.ShowPrivacyOptions
-import com.tm.meow.sudoku.puzzle.domain.ads.GameNativeAdCache
-import com.tm.meow.sudoku.puzzle.domain.usecase.PreloadGameNativeAd
-import com.tm.meow.sudoku.puzzle.domain.usecase.TakeGameNativeAd
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -123,14 +117,13 @@ object AdsModule {
         ads: AdsRepository,
         tracker: AdSessionTracker,
         refreshRemoteConfig: RefreshRemoteConfig,
-        preloadInterstitial: PreloadInterstitialAd,
         preloadAppOpen: PreloadAppOpenAd,
         connectivity: ConnectivityObserver,
         logger: AdLogger,
     ): RecoverAfterReconnect = RecoverAfterReconnect(
         consent, ads, tracker, refreshRemoteConfig,
         preloadAds = {
-            preloadInterstitial() // policy switches / consent / Remove Ads gated inside
+            // Interstitial NOT re-kicked here: only a gameplay screen entry / restart requests one (the game VM re-asks on reconnect itself).
             preloadAppOpen()
         },
         connectivity = connectivity,
@@ -146,9 +139,6 @@ object AdsModule {
     @Provides
     fun provideShowPrivacyOptions(consent: ConsentRepository, ads: AdsRepository): ShowPrivacyOptions =
         ShowPrivacyOptions(consent, ads)
-
-    @Provides
-    fun provideRecordLevelWon(tracker: AdSessionTracker): RecordLevelWon = RecordLevelWon(tracker)
 
     /** Debug-only decision trace (tag "MeowAds"); release stays silent. */
     @Provides @Singleton
@@ -191,30 +181,15 @@ object AdsModule {
         connectivity: ConnectivityObserver,
     ): LoadNativeAd = LoadNativeAd(consent, repository, config, adsRemoved, connectivity)
 
-    /** One preloaded game-screen native per mode, process-wide (survives navigation); destroyed on Remove Ads. */
-    @Provides @Singleton
-    fun provideGameNativeAdCache(
-        adsRemoved: AdsRemovedRepository,
-        @MainDispatcher main: CoroutineDispatcher,
-    ): GameNativeAdCache = GameNativeAdCache(CoroutineScope(SupervisorJob() + main), adsRemoved)
-
-    @Provides
-    fun providePreloadGameNativeAd(
-        loadNative: LoadNativeAd,
-        cache: GameNativeAdCache,
-        flags: AppFlagsRepository,
-    ): PreloadGameNativeAd = PreloadGameNativeAd(loadNative, cache, flags)
-
-    @Provides
-    fun provideTakeGameNativeAd(loadNative: LoadNativeAd, cache: GameNativeAdCache): TakeGameNativeAd =
-        TakeGameNativeAd(loadNative, cache)
-
     @Provides
     fun provideObserveOnline(connectivity: ConnectivityObserver): ObserveOnline = ObserveOnline(connectivity)
 
     @Provides
-    fun provideMarkStartFlowComplete(tracker: AdSessionTracker, flags: AppFlagsRepository): MarkStartFlowComplete =
-        MarkStartFlowComplete(tracker, flags)
+    fun provideMarkStartFlowComplete(
+        tracker: AdSessionTracker,
+        flags: AppFlagsRepository,
+        preloadAppOpen: PreloadAppOpenAd,
+    ): MarkStartFlowComplete = MarkStartFlowComplete(tracker, flags, preloadAppOpen)
 
     @Provides
     fun provideExternalLaunchMarker(tracker: AdSessionTracker): ExternalLaunchMarker =
@@ -286,7 +261,8 @@ object AdsModule {
         repository: RewardedAdRepository,
         config: AdPolicySource,
         connectivity: ConnectivityObserver,
-    ): PreloadRewardedAd = PreloadRewardedAd(consent, sdk, repository, config, connectivity)
+        crash: CrashReporter,
+    ): PreloadRewardedAd = PreloadRewardedAd(consent, sdk, repository, config, connectivity, crash)
 
     @Provides
     fun provideShowRewardedAd(

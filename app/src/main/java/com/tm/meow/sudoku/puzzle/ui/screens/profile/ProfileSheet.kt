@@ -54,6 +54,10 @@ import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.domain.model.PlayerProfile
 import com.tm.meow.sudoku.puzzle.domain.model.ProfileRules
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
+import com.tm.meow.sudoku.puzzle.ui.components.TrackOverlay
+import com.tm.meow.sudoku.puzzle.ui.components.UiScreenScope
+import com.tm.meow.sudoku.puzzle.ui.components.rememberLoggedClick
 import com.tm.meow.sudoku.puzzle.ui.components.rememberTapClick
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
@@ -80,6 +84,7 @@ fun ProfileSheet(
         sheetState = sheetState,
         containerColor = GameColors.ScreenBackground,
     ) {
+        UiScreenScope(OverlayNames.PROFILE_SHEET) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -118,7 +123,7 @@ fun ProfileSheet(
                         .size(48.dp)
                         .clip(CircleShape)
                         .semantics { contentDescription = editDescription }
-                        .clickable(role = Role.Button, onClick = rememberTapClick(onEditName)),
+                        .clickable(role = Role.Button, onClick = rememberTapClick(onEditName, "edit_name")),
                     contentAlignment = Alignment.Center,
                 ) {
                     IconImage(R.drawable.ic_edit, size = 22.dp, tint = GameColors.Body)
@@ -151,10 +156,11 @@ fun ProfileSheet(
                             .aspectRatio(1f)
                             .clip(CircleShape)
                             .semantics { contentDescription = description }
-                            .clickable(role = Role.Button, onClick = rememberTapClick { onSelectAvatar(id) }),
+                            .clickable(role = Role.Button, onClick = rememberTapClick({ onSelectAvatar(id) }, "avatar_option")),
                     )
                 }
             }
+        }
         }
     }
 }
@@ -171,6 +177,9 @@ fun EditNameDialog(
 ) {
     var draft by rememberSaveable { mutableStateOf(currentName) }
     val canSave = draft.isNotBlank()
+    TrackOverlay(OverlayNames.EDIT_NAME_DIALOG)
+    val saveClick = rememberLoggedClick({ onSave(draft) }, "save", OverlayNames.EDIT_NAME_DIALOG)
+    val cancelClick = rememberLoggedClick(onDismiss, "cancel", OverlayNames.EDIT_NAME_DIALOG)
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = GameColors.ScreenBackground,
@@ -202,12 +211,12 @@ fun EditNameDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onSave(draft) }, enabled = canSave) {
+            TextButton(onClick = saveClick, enabled = canSave) {
                 Text(stringResource(R.string.profile_save), fontFamily = FredokaFamily, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = cancelClick) {
                 Text(stringResource(R.string.profile_cancel), fontFamily = FredokaFamily, fontWeight = FontWeight.Bold)
             }
         },

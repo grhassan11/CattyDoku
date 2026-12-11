@@ -47,7 +47,7 @@ import com.tm.meow.sudoku.puzzle.data.local.entity.SudokuSavedGameEntity
         SudokuProgressEntity::class,
         SudokuSavedGameEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class MeowdokuDatabase : RoomDatabase() {
@@ -134,7 +134,18 @@ abstract class MeowdokuDatabase : RoomDatabase() {
             }
         }
 
-        /** Append MIGRATION_5_6 etc. here, in order. */
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        /**
+         * v5 -> v6 (streak combo score): `saved_game.comboBonus` INTEGER NOT NULL DEFAULT 0. Existing rows keep all data
+         * (bonus 0). Must match SavedGameEntity.comboBonus (@ColumnInfo defaultValue = "0").
+         */
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `saved_game` ADD COLUMN `comboBonus` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /** Append MIGRATION_6_7 etc. here, in order. */
+        val ALL_MIGRATIONS: Array<Migration> =
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
     }
 }

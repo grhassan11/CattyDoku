@@ -23,8 +23,12 @@ object GameColors {
     val RuleCellFill = Color(0xFFDFD9EE)
     /** Diagram highlighted region (REGION card 2x2 block): light pastel green, same lightness class as RuleCellFill. */
     val RuleCellGreen = Color(0xFFC5EBBC)
-    /** Diagram X glyph: quiet dusty mauve-grey, recedes behind the cat. */
-    val RuleCross = Color(0xFF9C8F9A)
+    /** Diagram X glyph: white, on a [RuleCellPurple] / [RuleCellGreenDeep] block. */
+    val RuleCross = Color(0xFFFFFFFF)
+    /** Diagram X block on the green region (REGION card): saturated green so the white cross reads. */
+    val RuleCellGreenDeep = Color(0xFF4FAE57)
+    /** Diagram X block on the line/touch cards: mid purple, white cross reads. */
+    val RuleCellPurple = Color(0xFF8A6CD0)
     val FishOff =Color(0xFFD9CEC8)
     val Disabled = Color(0xFFE6DCD5)
 

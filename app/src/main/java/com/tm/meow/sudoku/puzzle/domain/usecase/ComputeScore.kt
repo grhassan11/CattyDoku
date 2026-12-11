@@ -19,6 +19,7 @@ class ComputeScore(private val calculator: ScoreCalculator) {
                 hintsUsed = state.hintsUsed,
                 elapsedSeconds = elapsedSeconds,
                 won = won,
+                comboBonus = state.comboBonus,
             ),
         )
         return GameResult(

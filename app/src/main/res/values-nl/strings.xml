@@ -439,9 +439,8 @@
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">Spelen</string>
     <string name="level_sheet_play_now">Nu spelen</string>
-    <string name="level_sheet_replay">Opnieuw spelen</string>
+    <string name="level_sheet_play_again">Opnieuw spelen</string>
     <string name="level_sheet_resume">Hervatten</string>
-    <string name="level_sheet_restart">Opnieuw starten</string>
     <string name="exit_sheet_message">Weet je zeker dat je wilt afsluiten?</string>
     <string name="exit_sheet_cancel">Annuleren</string>
     <string name="exit_remove_ads">Advertenties verwijderen</string>
@@ -560,6 +559,14 @@
     <string name="praise_meowvelous">Mauw-erlijk!</string>
     <string name="praise_clawsome">Klauw-some!</string>
     <string name="praise_clear">Klaar!</string>
+    <string name="praise_perfect">Perfect!</string>
+    <string name="praise_excellent">Uitstekend!</string>
+    <string name="praise_fabulous">Fantastisch!</string>
+    <string name="praise_swift">Snel!</string>
+    <string name="praise_awesome">Geweldig!</string>
+    <string name="praise_unstoppable">Niet te stoppen!</string>
+    <string name="praise_well_done">Goed gedaan!</string>
+    <string name="praise_wow">Wauw!</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">Combo x%1$d</string>
     <string name="home_nav_home">Home</string>

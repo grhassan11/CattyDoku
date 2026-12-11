@@ -2,8 +2,12 @@ package com.tm.meow.sudoku.puzzle.ui.screens.game
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.Dp
 import com.tm.meow.sudoku.puzzle.domain.model.WorldRules
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
@@ -26,7 +30,16 @@ class GameSurfaceColors(
     /** False = default look (daily, tutorial): the screen keeps the system status bar icons. */
     val themed: Boolean,
 ) {
+    /** Drop-shadow colour for every gameplay card / button: this screen's background darkened (never plain black / grey). */
+    val shadowColor: Color = lerp(background, Color.Black, SHADOW_DARKEN)
+
     companion object {
+        /**
+         * How far the background is pulled toward black for [shadowColor]. The platform multiplies the colour by its own low shadow alpha
+         * (~4-19 %), so a mild darkening would be invisible; raise / lower here to tune every gameplay shadow at once.
+         */
+        const val SHADOW_DARKEN = 0.45f
+
         val Default = GameSurfaceColors(
             background = GameColors.ScreenBackground,
             boardCard = GameColors.Card,
@@ -95,6 +108,10 @@ private val LegacyWorlds = listOf(
     LegacyWorld(Color(0xFFFFF1CF), Color(0xFF4A2B12), Color(0xFFB5733A), Color(0xFF7C4A22)), // Golden Library
     LegacyWorld(Color(0xFF1F2547), Color(0xFF10143A), Color(0xFF3B4BB5), Color(0xFF1B2358), dark = true), // Midnight Roof
 )
+
+/** Same geometry as [shadow], but tinted with [color] (use [GameSurfaceColors.shadowColor]) for both ambient and spot shadow. */
+internal fun Modifier.tintedShadow(elevation: Dp, shape: Shape, color: Color, clip: Boolean = false): Modifier =
+    shadow(elevation, shape, clip, ambientColor = color, spotColor = color)
 
 /** Provided by GameScreen; BoardView falls back to Default (tutorial). */
 val LocalGameSurface = compositionLocalOf { GameSurfaceColors.Default }

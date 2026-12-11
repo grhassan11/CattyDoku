@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
 import com.tm.meow.sudoku.puzzle.ui.components.DialogScrim
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
+import com.tm.meow.sudoku.puzzle.ui.components.UiScreenScope
+import com.tm.meow.sudoku.puzzle.ui.components.rememberLoggedClick
 import com.tm.meow.sudoku.puzzle.ui.screens.settings.SoundAndGameplayGroups
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
@@ -48,8 +51,10 @@ internal fun GameSettingsDialog(
     val title = stringResource(R.string.settings_title)
     val closeDescription = stringResource(R.string.reward_dialog_close)
     BackHandler(onBack = onDismiss)
+    val scrimClick = rememberLoggedClick(onDismiss, "scrim_dismiss", OverlayNames.GAME_SETTINGS_DIALOG)
 
-    DialogScrim(Modifier.semantics { paneTitle = title }, onClick = onDismiss) {
+    UiScreenScope(OverlayNames.GAME_SETTINGS_DIALOG) {
+    DialogScrim(Modifier.semantics { paneTitle = title }, onClick = scrimClick) {
         val absorb = remember { MutableInteractionSource() }
         Column(
             Modifier
@@ -75,7 +80,7 @@ internal fun GameSettingsDialog(
                         .align(Alignment.CenterEnd)
                         .size(48.dp)
                         .semantics { contentDescription = closeDescription }
-                        .clickable(onClick = onDismiss),
+                        .clickable(onClick = rememberLoggedClick(onDismiss, "close")),
                     contentAlignment = Alignment.Center,
                 ) {
                     IconImage(R.drawable.ic_close, size = 20.dp, tint = GameColors.Body)
@@ -91,5 +96,6 @@ internal fun GameSettingsDialog(
                 Spacer(Modifier.height(4.dp))
             }
         }
+    }
     }
 }

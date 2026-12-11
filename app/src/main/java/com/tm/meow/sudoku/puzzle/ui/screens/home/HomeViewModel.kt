@@ -17,7 +17,6 @@ import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveShopCatalog
 import com.tm.meow.sudoku.puzzle.domain.model.WorldRules
 import com.tm.meow.sudoku.puzzle.domain.model.DailyStatus
 import com.tm.meow.sudoku.puzzle.domain.model.Settings
-import com.tm.meow.sudoku.puzzle.domain.usecase.DiscardSavedGame
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveDailyStatus
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveLevelDetail
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveLevelResumable
@@ -63,7 +62,6 @@ class HomeViewModel @Inject constructor(
     private val observeWorldMap: ObserveWorldMap,
     private val observeLevelDetail: ObserveLevelDetail,
     private val observeLevelResumable: ObserveLevelResumable,
-    private val discardSavedGame: DiscardSavedGame,
     observeSettings: ObserveSettings,
     private val updateSettings: UpdateSettings,
     observeAdsRemoved: ObserveAdsRemoved,
@@ -187,7 +185,13 @@ class HomeViewModel @Inject constructor(
     fun onNodeSelected(level: Int) {
         val lvl = level.coerceAtLeast(1)
         analytics.log(AnalyticsEvent.LevelSelect(lvl, WorldRules.worldNumber(lvl)))
+        analytics.log(AnalyticsEvent.LevelIslandTapped(lvl))
         selectedLevel.value = lvl
+    }
+
+    /** Level sheet CTA (PLAY NOW / PLAY AGAIN / RESUME) tapped. */
+    fun onLevelSheetPlay(level: Int) {
+        analytics.log(AnalyticsEvent.LevelBottomsheetBtnTapped(level))
     }
 
     /** Mode tab tapped on Home ("sudoku" is the only target from here). */
@@ -197,20 +201,6 @@ class HomeViewModel @Inject constructor(
 
     fun onSheetDismissed() {
         selectedLevel.value = null
-    }
-
-    /** Sheet "Restart": drop the saved game, then [onReady] (navigate; the game loads the level fresh). Best effort on failure. */
-    fun onRestartLevel(level: Int, onReady: () -> Unit) {
-        viewModelScope.launch {
-            try {
-                discardSavedGame(level)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                // a stale save would just resume; still navigate
-            }
-            onReady()
-        }
     }
 
     fun onSettingChanged(toggle: SettingToggle, enabled: Boolean) {

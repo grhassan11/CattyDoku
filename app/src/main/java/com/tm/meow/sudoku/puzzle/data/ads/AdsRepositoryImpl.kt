@@ -3,15 +3,13 @@ package com.tm.meow.sudoku.puzzle.data.ads
 import android.content.Context
 import android.util.Log
 import com.google.android.libraries.ads.mobile.sdk.MobileAds
+import com.google.android.libraries.ads.mobile.sdk.common.AdLoadCallback
 import com.google.android.libraries.ads.mobile.sdk.common.AdRequest
 import com.google.android.libraries.ads.mobile.sdk.common.FullScreenContentError
 import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
-import com.google.android.libraries.ads.mobile.sdk.common.PreloadCallback
-import com.google.android.libraries.ads.mobile.sdk.common.PreloadConfiguration
-import com.google.android.libraries.ads.mobile.sdk.common.ResponseInfo
 import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
+import com.google.android.libraries.ads.mobile.sdk.interstitial.InterstitialAd
 import com.google.android.libraries.ads.mobile.sdk.interstitial.InterstitialAdEventCallback
-import com.google.android.libraries.ads.mobile.sdk.interstitial.InterstitialAdPreloader
 import com.tm.meow.sudoku.puzzle.BuildConfig
 import com.tm.meow.sudoku.puzzle.domain.ads.AdPolicySource
 import com.tm.meow.sudoku.puzzle.domain.network.ConnectivityObserver
@@ -52,7 +50,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
 /**
- * GMA Next-Gen SDK wrapper (com.google.android.libraries.ads.mobile.sdk). Interstitial (preload API) + SDK init state ([AdsSdkStatus]) shared with native / app-open.
+ * GMA Next-Gen SDK wrapper (com.google.android.libraries.ads.mobile.sdk). Interstitial (single InterstitialAd.load per trigger) + SDK init state ([AdsSdkStatus]) shared with native / app-open.
  * IDs come from BuildConfig (all build types currently use Google TEST ids; a placeholder id, if one is ever set, keeps the SDK uninitialised = ads off).
  * Child-directed / under-age: app is general audience, RequestConfiguration left at SDK defaults (decision, not an omission).
  */
@@ -81,13 +79,22 @@ class AdsRepositoryImpl @Inject constructor(
 
     override val isSdkInitialized: Boolean get() = _initialized.value
 
-    /** Preload state of ONE interstitial unit. Slots sharing a unit share it (the SDK preloader is keyed by unit id). */
+    /**
+     * Load state of ONE interstitial unit (slots sharing a unit share it). Deterministic single-load design: no SDK preloader
+     * (it auto-refills / auto-retries, which cannot be proven to be one request), exactly one [InterstitialAd.load] per trigger.
+     */
     private class UnitState(val unitId: String) {
         val loadState = MutableStateFlow(AdLoadState.IDLE)
         @Volatile var lastPreloadFailed = false
 
-        /** True while this unit's preloader is running (main thread only). */
-        var preloading = false
+        /** Loaded, not yet shown ad (main thread only). */
+        var ad: InterstitialAd? = null
+
+        /** True while one load request is in flight (main thread only). */
+        var inFlight = false
+
+        /** Bumped on stop / consume: a late callback of an older request is dropped (and its ad destroyed). */
+        var generation = 0
         var lastRequestMs = 0L
     }
 
@@ -150,31 +157,34 @@ class AdsRepositoryImpl @Inject constructor(
         }
     }
 
-    /** Stops every interstitial preloader (Remove Ads bought / consent withdrawn). */
+    /** Drops every unit's loaded ad / in-flight load (Remove Ads bought / consent withdrawn). */
     private fun stopAllPreloads() = units.values.forEach { stopPreload(it) }
 
     private fun stopPreload(st: UnitState) {
         st.lastPreloadFailed = false
         st.loadState.value = AdLoadState.IDLE
-        if (!st.preloading) return
-        st.preloading = false
-        try {
-            InterstitialAdPreloader.destroy(st.unitId)
-        } catch (t: Throwable) {
-            Log.w(TAG, "interstitial preloader destroy failed", t)
+        st.generation++
+        st.inFlight = false
+        val held = st.ad
+        st.ad = null
+        if (held != null) {
+            try {
+                held.destroy()
+            } catch (t: Throwable) {
+                Log.w(TAG, "interstitial destroy failed", t)
+            }
         }
     }
 
-    /** Only the focused slot stays loaded: stop every other unit's preloader (no wasted requests), except one on screen. */
+    /** Only the focused slot stays loaded: drop every other unit's ad / load (no wasted requests), except one on screen. */
     private fun stopOthers(keep: UnitState) {
         units.values.forEach { if (it !== keep && it.unitId != showingUnitId) stopPreload(it) }
     }
 
     /**
-     * Idempotent readiness kick for [slot] (main thread); null = last requested slot. Never double-loads: no-op while a load is
-     * in flight or a fresh ad is cached. Starts the slot's preloader when idle and restarts it on the next trigger after a failed
-     * load (online only), stopping other slots' preloaders. No backoff, no throttle, no age expiry: every call site is a screen /
-     * boundary trigger.
+     * Idempotent load kick for [slot] (main thread); null = last requested slot. Exactly one network request per call that passes
+     * the gates: no-op while a load is in flight or an ad is held. A failed unit loads again on the next trigger (online only).
+     * No auto-refill after show, no SDK retry, no backoff: every call site is a screen / boundary trigger.
      */
     override fun preloadInterstitial(slot: InterstitialSlot?) {
         try {
@@ -185,20 +195,13 @@ class AdsRepositoryImpl @Inject constructor(
             val st = stateOf(target)
             if (st.unitId.contains(PLACEHOLDER_MARK)) return
             stopOthers(st)
-            if (!st.preloading) {
-                dbg("interstitial load requested (idle, start) slot=$target")
-                startPreload(st)
-                return
+            when {
+                st.ad != null || st.inFlight ->
+                    dbg("interstitial load skipped: already loading / cached (slot=$target inFlight=${st.inFlight} held=${st.ad != null})")
+                st.lastPreloadFailed && !connectivity.isOnline.value ->
+                    dbg("interstitial load skipped: previous load failed and offline (slot=$target)")
+                else -> loadOne(st, target)
             }
-            if (InterstitialAdPreloader.isAdAvailable(st.unitId)) return
-            // Last load failed: the next trigger starts a fresh one (offline: wait for a trigger once back online).
-            if (st.lastPreloadFailed && connectivity.isOnline.value) {
-                dbg("interstitial load requested (previous load failed, new trigger) slot=$target")
-                stopPreload(st)
-                startPreload(st)
-                return
-            }
-            dbg("interstitial load skipped: already loading / cached (slot=$target failed=${st.lastPreloadFailed})")
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
@@ -206,46 +209,55 @@ class AdsRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun startPreload(st: UnitState) {
-        if (st.preloading) return
+    /** THE single point where an interstitial network request is made (main thread). */
+    private fun loadOne(st: UnitState, slot: InterstitialSlot) {
         // All per-surface interstitial switches off: never request an interstitial.
         if (!policy.current().anyInterstitialShow) return
         if (!consent.state.value.canRequestAds) return
-        st.preloading = true
+        val gen = ++st.generation
+        st.inFlight = true
         st.lastPreloadFailed = false
         st.loadState.value = AdLoadState.LOADING
         st.lastRequestMs = tracker.now()
         funnel.requested(AdFormat.INTERSTITIAL)
-        val request = AdRequest.Builder(st.unitId).build()
-        val config = PreloadConfiguration(request)
+        dbg("NETWORK REQUEST interstitial slot=$slot unit=${st.unitId}")
         try {
-            InterstitialAdPreloader.start(
-                st.unitId,
-                config,
-                object : PreloadCallback {
-                    override fun onAdPreloaded(preloadId: String, responseInfo: ResponseInfo) {
+            InterstitialAd.load(
+                AdRequest.Builder(st.unitId).build(),
+                object : AdLoadCallback<InterstitialAd> {
+                    // SDK callbacks arrive on a background thread: hop to main before touching state.
+                    override fun onAdLoaded(ad: InterstitialAd) {
                         scope.launch {
+                            if (st.generation != gen) { // stopped / superseded meanwhile
+                                runCatching { ad.destroy() }
+                                return@launch
+                            }
+                            st.inFlight = false
+                            st.ad = ad
                             st.lastPreloadFailed = false
                             st.loadState.value = AdLoadState.READY
                             funnel.loaded(AdFormat.INTERSTITIAL, tracker.now() - st.lastRequestMs)
-                            dbg("interstitial loaded ${st.unitId}")
+                            dbg("interstitial loaded slot=$slot unit=${st.unitId}")
                         }
                     }
 
-                    override fun onAdFailedToPreload(preloadId: String, adError: LoadAdError) {
-                        st.lastPreloadFailed = true
-                        st.loadState.value = AdLoadState.FAILED
-                        funnel.failed(AdFormat.INTERSTITIAL, adError.code.toString(), tracker.now() - st.lastRequestMs)
-                        dbg("interstitial load failed ${st.unitId}: $adError")
+                    override fun onAdFailedToLoad(adError: LoadAdError) {
+                        scope.launch {
+                            if (st.generation != gen) return@launch
+                            st.inFlight = false
+                            st.lastPreloadFailed = true
+                            st.loadState.value = AdLoadState.FAILED
+                            funnel.failed(AdFormat.INTERSTITIAL, adError.code.toString(), tracker.now() - st.lastRequestMs)
+                            dbg("interstitial load failed slot=$slot unit=${st.unitId}: $adError")
+                        }
                     }
-
-                    override fun onAdsExhausted(preloadId: String) = Unit
                 },
             )
         } catch (t: Throwable) {
-            st.preloading = false
+            st.generation++
+            st.inFlight = false
             st.loadState.value = AdLoadState.IDLE
-            dbg("interstitial preloader start threw: $t")
+            dbg("interstitial load threw: $t")
         }
     }
 
@@ -257,25 +269,20 @@ class AdsRepositoryImpl @Inject constructor(
         val st = stateOf(slot)
         val unitId = st.unitId
         return try {
+            // No load kick here: a request is sent only by the screen-entry / restart triggers (strategy sheet), never at show time.
             withContext(main) {
-                // Start if idle (entry kick missed).
-                preloadInterstitial(slot)
-            }
-            if (!InterstitialAdPreloader.isAdAvailable(unitId)) { // ready now or not at all: no load wait
-                dbg("showIfReady NOT_READY: no buffered ad slot=$slot (lastPreloadFailed=${st.lastPreloadFailed}, preloading=${st.preloading})")
-                return AdShowResult.NOT_READY
-            }
-            withContext(main) {
+                // Ready now or not at all: no load wait.
+                val ad = st.ad ?: run {
+                    dbg("showIfReady NOT_READY: no loaded ad slot=$slot (lastPreloadFailed=${st.lastPreloadFailed}, inFlight=${st.inFlight})")
+                    return@withContext AdShowResult.NOT_READY
+                }
                 val activity = activities.current() ?: run {
                     dbg("showIfReady NOT_READY: no current activity")
                     return@withContext AdShowResult.NOT_READY
                 }
-                // Do not store the ad: poll at the placement. The preloader refills its buffer after a poll,
-                // which is the "preload next after dismissal" requirement.
-                val ad = InterstitialAdPreloader.pollAd(unitId) ?: run {
-                    dbg("showIfReady NOT_READY: pollAd returned null")
-                    return@withContext AdShowResult.NOT_READY
-                }
+                // Consume: one ad, one show. No refill after it; the next screen-entry / restart trigger loads the next one.
+                st.ad = null
+                st.loadState.value = AdLoadState.IDLE
                 showingUnitId = unitId
                 try {
                     suspendCancellableCoroutine { cont ->
@@ -292,14 +299,12 @@ class AdsRepositoryImpl @Inject constructor(
                                 funnel.dismissed(AdFormat.INTERSTITIAL)
                                 showingUnitId = null
                                 if (cont.isActive) cont.resume(AdShowResult.SHOWN)
-                                preloadInterstitial(slot) // next one of this slot (the preloader also refills after pollAd; idempotent)
                             }
 
                             override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) {
                                 funnel.showFailed()
                                 dbg("showIfReady FAILED: onAdFailedToShowFullScreenContent $fullScreenContentError")
                                 showingUnitId = null
-                                preloadInterstitial(slot)
                                 if (cont.isActive) cont.resume(AdShowResult.FAILED)
                             }
                         }

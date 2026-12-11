@@ -115,12 +115,14 @@ fun Button3D(
     /** Optional overrides of [style]'s face / lip; Unspecified = use the style colours (all existing callers). */
     faceColor: Color = Color.Unspecified,
     lipColor: Color = Color.Unspecified,
+    /** Stable snake_case button id: logs `btn_click` (screen = [LocalUiScreen]). Null = the tap logs its own event elsewhere. */
+    analyticsId: String? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val faceBase = if (faceColor.isSpecified) faceColor else style.face
     val lipBase = if (lipColor.isSpecified) lipColor else style.lip
     val source = interactionSource ?: remember { MutableInteractionSource() }
-    val tapClick = rememberTapClick(onClick) // shared UI tap cue: covers PillButton, Home CTAs, outcome dialogs
+    val tapClick = rememberTapClick(onClick, analyticsId) // shared UI tap cue: covers PillButton, Home CTAs, outcome dialogs
     val pressed by source.collectIsPressedAsState()
     val progress by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,

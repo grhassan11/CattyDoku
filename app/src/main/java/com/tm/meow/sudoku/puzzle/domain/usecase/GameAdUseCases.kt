@@ -16,6 +16,8 @@ import com.tm.meow.sudoku.puzzle.domain.ads.RewardedResult
 import com.tm.meow.sudoku.puzzle.domain.billing.AdsRemovedRepository
 import com.tm.meow.sudoku.puzzle.domain.billing.NoAdsRemoved
 import com.tm.meow.sudoku.puzzle.domain.consent.ConsentRepository
+import com.tm.meow.sudoku.puzzle.domain.crash.CrashReporter
+import com.tm.meow.sudoku.puzzle.domain.crash.NoopCrashReporter
 import com.tm.meow.sudoku.puzzle.domain.network.AlwaysOnline
 import com.tm.meow.sudoku.puzzle.domain.network.ConnectivityObserver
 import com.tm.meow.sudoku.puzzle.domain.model.Booster
@@ -59,8 +61,13 @@ class ObserveAdSurfaces(
             screenLevel,
             combine(consent.state, adsRemovedRepository.adsRemoved, connectivity.isOnline) { c, removed, online -> Triple(c, removed, online) },
             sdk.isInitialized,
-            rewarded.loadState,
-        ) { flagLevel, screen, consentAndRemoved, initialized, load ->
+            combine(
+                rewarded.loadState(RewardedPlacement.LEVELS_BOOSTERS),
+                rewarded.loadState(RewardedPlacement.SUDOKU_BOOSTERS),
+            ) { levelsLoad, sudokuLoad -> levelsLoad to sudokuLoad },
+        ) { flagLevel, screen, consentAndRemoved, initialized, loads ->
+            val load = loads.first
+            val sudokuLoad = loads.second
             val consentState = consentAndRemoved.first
             val removed = consentAndRemoved.second
             val online = consentAndRemoved.third
@@ -81,7 +88,8 @@ class ObserveAdSurfaces(
                 levelsRevive = rewardedBase && cfg.levelsReviveRewardedShow,
                 sudokuBoosters = rewardedBase && cfg.sudokuBoostersRewardedShow,
                 sudokuRevive = rewardedBase && cfg.sudokuReviveRewardedShow,
-                rewardedLoad = if (online) load else RewardedLoadState.OFFLINE,
+                levelsBoostersLoad = if (online) load else RewardedLoadState.OFFLINE,
+                sudokuBoostersLoad = if (online) sudokuLoad else RewardedLoadState.OFFLINE,
                 // Remove Ads suppresses the game native slots; rewarded is never suppressed (AdFreePolicy.isSuppressedByPurchase).
                 levelsGameNative = sudokuBase && cfg.levelsGameNativeShow && nativeAds.isConfigured && online &&
                     !AdFreePolicy.isSuppressedByPurchase(AdFormat.NATIVE_GAME, removed),
@@ -105,31 +113,39 @@ class ObserveAdSurfaces(
         }.distinctUntilChanged()
 }
 
-/** Start (or retry) the rewarded preload when policy allows. Idempotent, never throws. */
+/**
+ * Start (or retry) the rewarded load of [RewardedPlacement] when policy allows (that placement's kill switch included).
+ * NOT used by the app: no rewarded unit is requested ahead of time (every request comes from [ShowRewardedAd.awaitReady] on a tap).
+ * Idempotent, never throws.
+ */
 class PreloadRewardedAd(
     private val consent: ConsentRepository,
     private val sdk: AdsSdkStatus,
     private val repository: RewardedAdRepository,
     private val config: AdPolicySource,
     private val connectivity: ConnectivityObserver = AlwaysOnline,
+    private val crash: CrashReporter = NoopCrashReporter,
 ) {
-    operator fun invoke(playerLevel: Int) {
+    operator fun invoke(playerLevel: Int, placement: RewardedPlacement) {
         try {
-            if (!config.current().anyRewardedShow || !repository.isConfigured) return
+            if (!config.current().rewardedShowFor(placement) || !repository.isConfigured) return
             if (!connectivity.isOnline.value) return
             if (!consent.state.value.canRequestAds || !sdk.isInitialized.value) return
-            repository.preload()
+            repository.preload(placement)
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
-            // fail open
+            // fail open, but report
+            crash.recordNonFatal(t, "rewarded.preloadUc")
         }
     }
 }
 
 /**
  * Show the rewarded ad. Re-checks policy at the moment of the tap (kill switch, consent, SDK). Marks the
- * process full-screen-ad-showing while it runs (blocks app-open) and, when an ad actually showed, starts the shared
- * full-screen cool-down ([AdSessionTracker.recordRewardedShown]). Returns [RewardedResult.NOT_READY] when blocked.
- * The caller grants the reward on [RewardedResult.EARNED]; on [RewardedResult.NOT_READY] / [RewardedResult.FAILED] booster callers still grant (existing rule), revive callers do not; never on DISMISSED. Never throws (except cancellation).
+ * process full-screen-ad-showing while it runs (blocks app-open) and, when an ad actually showed, stamps the splash "already shown" guard
+ * ([AdSessionTracker.recordRewardedShown]). Returns [RewardedResult.NOT_READY] when blocked.
+ * The caller grants the reward on [RewardedResult.EARNED]; on [RewardedResult.NOT_READY] / [RewardedResult.FAILED] every caller still grants (shipped policy: a failed ad never blocks the reward); never on DISMISSED. Never throws (except cancellation).
  */
 class ShowRewardedAd(
     private val consent: ConsentRepository,
@@ -146,10 +162,16 @@ class ShowRewardedAd(
         return try {
             tracker.fullScreenAdShowing = true
             val result = try {
-                repository.show()
-            } finally {
+                repository.show(placement)
+            } catch (e: CancellationException) {
+                // Cancelled while the ad may still be on screen: the repository clears the flag from the SDK
+                // dismiss / show-failed callback (or immediately if no ad was ever shown). Do not clear it here.
+                throw e
+            } catch (t: Throwable) {
                 tracker.fullScreenAdShowing = false
+                throw t
             }
+            tracker.fullScreenAdShowing = false
             if (result == RewardedResult.EARNED || result == RewardedResult.DISMISSED) tracker.recordRewardedShown()
             result
         } catch (e: CancellationException) {
@@ -160,10 +182,10 @@ class ShowRewardedAd(
     }
 
     /**
-     * Revive tap: REQUEST the ad now (request-on-tap, no earlier preload) and wait until it is loaded. READY returns true at
-     * once; otherwise start the load ([RewardedAdRepository.retryNow]) and wait for READY or FAILED. One retry after
-     * [RETRY_DELAY_MS] if the first load fails. The whole wait is capped at [LOAD_TIMEOUT_MS] (retry included).
-     * False on failure, timeout, offline, or policy block: nothing shown, NO reward (the caller reports it).
+     * Request-on-tap (booster + revive): make sure [placement]'s ad is loaded. READY returns true at once; otherwise
+     * start the load ([RewardedAdRepository.retryNow]) and wait for READY or FAILED. Revive: one retry after [RETRY_DELAY_MS] if the
+     * first load fails. Boosters: exactly ONE request per tap, no retry. The whole wait is capped at [LOAD_TIMEOUT_MS].
+     * False on failure, timeout, offline, or policy block: nothing shown (the caller decides: the shipped policy grants the reward).
      * Cancellable: cancelling only ever drops the wait (no ad is on screen yet). Never throws (except cancellation).
      */
     suspend fun awaitReady(placement: RewardedPlacement): Boolean {
@@ -171,7 +193,7 @@ class ShowRewardedAd(
         if (!connectivity.isOnline.value) return false
         if (!consent.state.value.canRequestAds || !sdk.isInitialized.value) return false
         return try {
-            withTimeoutOrNull(LOAD_TIMEOUT_MS) { loadWithOneRetry() } == true
+            withTimeoutOrNull(LOAD_TIMEOUT_MS) { loadWithOneRetry(placement) } == true
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
@@ -179,22 +201,22 @@ class ShowRewardedAd(
         }
     }
 
-    private suspend fun loadWithOneRetry(): Boolean {
-        val state = repository.loadState
+    private suspend fun loadWithOneRetry(placement: RewardedPlacement): Boolean {
+        val state = repository.loadState(placement)
         var retried = false
         while (true) {
             var s = state.value
-            if (s == RewardedLoadState.READY && repository.isAdAvailable()) return true
+            if (s == RewardedLoadState.READY && repository.isAdAvailable(placement)) return true
             // FAILED / IDLE / stale READY: the tap forces a (re)load, no throttle. No-op while LOADING.
             if (s != RewardedLoadState.LOADING) {
-                repository.retryNow()
+                repository.retryNow(placement)
                 s = state.value
             }
             if (s == RewardedLoadState.LOADING) s = state.first { it != RewardedLoadState.LOADING }
             when (s) {
-                RewardedLoadState.READY -> return repository.isAdAvailable()
+                RewardedLoadState.READY -> return repository.isAdAvailable(placement)
                 RewardedLoadState.FAILED -> {
-                    if (retried) return false
+                    if (retried || placement.isBooster) return false // boosters: one request per tap, never a second
                     retried = true
                     delay(RETRY_DELAY_MS)
                 }

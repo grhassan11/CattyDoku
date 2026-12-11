@@ -9,8 +9,6 @@ import com.tm.meow.sudoku.puzzle.domain.usecase.AdPlacement
 import com.tm.meow.sudoku.puzzle.domain.usecase.LoadNativeAd
 import com.tm.meow.sudoku.puzzle.domain.usecase.MarkStartFlowComplete
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveAdsRemoved
-import com.tm.meow.sudoku.puzzle.domain.usecase.PreloadGameNativeAd
-import com.tm.meow.sudoku.puzzle.domain.usecase.TakeGameNativeAd
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -36,9 +34,6 @@ abstract class HomeAdsViewModel(
     private val loadNativeAd: LoadNativeAd,
     private val markStartFlowComplete: MarkStartFlowComplete,
     observeAdsRemoved: ObserveAdsRemoved,
-    private val preloadGameNative: PreloadGameNativeAd,
-    private var gamePlacement: AdPlacement,
-    private val takeNativeAd: TakeGameNativeAd,
 ) : ViewModel() {
 
     // Loading from the start when ads are allowed, so the slot is reserved on the very first frame (no shift).
@@ -78,17 +73,6 @@ abstract class HomeAdsViewModel(
         }
     }
 
-    /**
-     * Which game native to preload once the bar native has settled (Levels game vs Sudoku game). Called by the host when the
-     * current tab changes; if the slot has already settled it preloads right away (idempotent, cache de-dupes), otherwise
-     * the load completion preloads the new choice.
-     */
-    fun setGamePlacement(placement: AdPlacement) {
-        if (gamePlacement == placement) return
-        gamePlacement = placement
-        if (screenStarted && loadJob?.isActive != true) preloadGameNative(placement)
-    }
-
     fun onScreenStart() {
         screenStarted = true
         markStartFlowComplete()
@@ -97,23 +81,18 @@ abstract class HomeAdsViewModel(
             // Persisted once: later launches are "later sessions" for the splash app-open ad. Idempotent, never throws.
             viewModelScope.launch { markStartFlowComplete.persistHomeReached() }
         }
-        if (_slot.value is NativeAdSlotState.Loaded) {
-            preloadGameNative(gamePlacement)
-            return
-        }
+        if (_slot.value is NativeAdSlotState.Loaded) return
         if (!loadNativeAd.isSlotEnabled(placement)) {
             _slot.value = NativeAdSlotState.Hidden // kill switch / Remove Ads: no slot at all
-            preloadGameNative(gamePlacement) // the game slot has its own switch
             return
         }
         if (!loadNativeAd.isAllowed(placement)) {
             // Offline / no consent / SDK not ready: skeleton stays, NO request. allowedChanges reloads when allowed again.
             _slotSize.value = loadNativeAd.sizeFor(placement) // nothing held: skeleton takes the current RC size
             _slot.value = NativeAdSlotState.Loading
-            preloadGameNative(gamePlacement)
             return
         }
-        if (loadJob?.isActive == true) return // its completion kicks the game preload
+        if (loadJob?.isActive == true) return
         retriesUsed = 0 // new screen entry: the single retry is available again
         val size = loadNativeAd.sizeFor(placement)
         _slotSize.value = size // no ad held here (Loaded returned above): safe to change the reserved size
@@ -121,8 +100,8 @@ abstract class HomeAdsViewModel(
         loadJob = viewModelScope.launch {
             // No skeleton timeout: the skeleton stays until the ad arrives (the SDK callback decides). One retry after a failure.
             suspend fun attempt(): NativeAdHandle? = try {
-                // Splash-preloaded ad first (waits for an in-flight preload; banner is never cached); else load now.
-                takeNativeAd(placement, Int.MAX_VALUE, size) ?: loadNativeAd(placement, Int.MAX_VALUE, size)
+                // Requested live when Home opens (sheet); a banner size loads the Adaptive Banner unit on this same screen.
+                loadNativeAd(placement, Int.MAX_VALUE, size)
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -145,8 +124,6 @@ abstract class HomeAdsViewModel(
                 retriesUsed = 0
                 _slot.value = NativeAdSlotState.Loaded(handle)
             }
-            // Home native settled: only now preload the game ad of this mode (never two native loads at once on the shared unit).
-            preloadGameNative(gamePlacement)
         }
     }
 
@@ -192,16 +169,13 @@ abstract class HomeAdsViewModel(
 
 /**
  * The ONE persistent bottom native ad shared by every top-level tab (Store / Home / Sudoku / Settings), hosted by AppNavHost.
- * Remote switch: `level_home_native_ad_show`.
+ * Remote switch: `home_native_ad_show`.
  */
 @HiltViewModel
 class LevelsHomeAdsViewModel @Inject constructor(
     loadNativeAd: LoadNativeAd,
     markStartFlowComplete: MarkStartFlowComplete,
     observeAdsRemoved: ObserveAdsRemoved,
-    preloadGameNative: PreloadGameNativeAd,
-    takeNativeAd: TakeGameNativeAd,
 ) : HomeAdsViewModel(
     AdPlacement.LEVELS_HOME, loadNativeAd, markStartFlowComplete, observeAdsRemoved,
-    preloadGameNative, AdPlacement.LEVELS_GAME, takeNativeAd,
 )

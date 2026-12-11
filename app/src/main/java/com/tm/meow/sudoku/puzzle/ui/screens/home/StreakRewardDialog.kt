@@ -39,7 +39,9 @@ import com.tm.meow.sudoku.puzzle.ui.components.Confetti
 import com.tm.meow.sudoku.puzzle.ui.components.DialogScrim
 import com.tm.meow.sudoku.puzzle.ui.components.HintBulb
 import com.tm.meow.sudoku.puzzle.ui.components.MouseIcon
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
 import com.tm.meow.sudoku.puzzle.ui.components.PillButton
+import com.tm.meow.sudoku.puzzle.ui.components.UiScreenScope
 import com.tm.meow.sudoku.puzzle.ui.components.Sunburst
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
@@ -59,6 +61,7 @@ fun StreakRewardDialog(
     val description = stringResource(R.string.streak_reward_dialog_description, labels.joinToString(", "))
 
     AboveChrome {
+        UiScreenScope(OverlayNames.STREAK_REWARD_DIALOG) {
         DialogScrim(modifier.semantics { paneTitle = title }, scrimColor = GameColors.WinScrim) {
             Confetti()
             Column(
@@ -120,8 +123,10 @@ fun StreakRewardDialog(
                     text = stringResource(R.string.streak_reward_dialog_ok),
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
+                    analyticsId = "ok",
                 )
             }
+        }
         }
     }
 }

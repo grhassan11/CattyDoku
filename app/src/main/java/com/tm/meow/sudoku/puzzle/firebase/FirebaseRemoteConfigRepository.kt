@@ -5,9 +5,9 @@ import com.google.firebase.remoteconfig.FirebaseRemoteConfigSettings
 import com.tm.meow.sudoku.puzzle.domain.config.AppRemoteConfig
 import com.tm.meow.sudoku.puzzle.domain.config.RemoteConfigParser
 import com.tm.meow.sudoku.puzzle.domain.config.RemoteConfigRepository
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -15,7 +15,7 @@ import kotlin.coroutines.resume
 /**
  * Remote Config adapter. In-app defaults come from [RemoteConfigParser.defaults] (no XML). [current] is cached and the cache
  * is replaced on every successful activate (B+C: late fetch applies in the same session; see [RemoteConfigRepository]). [refresh] runs on [scope] (app lifetime, NOT a ViewModel scope) asynchronously, no
- * app-side time limit (nothing awaits it); any failure leaves the previously activated values / defaults in place.
+ * app-side time limit ([refreshAndAwait] lets the splash wait for it); any failure leaves the previously activated values / defaults in place.
  */
 class FirebaseRemoteConfigRepository(
     private val remoteConfig: FirebaseRemoteConfig,
@@ -47,14 +47,12 @@ class FirebaseRemoteConfigRepository(
 
     /** A fetch + activate completed successfully this process: later [refresh] calls (reconnect recovery) are no-ops. */
     @Volatile private var fetched = false
-    private val inFlight = AtomicBoolean(false)
+    private var inFlight: Job? = null
 
-    /**
-     * Single-flight and idempotent: no-op while a fetch runs or after one succeeded this process. A failed fetch
-     * (offline launch) leaves it re-armed, so the late-online recovery can call it again.
-     */
-    override fun refresh() {
-        if (fetched || !inFlight.compareAndSet(false, true)) return
+    /** The running fetch (started now if none), or null when one already succeeded this process. Single-flight. */
+    private fun launchFetch(): Job? = synchronized(this) {
+        if (fetched) return null
+        inFlight?.let { if (it.isActive) return it }
         scope.launch {
             try {
                 if (fetchAndActivate()) {
@@ -66,10 +64,21 @@ class FirebaseRemoteConfigRepository(
                 throw e
             } catch (t: Throwable) {
                 // failure = defaults / last activated values
-            } finally {
-                inFlight.set(false)
             }
-        }
+        }.also { inFlight = it }
+    }
+
+    /**
+     * Single-flight and idempotent: no-op while a fetch runs or after one succeeded this process. A failed fetch
+     * (offline launch) leaves it re-armed, so the late-online recovery can call it again.
+     */
+    override fun refresh() {
+        launchFetch()
+    }
+
+    /** Same fetch as [refresh]; returns when it finished (success or failure). The caller's cancellation does not cancel the fetch. */
+    override suspend fun refreshAndAwait() {
+        launchFetch()?.join()
     }
 
     private fun readNow(): AppRemoteConfig = try {

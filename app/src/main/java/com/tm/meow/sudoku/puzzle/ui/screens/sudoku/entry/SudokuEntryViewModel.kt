@@ -81,6 +81,7 @@ class SudokuEntryViewModel @Inject constructor(
      */
     fun onPlay(tier: SudokuTier) {
         val row = latest.rows.firstOrNull { it.tier == tier } ?: return
+        analytics.log(AnalyticsEvent.SudokuCardTap(tier.name.lowercase()))
         val required = row.requiredTier
         if (row.locked && required != null) {
             analytics.log(AnalyticsEvent.SudokuTierSelect(tier.name.lowercase(), true))

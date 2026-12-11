@@ -18,3 +18,8 @@
     public static int d(...);
     public static int i(...);
 }
+
+# Pangle mediation adapter (com.google.ads.mediation:pangle). Pangle SDK ships its own consumer rules; only suppress the
+# R8-reported missing refs (from missing_rules.txt). No extra keeps added.
+-dontwarn com.bytedance.sdk.openadsdk.core.model.NetExtParams$RenderType
+-dontwarn com.bytedance.sdk.openadsdk.core.settings.TTSdkSettings$FETCH_REQUEST_SOURCE

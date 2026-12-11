@@ -57,7 +57,9 @@ import com.tm.meow.sudoku.puzzle.ui.components.ChunkyDialogPurple
 import com.tm.meow.sudoku.puzzle.ui.components.IconArt
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.components.LocalAudioController
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
 import com.tm.meow.sudoku.puzzle.ui.components.PillButton
+import com.tm.meow.sudoku.puzzle.ui.components.rememberLoggedClick
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
@@ -98,12 +100,15 @@ internal fun LanguageDialog(
         surfaceColor = ChunkyDialogPurple.Surface,
         titleColor = ChunkyDialogPurple.DarkPurple,
         closeIconColor = ChunkyDialogPurple.DarkPurple,
+        analyticsName = OverlayNames.LANGUAGE_DIALOG,
         actions = {
             PillButton(
                 text = stringResource(R.string.language_confirm),
                 onClick = { onConfirm(pendingTag) },
                 style = ButtonStyle.Blue,
                 modifier = Modifier.fillMaxWidth(),
+                // A real change already logs app_language_changed; only the no-change confirm needs a click event.
+                analyticsId = if (pendingTag == currentTag) "confirm_unchanged" else null,
             )
         },
     ) {
@@ -127,10 +132,13 @@ internal fun LanguageDialog(
                     language = language,
                     selected = selected,
                     selectedText = selectedText,
-                    onClick = {
-                        if (!selected) audio?.playUiTap()
-                        pendingTag = language.tag
-                    },
+                    onClick = rememberLoggedClick(
+                        {
+                            if (!selected) audio?.playUiTap()
+                            pendingTag = language.tag
+                        },
+                        "language_row",
+                    ),
                 )
             }
         }

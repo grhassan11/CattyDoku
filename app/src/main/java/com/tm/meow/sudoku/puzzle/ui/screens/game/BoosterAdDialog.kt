@@ -37,14 +37,18 @@ import com.tm.meow.sudoku.puzzle.domain.model.PieceSkin
 import com.tm.meow.sudoku.puzzle.ui.components.IconArt
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
 import com.tm.meow.sudoku.puzzle.ui.components.MouseIcon
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
 import com.tm.meow.sudoku.puzzle.ui.components.PillButton
+import com.tm.meow.sudoku.puzzle.ui.components.UiScreenScope
+import com.tm.meow.sudoku.puzzle.ui.components.rememberLoggedClick
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
 
 /**
  * "Need one?" dialog opened by tapping an EMPTY booster (play badge). Two CTAs: watch a rewarded video for +1 free, or the
  * Shop ([onStore] navigates to it on the matching pack section). Stateless: load state and busy come in,
- * taps go out. The reward CTA is inert while the ad loads / a request is in flight, and turns into "Try Again" after a
- * load failure. Never shown through Level 9(the caller only opens it when the rewarded surface is allowed).
+ * taps go out. The reward CTA is tappable whenever online: the tap shows the "Warming up your rewards" / "Loading ad..." dialog
+ * (AdsViewModel) while the booster unit finishes loading, then the ad; an ad that cannot load still grants the reward. It is
+ * inert only offline or while a request is in flight. [onRetryLoad] is kept for call-site compatibility (the tap itself retries a failed load).
  */
 @Composable
 internal fun BoosterAdDialog(
@@ -61,8 +65,10 @@ internal fun BoosterAdDialog(
     val title = stringResource(copy.title)
     val closeDescription = stringResource(R.string.reward_dialog_close)
     BackHandler(onBack = onDismiss)
+    val scrimClick = rememberLoggedClick(onDismiss, "scrim_dismiss", OverlayNames.BOOSTER_AD_DIALOG)
 
-    DialogScrim(Modifier.semantics { paneTitle = title }, onClick = onDismiss) {
+    UiScreenScope(OverlayNames.BOOSTER_AD_DIALOG) {
+    DialogScrim(Modifier.semantics { paneTitle = title }, onClick = scrimClick) {
         val absorb = remember { MutableInteractionSource() }
         Column(
             Modifier
@@ -80,7 +86,7 @@ internal fun BoosterAdDialog(
                     Modifier
                         .size(48.dp)
                         .semantics { contentDescription = closeDescription }
-                        .clickable(onClick = onDismiss),
+                        .clickable(onClick = rememberLoggedClick(onDismiss, "close")),
                     contentAlignment = Alignment.Center,
                 ) {
                     IconImage(R.drawable.ic_close, size = 20.dp, tint = GameColors.Body)
@@ -114,46 +120,22 @@ internal fun BoosterAdDialog(
             Spacer(Modifier.height(20.dp))
 
             val offline = load == RewardedLoadState.OFFLINE
-            val ready = load == RewardedLoadState.READY && !busy
-            val failed = load == RewardedLoadState.FAILED && !busy
+            val ready = !offline && !busy // any load state: the tap loads (loading dialog) then shows
             PillButton(
-                text = when {
-                    failed -> stringResource(R.string.reward_try_again)
-                    ready -> stringResource(R.string.reward_watch_video)
-                    offline -> stringResource(R.string.reward_watch_video) // visible but disabled (helper text below)
-                    else -> stringResource(R.string.reward_loading)
-                },
-                onClick = {
-                    when {
-                        ready -> onWatch()
-                        failed -> onRetryLoad()
-                        else -> Unit // loading / busy: inert
-                    }
-                },
-                leadingIconRes = if (failed) null else R.drawable.ic_watch_ad,
+                text = stringResource(R.string.reward_watch_video), // offline: visible but disabled (helper text below)
+                onClick = { if (ready) onWatch() },
+                leadingIconRes = R.drawable.ic_watch_ad,
                 iconShadow = true,
                 textSize = 18.sp,
                 horizontalPadding = 16.dp,
-                style = when {
-                    ready -> ButtonStyle.Red
-                    failed -> ButtonStyle.Blue
-                    else -> ButtonStyle.Locked
-                },
+                style = if (ready) ButtonStyle.Red else ButtonStyle.Locked,
                 modifier = Modifier.fillMaxWidth(),
+                analyticsId = if (ready) "watch_ad" else null, // offline / busy: inert
             )
             if (offline) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.reward_internet_required),
-                    color = GameColors.Body,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            if (failed) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.reward_unavailable),
                     color = GameColors.Body,
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
@@ -167,9 +149,11 @@ internal fun BoosterAdDialog(
                 horizontalPadding = 16.dp,
                 style = ButtonStyle.Primary,
                 modifier = Modifier.fillMaxWidth(),
+                analyticsId = "store",
             )
             Spacer(Modifier.height(4.dp))
         }
+    }
     }
 }
 

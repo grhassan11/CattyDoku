@@ -52,14 +52,15 @@ class OfflineAdsTest {
 
     private class OffRewarded : RewardedAdRepository {
         override val isConfigured = true
-        override val loadState: StateFlow<RewardedLoadState> = MutableStateFlow(RewardedLoadState.READY)
+        private val state: StateFlow<RewardedLoadState> = MutableStateFlow(RewardedLoadState.READY)
+        override fun loadState(placement: RewardedPlacement): StateFlow<RewardedLoadState> = state
         var preloads = 0
         var shows = 0
-        override fun preload() {
+        override fun preload(placement: RewardedPlacement) {
             preloads++
         }
 
-        override suspend fun show(): RewardedResult {
+        override suspend fun show(placement: RewardedPlacement): RewardedResult {
             shows++
             return RewardedResult.EARNED
         }
@@ -130,7 +131,8 @@ class OfflineAdsTest {
         )
         val on = surfaces(MutableStateFlow(20)).first()
         assertTrue(on.online && on.levelsGameNative && on.levelsRevive && on.levelsBoosters)
-        assertEquals(RewardedLoadState.READY, on.rewardedLoad)
+        assertEquals(RewardedLoadState.READY, on.levelsBoostersLoad)
+        assertEquals(RewardedLoadState.READY, on.sudokuBoostersLoad)
 
         net.flow.value = false
         val off = surfaces(MutableStateFlow(20)).first()
@@ -141,7 +143,8 @@ class OfflineAdsTest {
         assertTrue(off.levelsGameNativeSlot && off.sudokuGameNativeSlot)
         // CTAs stay visible (surface flags unchanged); load state OFFLINE = UI shows the helper text and ignores the click.
         assertTrue(off.levelsRevive && off.levelsBoosters && off.sudokuRevive && off.sudokuBoosters)
-        assertEquals(RewardedLoadState.OFFLINE, off.rewardedLoad)
+        assertEquals(RewardedLoadState.OFFLINE, off.levelsBoostersLoad)
+        assertEquals(RewardedLoadState.OFFLINE, off.sudokuBoostersLoad)
     }
 
     @Test
@@ -151,12 +154,12 @@ class OfflineAdsTest {
         val tracker = AdSessionTracker(FakeTimeProvider())
         val show = ShowRewardedAd(OffConsent(), OffSdk(), repo, tracker, AdPolicyConfig(), connectivity = net)
         assertEquals(RewardedResult.NOT_READY, show(20, RewardedPlacement.LEVELS_REVIVE))
-        PreloadRewardedAd(OffConsent(), OffSdk(), repo, AdPolicyConfig(), connectivity = net)(20)
+        PreloadRewardedAd(OffConsent(), OffSdk(), repo, AdPolicyConfig(), connectivity = net)(20, RewardedPlacement.LEVELS_BOOSTERS)
         assertEquals(0, repo.shows)
         assertEquals(0, repo.preloads)
 
         net.flow.value = true
-        PreloadRewardedAd(OffConsent(), OffSdk(), repo, AdPolicyConfig(), connectivity = net)(20)
+        PreloadRewardedAd(OffConsent(), OffSdk(), repo, AdPolicyConfig(), connectivity = net)(20, RewardedPlacement.LEVELS_BOOSTERS)
         assertEquals(1, repo.preloads)
     }
 }

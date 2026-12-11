@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.map
 import com.tm.meow.sudoku.puzzle.audio.AudioController
 import com.tm.meow.sudoku.puzzle.domain.analytics.NotificationType
 import com.tm.meow.sudoku.puzzle.domain.usecase.ObserveSettings
+import com.tm.meow.sudoku.puzzle.domain.analytics.AnalyticsLogger
+import com.tm.meow.sudoku.puzzle.ui.components.LocalAnalyticsLogger
 import com.tm.meow.sudoku.puzzle.ui.components.LocalAudioController
 import com.tm.meow.sudoku.puzzle.ui.components.LocalReduceEffects
 import com.tm.meow.sudoku.puzzle.ui.navigation.AppNavHost
@@ -38,6 +40,9 @@ class MainActivity : AppCompatActivity() { // AppCompat: per-app language recrea
 
     /** App-wide singleton (started in CatPuzzleApp); exposed to composables through [LocalAudioController]. */
     @Inject lateinit var audioController: AudioController
+
+    /** Analytics sink for the shared UI click / overlay helpers ([LocalAnalyticsLogger]). */
+    @Inject lateinit var analyticsLogger: AnalyticsLogger
 
     /** Live "Reduce effects" setting for [LocalReduceEffects] (cosmetic only). */
     @Inject lateinit var observeSettings: ObserveSettings
@@ -77,6 +82,7 @@ class MainActivity : AppCompatActivity() { // AppCompat: per-app language recrea
             val reduceEffects by reduceEffectsFlow.collectAsStateWithLifecycle(initialValue = false)
             CompositionLocalProvider(
                 LocalAudioController provides audioController,
+                LocalAnalyticsLogger provides analyticsLogger,
                 LocalReduceEffects provides reduceEffects,
             ) {
                 CatTheme {

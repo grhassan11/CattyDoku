@@ -317,7 +317,7 @@
     <string name="lose_retry">Restart</string>
     <string name="lose_watch_ad">Watch Ad to Continue</string>
     <string name="lose_loading_ad">Loading ad…</string>
-    <string name="rewarded_loading_title">Warming Up your rewards</string>
+    <string name="rewarded_loading_title">Warming up your rewards</string>
     <string name="lose_home">Home</string>
     <string name="lose_fish_bone_description">A sad crying cat: out of lives</string>
     <string name="lose_watch_ad_description">Watch an ad to get one more life and keep playing</string>
@@ -471,9 +471,8 @@
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">Play</string>
     <string name="level_sheet_play_now">Play Now</string>
-    <string name="level_sheet_replay">Replay</string>
+    <string name="level_sheet_play_again">Play Again</string>
     <string name="level_sheet_resume">Resume</string>
-    <string name="level_sheet_restart">Restart</string>
     <string name="exit_sheet_message">Are you sure you want to exit?</string>
     <string name="exit_sheet_cancel">Cancel</string>
     <string name="exit_remove_ads">Remove Ads</string>
@@ -595,6 +594,14 @@
     <string name="praise_meowvelous">Meow-velous!</string>
     <string name="praise_clawsome">Claw-some!</string>
     <string name="praise_clear">Clear!</string>
+    <string name="praise_perfect">Perfect!</string>
+    <string name="praise_excellent">Excellent!</string>
+    <string name="praise_fabulous">Fabulous!</string>
+    <string name="praise_swift">Swift!</string>
+    <string name="praise_awesome">Awesome!</string>
+    <string name="praise_unstoppable">Unstoppable!</string>
+    <string name="praise_well_done">Well done!</string>
+    <string name="praise_wow">Wow!</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">Combo x%1$d</string>
 

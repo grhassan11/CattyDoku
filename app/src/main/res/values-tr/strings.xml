@@ -439,9 +439,8 @@
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">Oyna</string>
     <string name="level_sheet_play_now">Şimdi oyna</string>
-    <string name="level_sheet_replay">Tekrar Oyna</string>
+    <string name="level_sheet_play_again">Tekrar oyna</string>
     <string name="level_sheet_resume">Devam Et</string>
-    <string name="level_sheet_restart">Yeniden Başlat</string>
     <string name="exit_sheet_message">Çıkmak istediğine emin misin?</string>
     <string name="exit_sheet_cancel">İptal</string>
     <string name="exit_remove_ads">Reklamları kaldır</string>
@@ -560,6 +559,14 @@
     <string name="praise_meowvelous">Miyav-harika!</string>
     <string name="praise_clawsome">Pençe-harika!</string>
     <string name="praise_clear">Tamam!</string>
+    <string name="praise_perfect">Mükemmel!</string>
+    <string name="praise_excellent">Harika!</string>
+    <string name="praise_fabulous">Muhteşem!</string>
+    <string name="praise_swift">Çabuk!</string>
+    <string name="praise_awesome">Süper!</string>
+    <string name="praise_unstoppable">Durdurulamaz!</string>
+    <string name="praise_well_done">Aferin!</string>
+    <string name="praise_wow">Vay!</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">Kombo x%1$d</string>
     <string name="home_nav_home">Ana Sayfa</string>

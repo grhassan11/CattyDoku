@@ -14,6 +14,7 @@ import com.tm.meow.sudoku.puzzle.domain.analytics.QuitReason
 import com.tm.meow.sudoku.puzzle.domain.analytics.NoopAnalyticsLogger
 import com.tm.meow.sudoku.puzzle.domain.crash.CrashReporter
 import com.tm.meow.sudoku.puzzle.domain.crash.NoopCrashReporter
+import com.tm.meow.sudoku.puzzle.domain.engine.ComboScoring
 import com.tm.meow.sudoku.puzzle.domain.engine.DifficultyCurve
 import com.tm.meow.sudoku.puzzle.domain.engine.MouseBoosterPolicy
 import com.tm.meow.sudoku.puzzle.domain.model.Booster
@@ -147,11 +148,16 @@ class GameViewModel @Inject constructor(
         val streak: Int = 0,
         /** Latest region completed by a clean placement; set only by [applyStep]. */
         val regionCleared: RegionClearedUi? = null,
+        /** Latest praise word (cat placement or swiped line); set only by [applyStep]. */
+        val praise: PraiseUi? = null,
+        /** Last random cat-pool word, so the next pick differs. */
+        val lastPraiseKind: PraiseKind? = null,
     )
 
     private var mouseRunSeq = 0
     private var placementSeq = 0
     private var regionSeq = 0
+    private var praiseSeq = 0
 
     private class SaveRequest(val level: Int, val state: GameState, val elapsedMs: Long, val wrongX: Set<Int>)
 
@@ -389,10 +395,15 @@ class GameViewModel @Inject constructor(
         val fired = dragCrossFeedback
         dragCrossFeedback = 0
         val s = idle() ?: return
+        val step = applyDragX(s.puzzle, s.state, path)
+        // A swipe that just filled a whole row / column with correct crosses earns the "Clear" praise (text only).
+        val lineClear = step.state !== s.state && LineClear.newlyCompleted(
+            s.puzzle.size, { s.puzzle.solution[it] }, s.state.board.marks, step.state.board.marks,
+        )
         // Per-cell feedback already fired live; skip the end-of-gesture duplicate.
         applyStep(
-            s, applyDragX(s.puzzle, s.state, path), HapticKind.TICK, null,
-            crossSfx = fired == 0, haptic = fired == 0,
+            s, step, HapticKind.TICK, null,
+            crossSfx = fired == 0, haptic = fired == 0, lineClear = lineClear,
         )
     }
 
@@ -557,7 +568,7 @@ class GameViewModel @Inject constructor(
     /** Like [playing] but also false while the mouse flight animation runs (board / booster / undo input blocked). */
     private fun idle(): Session? = playing()?.takeIf { it.mouseRun == null }
 
-    private fun applyStep(before: Session, step: StepResult, defaultHaptic: HapticKind, cell: Pos?, crossSfx: Boolean = true, haptic: Boolean = true, clearWrongX: Set<Int> = emptySet(), fromBooster: Boolean = false) {
+    private fun applyStep(before: Session, step: StepResult, defaultHaptic: HapticKind, cell: Pos?, crossSfx: Boolean = true, haptic: Boolean = true, clearWrongX: Set<Int> = emptySet(), fromBooster: Boolean = false, lineClear: Boolean = false) {
         if (step.state === before.state) return // engine no-op
         if (!fromBooster && attempt.consumeFirstMove()) analytics.log(AnalyticsEvent.FirstMove(levelContext(before.puzzle)))
 
@@ -617,12 +628,20 @@ class GameViewModel @Inject constructor(
             wrongX = wrongX.filterTo(HashSet()) { it !in clearWrongX && prev[it] == next[it] }
         }
         if (autoXIdx >= 0) wrongX = wrongX + autoXIdx
-        // Cosmetic feel (never touches score / state): streak, score delta for the +N popup, newly completed region, praise.
-        // The cat booster places a free correct cat: it plays the effects but neither raises nor resets the streak.
-        val streak = if (fromBooster) before.streak else StreakLogic.next(before.streak, correct, wrongPlaced)
+        // Streak combo: a correct cat on a cell that has not paid out before (first reward per cell) raises the streak and earns
+        // ComboScoring.bonusFor(streak) extra points; a wrong cat resets it. Undo / replace of an already-rewarded cell, hints and
+        // the cat booster neither earn nor break it, so nothing can be farmed. The bonus lives in GameState (saved, in the score).
+        val newlyRewarded = nextState.correctPlacements > before.state.correctPlacements
+        val streak = if (fromBooster) before.streak else StreakLogic.next(before.streak, correct && newlyRewarded, wrongPlaced)
+        if (correct && !fromBooster && newlyRewarded) {
+            nextState = nextState.copy(comboBonus = nextState.comboBonus + ComboScoring.bonusFor(streak))
+        }
+        // Cosmetic feel (state untouched below): score delta for the +N popup, newly completed region, praise.
         var regionCleared = before.regionCleared
         var points = 0
-        var praise: PraiseKind? = null
+        var praise = before.praise
+        var lastPraiseKind = before.lastPraiseKind
+        if (!solved && !lost && lineClear) praise = PraiseUi(PraiseKind.CLEAR, ++praiseSeq)
         if (correct && cell != null && afterAnalysis != null) {
             // Win bonus excluded: compare with the status held, so the popup shows the placement points only.
             points = (computeScore(before.puzzle, nextState.copy(status = before.state.status), 0).score.total -
@@ -632,15 +651,16 @@ class GameViewModel @Inject constructor(
                 val own = before.puzzle.regions[cell.index(before.puzzle.size)]
                 regionCleared = RegionClearedUi(if (own in cleared) own else cleared.first(), ++regionSeq, cell.row, cell.col)
             }
-            if (!solved) {
-                praise = (if (fromBooster) null else StreakLogic.praiseAt(streak))
-                    ?: if (cleared.isNotEmpty()) PraiseKind.CLEAR else null
+            if (!solved && !fromBooster) {
+                val kind = PraisePicker.nextForCat(lastPraiseKind, kotlin.random.Random.nextInt())
+                lastPraiseKind = kind
+                praise = PraiseUi(kind, ++praiseSeq)
             }
         }
         session = before.copy(
             state = nextState, hint = null, hintOverlay = false, wrongX = wrongX,
-            streak = streak, regionCleared = regionCleared,
-            correctPlacement = if (correct && cell != null) CorrectPlacementUi(cell.row, cell.col, ++placementSeq, points, praise, if (fromBooster) 0 else streak) else before.correctPlacement,
+            streak = streak, regionCleared = regionCleared, praise = praise, lastPraiseKind = lastPraiseKind,
+            correctPlacement = if (correct && cell != null) CorrectPlacementUi(cell.row, cell.col, ++placementSeq, points, if (fromBooster) 0 else streak) else before.correctPlacement,
         )
         if (solved || lost) {
             finish(won = solved)
@@ -796,7 +816,7 @@ class GameViewModel @Inject constructor(
                 daily = isDaily, hintOverlayOpen = s.hintOverlay,
             ).copy(
                 mouseRun = s.mouseRun, lastCorrectPlacement = s.correctPlacement, restartCount = s.restartCount,
-                regionCleared = s.regionCleared, comboStreak = s.streak,
+                regionCleared = s.regionCleared, comboStreak = s.streak, praise = s.praise,
             )
                 .withWrongX(s.wrongX),
         )

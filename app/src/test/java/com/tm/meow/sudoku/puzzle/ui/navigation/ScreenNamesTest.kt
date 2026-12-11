@@ -9,7 +9,7 @@ class ScreenNamesTest {
     private val patterns = listOf(
         Routes.SPLASH, Routes.TUTORIAL, Routes.HOME, Routes.SUDOKU,
         Routes.SUDOKU_TUTORIAL_PATTERN, Routes.SUDOKU_GAME_PATTERN, Routes.STREAK, Routes.GAME_PATTERN,
-        Routes.SETTINGS, Routes.SHOP_PATTERN,
+        Routes.SETTINGS, Routes.SHOP_PATTERN, Routes.ABOUT,
     )
 
     @Test

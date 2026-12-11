@@ -43,7 +43,7 @@ class InterstitialPolicyTest {
     @Test
     fun sudokuTriggersIgnoreQueensPacingButKeepConsentSwitchAndRemoveAds() {
         for (t in listOf(AdTrigger.SUDOKU_WON_CONTINUE, AdTrigger.SUDOKU_RESTART)) {
-            // Queens ad-free level, frequency, level-already-had-ad does not apply
+            // Queens ad-free level, level-already-had-ad does not apply
             assertEquals("$t", AdDecision.Show, InterstitialPolicy.decide(ok(trigger = t, level = 0), cfg))
             assertEquals("$t", AdDecision.Show, InterstitialPolicy.decide(ok(trigger = t, level = 7), cfg))
             assertEquals("$t", skip(AdSkipReason.NO_CONSENT), InterstitialPolicy.decide(ok(trigger = t, canRequestAds = false), cfg))
@@ -51,7 +51,7 @@ class InterstitialPolicyTest {
     }
 
     @Test
-    fun sudokuHomeSharesRestartSwitchAndIsNotCadencePaced() {
+    fun sudokuHomeSharesRestartSwitchAndIsNotPaced() {
         val off = cfg.copy(sudokuRestartInterstitialShow = false)
         assertEquals(skip(AdSkipReason.DISABLED), InterstitialPolicy.decide(ok(trigger = AdTrigger.SUDOKU_HOME), off))
         assertEquals(AdDecision.Show, InterstitialPolicy.decide(ok(trigger = AdTrigger.SUDOKU_HOME), cfg))
@@ -59,8 +59,6 @@ class InterstitialPolicyTest {
         assertEquals(skip(AdSkipReason.ADS_REMOVED), InterstitialPolicy.decide(ok(trigger = AdTrigger.SUDOKU_HOME).copy(adsRemoved = true), cfg))
         assertEquals(skip(AdSkipReason.OFFLINE), InterstitialPolicy.decide(ok(trigger = AdTrigger.SUDOKU_HOME).copy(online = false), cfg))
         assertEquals(skip(AdSkipReason.TUTORIAL), InterstitialPolicy.decide(ok(trigger = AdTrigger.SUDOKU_HOME, inTutorial = true), cfg))
-        val every10 = cfg.copy(sudokuWinInterstitialFrequency = 10)
-        assertEquals(AdDecision.Show, InterstitialPolicy.decide(ok(trigger = AdTrigger.SUDOKU_HOME), every10))
     }
 
     @Test
@@ -194,23 +192,6 @@ class InterstitialPolicyTest {
     }
 
     @Test
-    fun everyLevelWinShowsWhenAllTenListedAndFrequencyOne() {
-        val all = cfg.copy(levelsFirst10WinInterstitialLevels = (1..10).toSet())
-        for (l in 1..40) assertEquals("L$l", AdDecision.Show, winAt(l, all))
-    }
-
-    @Test
-    fun levelsWinCadenceFirstTenListThenFrequency() {
-        // sheet default list 2,4,6,8,10; frequency 1 from Level 11
-        for (l in listOf(1, 3, 5, 7, 9)) assertEquals("L$l", skip(AdSkipReason.CADENCE), winAt(l, cfg))
-        for (l in listOf(2, 4, 6, 8, 10, 11, 12, 13)) assertEquals("L$l", AdDecision.Show, winAt(l, cfg))
-        val every10 = cfg.copy(levelsWinInterstitialFrequency = 10)
-        assertEquals(skip(AdSkipReason.CADENCE), winAt(11, every10))
-        assertEquals(AdDecision.Show, winAt(20, every10))
-        assertEquals(AdDecision.Show, InterstitialPolicy.decide(ok(level = 3, isDaily = true), cfg))
-    }
-
-    @Test
     fun levelsWinEarlyLevelKeepsOtherGates() {
         assertEquals(AdDecision.Show, winAt(6, cfg))
         assertEquals(skip(AdSkipReason.NO_CONSENT), InterstitialPolicy.decide(ok(level = 6, canRequestAds = false), cfg))
@@ -220,9 +201,8 @@ class InterstitialPolicyTest {
     }
 
     @Test
-    fun frequencyKeepsOtherGates() {
-        assertEquals(skip(AdSkipReason.NO_CONSENT), InterstitialPolicy.decide(ok(level = 10, canRequestAds = false), cfg))
-        assertEquals(AdDecision.Show, InterstitialPolicy.decide(ok(level = 10, isDaily = true), cfg))
+    fun everyLevelWinShows() {
+        for (l in 1..40) assertEquals("L$l", AdDecision.Show, winAt(l, cfg))
     }
 
     @Test
@@ -244,55 +224,9 @@ class InterstitialPolicyTest {
         }
     }
 
-    private fun sudokuWin(totalWins: Int?, config: AdPolicyConfig) =
-        InterstitialPolicy.decide(ok(trigger = AdTrigger.SUDOKU_WON_CONTINUE, level = 0).copy(sudokuTotalWins = totalWins), config)
-
     @Test
-    fun sudokuWinFrequencyOneShowsEveryWin() {
-        for (n in 1..12) assertEquals("win $n", AdDecision.Show, sudokuWin(n, cfg))
-    }
-
-    @Test
-    fun sudokuWinCadenceUsesTotalWinsAcrossAllTiers() {
-        val c = cfg.copy(sudokuWinInterstitialFrequency = 3)
-        // The count is one total (Master win then Hard win = 2 wins together), never per tier.
-        assertEquals(skip(AdSkipReason.CADENCE), sudokuWin(1, c))
-        assertEquals(skip(AdSkipReason.CADENCE), sudokuWin(2, c))
-        assertEquals(AdDecision.Show, sudokuWin(3, c))
-        assertEquals(skip(AdSkipReason.CADENCE), sudokuWin(4, c))
-        assertEquals(AdDecision.Show, sudokuWin(6, c))
-        assertEquals(AdDecision.Show, sudokuWin(9, c))
-    }
-
-    @Test
-    fun sudokuWinUnknownOrInvalidInputsFallBack() {
-        val c = cfg.copy(sudokuWinInterstitialFrequency = 5)
-        assertEquals("unknown total fails open", AdDecision.Show, sudokuWin(null, c))
-        assertEquals("zero total fails open", AdDecision.Show, sudokuWin(0, c))
-        for (badN in listOf(0, -3)) {
-            assertEquals("N=$badN -> default (every win)", AdDecision.Show, sudokuWin(2, cfg.copy(sudokuWinInterstitialFrequency = badN)))
-        }
-        assertTrue(cfg.copy(sudokuWinInterstitialFrequency = 4).sudokuWinCadenceAllows(8))
-        assertFalse(cfg.copy(sudokuWinInterstitialFrequency = 4).sudokuWinCadenceAllows(9))
-    }
-
-    @Test
-    fun sudokuWinCadenceDoesNotPaceRestartBackOrLevels() {
-        val c = cfg.copy(sudokuWinInterstitialFrequency = 5)
-        for (t in listOf(AdTrigger.SUDOKU_RESTART, AdTrigger.SUDOKU_GAME_BACK)) {
-            assertEquals("$t", AdDecision.Show, InterstitialPolicy.decide(ok(trigger = t, level = 0).copy(sudokuTotalWins = 2), c))
-        }
-        assertEquals(AdDecision.Show, InterstitialPolicy.decide(ok(level = 20).copy(sudokuTotalWins = 2), c))
-    }
-
-    @Test
-    fun sudokuWinCadenceKeepsOtherGatesFirst() {
-        val c = cfg.copy(sudokuWinInterstitialFrequency = 5)
-        assertEquals(skip(AdSkipReason.DISABLED), sudokuWin(2, c.copy(sudokuWinInterstitialShow = false)))
-        assertEquals(
-            skip(AdSkipReason.NO_CONSENT),
-            InterstitialPolicy.decide(ok(trigger = AdTrigger.SUDOKU_WON_CONTINUE, canRequestAds = false).copy(sudokuTotalWins = 2), c),
-        )
+    fun sudokuWinShowsEveryWin() {
+        repeat(12) { assertEquals(AdDecision.Show, InterstitialPolicy.decide(ok(trigger = AdTrigger.SUDOKU_WON_CONTINUE, level = 0), cfg)) }
     }
 
     @Test

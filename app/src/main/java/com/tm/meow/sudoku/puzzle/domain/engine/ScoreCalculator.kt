@@ -26,6 +26,7 @@ data class ScoreInput(
     val hintsUsed: Int,
     val elapsedSeconds: Int,
     val won: Boolean,
+    val comboBonus: Int = 0,
 )
 
 /**
@@ -39,13 +40,15 @@ class ScoreCalculator(private val config: ScoreConfig = ScoreConfig.DEFAULT) {
         val bonus = if (input.won) timeBonus(input.size, input.elapsedSeconds) else 0
         val hearts = input.heartsLost.coerceAtLeast(0).toLong() * config.heartPenalty
         val hints = input.hintsUsed.coerceAtLeast(0).toLong() * config.hintPenalty
-        val total = (placement + bonus - hearts - hints).coerceIn(0L, Int.MAX_VALUE.toLong())
+        val combo = input.comboBonus.coerceAtLeast(0)
+        val total = (placement + combo + bonus - hearts - hints).coerceIn(0L, Int.MAX_VALUE.toLong())
         return ScoreBreakdown(
             placementPoints = placement.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             timeBonus = bonus,
             heartPenalty = hearts.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             hintPenalty = hints.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             total = total.toInt(),
+            comboBonus = combo,
         )
     }
 

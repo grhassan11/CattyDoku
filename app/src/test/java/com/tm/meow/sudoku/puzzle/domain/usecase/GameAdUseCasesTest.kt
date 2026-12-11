@@ -57,15 +57,15 @@ private class GaSdk(initialized: Boolean = true) : AdsSdkStatus {
 private class AwRewarded(initial: RewardedLoadState = RewardedLoadState.IDLE) : RewardedAdRepository {
     override val isConfigured = true
     val state = MutableStateFlow(initial)
-    override val loadState: StateFlow<RewardedLoadState> = state
+    override fun loadState(placement: RewardedPlacement): StateFlow<RewardedLoadState> = state
     var retryCalls = 0
-    override fun preload() = Unit
-    override fun retryNow() {
+    override fun preload(placement: RewardedPlacement) = Unit
+    override fun retryNow(placement: RewardedPlacement) {
         retryCalls++
         state.value = RewardedLoadState.LOADING
     }
-    override fun isAdAvailable() = state.value == RewardedLoadState.READY
-    override suspend fun show() = RewardedResult.EARNED
+    override fun isAdAvailable(placement: RewardedPlacement) = state.value == RewardedLoadState.READY
+    override suspend fun show(placement: RewardedPlacement) = RewardedResult.EARNED
 }
 
 private class GaRewarded(
@@ -75,19 +75,21 @@ private class GaRewarded(
     private val throwOnShow: Boolean = false,
 ) : RewardedAdRepository {
     private val _load = MutableStateFlow(RewardedLoadState.IDLE)
-    override val loadState: StateFlow<RewardedLoadState> = _load
+    override fun loadState(placement: RewardedPlacement): StateFlow<RewardedLoadState> = _load
     var preloadCalls = 0
     var showCalls = 0
+    var lastPreloadPlacement: RewardedPlacement? = null
 
     fun setLoad(state: RewardedLoadState) {
         _load.value = state
     }
 
-    override fun preload() {
+    override fun preload(placement: RewardedPlacement) {
         preloadCalls++
+        lastPreloadPlacement = placement
     }
 
-    override suspend fun show(): RewardedResult {
+    override suspend fun show(placement: RewardedPlacement): RewardedResult {
         showCalls++
         onShow?.invoke()
         if (throwOnShow) error("sdk boom")
@@ -207,9 +209,10 @@ class GameAdUseCasesTest {
         val rewarded = GaRewarded()
         val uc = surfaces(20, consent = consent, rewarded = rewarded)
         val level = MutableStateFlow(20)
-        assertEquals(RewardedLoadState.IDLE, uc(level).first().rewardedLoad)
+        assertEquals(RewardedLoadState.IDLE, uc(level).first().levelsBoostersLoad)
         rewarded.setLoad(RewardedLoadState.READY)
-        assertEquals(RewardedLoadState.READY, uc(level).first().rewardedLoad)
+        assertEquals(RewardedLoadState.READY, uc(level).first().levelsBoostersLoad)
+        assertEquals(RewardedLoadState.READY, uc(level).first().sudokuBoostersLoad)
         consent.allow(false)
         assertFalse(uc(level).first().levelsBoosters)
     }
@@ -220,19 +223,24 @@ class GameAdUseCasesTest {
     fun preloadOnlyWhenPolicyAllows() {
         val repo = GaRewarded()
         val uc = PreloadRewardedAd(GaConsent(), GaSdk(), repo, AdPolicyConfig())
-        uc(playerLevel = 9)
+        uc(playerLevel = 9, placement = RewardedPlacement.LEVELS_BOOSTERS)
         assertEquals(1, repo.preloadCalls) // no early-level gate
-        uc(playerLevel = 10)
+        uc(playerLevel = 10, placement = RewardedPlacement.SUDOKU_BOOSTERS)
         assertEquals(2, repo.preloadCalls)
+        assertEquals(RewardedPlacement.SUDOKU_BOOSTERS, repo.lastPreloadPlacement)
     }
 
     @Test
     fun preloadSkippedWithoutConsentSdkOrSwitch() {
         val repo = GaRewarded()
-        PreloadRewardedAd(GaConsent(false), GaSdk(), repo, AdPolicyConfig())(30)
-        PreloadRewardedAd(GaConsent(), GaSdk(false), repo, AdPolicyConfig())(30)
-        PreloadRewardedAd(GaConsent(), GaSdk(), repo, AdPolicyConfig(levelsBoostersRewardedShow = false, sudokuBoostersRewardedShow = false, levelsReviveRewardedShow = false, sudokuReviveRewardedShow = false))(30)
-        PreloadRewardedAd(GaConsent(), GaSdk(), GaRewarded(isConfigured = false).also { it.preloadCalls = 0 }, AdPolicyConfig())(30)
+        val p = RewardedPlacement.LEVELS_BOOSTERS
+        PreloadRewardedAd(GaConsent(false), GaSdk(), repo, AdPolicyConfig())(30, p)
+        PreloadRewardedAd(GaConsent(), GaSdk(false), repo, AdPolicyConfig())(30, p)
+        PreloadRewardedAd(GaConsent(), GaSdk(), repo, AdPolicyConfig(levelsBoostersRewardedShow = false))(30, p)
+        PreloadRewardedAd(GaConsent(), GaSdk(), GaRewarded(isConfigured = false).also { it.preloadCalls = 0 }, AdPolicyConfig())(30, p)
+        assertEquals(0, repo.preloadCalls)
+        // Each placement is gated by its OWN kill switch.
+        PreloadRewardedAd(GaConsent(), GaSdk(), repo, AdPolicyConfig(sudokuBoostersRewardedShow = false))(30, RewardedPlacement.SUDOKU_BOOSTERS)
         assertEquals(0, repo.preloadCalls)
     }
 
@@ -256,13 +264,11 @@ class GameAdUseCasesTest {
     }
 
     @Test
-    fun earnedRecordsSharedFullScreenTimeButNotWinCounter() = runTest {
+    fun earnedRecordsFullScreenShownStamp() = runTest {
         val r = ShowRig(RewardedResult.EARNED)
-        r.tracker.recordWin()
         r.time.now += 5_000L
         assertEquals(RewardedResult.EARNED, r.show(playerLevel = 15))
         assertEquals(r.time.now, r.tracker.lastAdShownMs)
-        assertEquals("wins untouched", 1, r.tracker.winsSinceLastAd)
     }
 
     @Test
@@ -376,6 +382,20 @@ class GameAdUseCasesTest {
         repo.state.value = RewardedLoadState.READY
         runCurrent()
         assertTrue(result.await())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun awaitReadyBoosterSendsExactlyOneRequestAndNeverRetries() = runTest {
+        val repo = AwRewarded(RewardedLoadState.IDLE)
+        val result = async { awaitRig(repo).awaitReady(RewardedPlacement.LEVELS_BOOSTERS) }
+        runCurrent()
+        repo.state.value = RewardedLoadState.FAILED
+        runCurrent()
+        advanceTimeBy(ShowRewardedAd.RETRY_DELAY_MS + 1)
+        runCurrent()
+        assertFalse(result.await())
+        assertEquals("one request per tap, no retry", 1, repo.retryCalls)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

@@ -11,6 +11,15 @@ package com.tm.meow.sudoku.puzzle.domain.config
 interface RemoteConfigRepository {
     fun current(): AppRemoteConfig
     fun refresh()
+
+    /**
+     * [refresh], then suspend until that fetch + activate has FINISHED (success or failure: both mean "config ready").
+     * Joins a fetch already in flight; returns at once when a fetch already succeeded this process. No app-side time limit.
+     * Default = fire-and-forget [refresh] (returns at once) for adapters with no completion signal.
+     */
+    suspend fun refreshAndAwait() {
+        refresh()
+    }
 }
 
 /** Firebase not configured: in-app defaults forever. */

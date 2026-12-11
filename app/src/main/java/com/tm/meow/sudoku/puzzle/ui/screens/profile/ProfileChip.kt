@@ -56,7 +56,7 @@ fun ProfileChip(
         modifier
             .defaultMinSize(minHeight = 48.dp)
             .semantics(mergeDescendants = true) { contentDescription = description }
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = rememberTapClick(onClick)),
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = rememberTapClick(onClick, "profile_chip")),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(

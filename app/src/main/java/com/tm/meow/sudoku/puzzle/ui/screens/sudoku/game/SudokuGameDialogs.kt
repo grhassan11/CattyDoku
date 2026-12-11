@@ -55,6 +55,7 @@ import com.tm.meow.sudoku.puzzle.ui.components.ButtonStyle
 import com.tm.meow.sudoku.puzzle.ui.components.Confetti
 import com.tm.meow.sudoku.puzzle.ui.components.DialogScrim
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
+import com.tm.meow.sudoku.puzzle.ui.components.OverlayNames
 import com.tm.meow.sudoku.puzzle.ui.components.PillButton
 import com.tm.meow.sudoku.puzzle.ui.components.StatusBarIconsEffect
 import com.tm.meow.sudoku.puzzle.ui.components.IconArt
@@ -147,10 +148,12 @@ internal fun SudokuRestartDialog(
         title = title,
         onDismiss = onDismiss,
         closeDescription = stringResource(R.string.reward_dialog_close),
+        analyticsName = OverlayNames.SUDOKU_RESTART_DIALOG,
         actions = {
             DialogActionButton(
                 text = stringResource(R.string.sudoku_restart_confirm),
                 onClick = onConfirm,
+                analyticsId = "restart_confirm",
                 style = ButtonStyle.Primary,
                 faceColor = if (tier == SudokuTier.HARD) Color.Unspecified else tier.buttonFace(),
                 lipColor = if (tier == SudokuTier.HARD) Color.Unspecified else tier.buttonLip(),
@@ -160,6 +163,7 @@ internal fun SudokuRestartDialog(
             DialogActionButton(
                 text = stringResource(R.string.sudoku_keep_playing),
                 onClick = onDismiss,
+                analyticsId = "keep_playing",
                 style = ButtonStyle.Green,
                 // Brown (app brown token GameColors.Wordmark); lip = same hue, 25% darker. White label ~6:1 on face.
                 faceColor = GameColors.Wordmark,
@@ -188,10 +192,12 @@ private fun DialogActionButton(
     contentColor: Color,
     faceColor: Color = Color.Unspecified,
     lipColor: Color = Color.Unspecified,
+    analyticsId: String? = null,
 ) {
     val shadowed = contentColor == Color.White
     Button3D(
         onClick = onClick,
+        analyticsId = analyticsId,
         modifier = Modifier.fillMaxWidth(),
         style = style,
         horizontalPadding = 16.dp,

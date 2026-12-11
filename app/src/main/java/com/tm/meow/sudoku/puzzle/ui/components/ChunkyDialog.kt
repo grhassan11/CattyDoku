@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -111,8 +112,17 @@ fun ChunkyDialog(
     titleWeight: FontWeight = FontWeight.Bold,
     titleFontSize: TextUnit? = null,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Stable analytics name (see [OverlayNames]): logs `screen_view` on show, `btn_click` for close X / scrim, and scopes inner `btn_click`s. Null = untracked. */
+    analyticsName: String? = null,
+    /** false when dismissing already logs its own event (e.g. `rate_prompt` dismissed): no extra close / scrim `btn_click`. */
+    analyticsLogDismiss: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (analyticsName != null) TrackOverlay(analyticsName)
+    val uiScreen = analyticsName ?: LocalUiScreen.current
+    val logDismiss = analyticsName != null && analyticsLogDismiss
+    val closeClick = rememberLoggedClick(onDismiss, if (logDismiss) "close" else null, uiScreen)
+    val scrimClick = rememberLoggedClick(onDismiss, if (logDismiss) "scrim_dismiss" else null, uiScreen)
     BackHandler(onBack = onDismiss)
     val shape = RoundedCornerShape(ChunkyDialogTokens.CornerRadius)
     val animate = rememberAnimationsEnabled(null)
@@ -124,7 +134,8 @@ fun ChunkyDialog(
     }
 
     AboveChrome {
-        DialogScrim(Modifier.semantics { paneTitle = title }, onClick = onDismiss) {
+        CompositionLocalProvider(LocalUiScreen provides uiScreen) {
+        DialogScrim(Modifier.semantics { paneTitle = title }, onClick = scrimClick) {
             val absorb = remember { MutableInteractionSource() }
             Box(
                 modifier
@@ -171,7 +182,7 @@ fun ChunkyDialog(
                                 .align(Alignment.CenterEnd)
                                 .size(56.dp)
                                 .semantics { contentDescription = closeDescription }
-                                .clickable(role = Role.Button, onClick = onDismiss),
+                                .clickable(role = Role.Button, onClick = closeClick),
                             contentAlignment = Alignment.Center,
                         ) {
                             IconImage(R.drawable.ic_close, size = 22.dp, tint = closeIconColor)
@@ -186,6 +197,7 @@ fun ChunkyDialog(
                     }
                 }
             }
+        }
         }
     }
 }

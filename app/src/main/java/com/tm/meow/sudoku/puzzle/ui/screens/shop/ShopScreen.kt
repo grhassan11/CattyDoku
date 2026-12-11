@@ -54,6 +54,7 @@ import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.TopBarButtonSize
 import com.tm.meow.sudoku.puzzle.ui.screens.sudoku.game.cappedSp
 import com.tm.meow.sudoku.puzzle.ui.components.contentMaxWidth
 import com.tm.meow.sudoku.puzzle.ui.components.IconImage
+import com.tm.meow.sudoku.puzzle.ui.components.rememberLoggedClick
 import com.tm.meow.sudoku.puzzle.ui.theme.FredokaFamily
 import com.tm.meow.sudoku.puzzle.ui.components.LocalNavBarOverlap
 import com.tm.meow.sudoku.puzzle.ui.theme.GameColors
@@ -163,13 +164,14 @@ private fun ShopTopBar(restoreEnabled: Boolean, showBack: Boolean, onBack: () ->
                 onBack,
                 modifier = Modifier.align(Alignment.CenterStart),
                 size = TopBarButtonSize,
+                analyticsId = "back",
             ) {
                 IconImage(R.drawable.ic_back, size = 18.dp, tint = GameColors.Body)
             }
         }
         if (SHOW_RESTORE) {
             TextButton(
-                onClick = onRestore,
+                onClick = rememberLoggedClick(onRestore, "restore"),
                 enabled = restoreEnabled,
                 modifier = Modifier.align(Alignment.CenterEnd).heightIn(min = 48.dp),
             ) {
@@ -195,17 +197,17 @@ private fun ShopFooter(restoreEnabled: Boolean, onRestore: () -> Unit, onPrivacy
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (SHOW_RESTORE) {
-            FooterLink(stringResource(R.string.shop_footer_restore), onRestore, enabled = restoreEnabled)
+            FooterLink(stringResource(R.string.shop_footer_restore), onRestore, enabled = restoreEnabled, analyticsId = "restore_footer")
             FooterDot()
         }
-        FooterLink(stringResource(R.string.shop_footer_privacy), onPrivacy)
+        FooterLink(stringResource(R.string.shop_footer_privacy), onPrivacy, analyticsId = "privacy_policy")
     }
 }
 
 @Composable
-private fun FooterLink(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+private fun FooterLink(text: String, onClick: () -> Unit, enabled: Boolean = true, analyticsId: String? = null) {
     TextButton(
-        onClick = onClick,
+        onClick = rememberLoggedClick(onClick, analyticsId),
         enabled = enabled,
         modifier = Modifier.heightIn(min = 48.dp),
         contentPadding = PaddingValues(horizontal = 8.dp),
@@ -233,7 +235,7 @@ private fun UnavailableNotice(onRetry: () -> Unit) {
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
             )
-            TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(onClick = rememberLoggedClick(onRetry, "retry"), modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(
                     text = stringResource(R.string.shop_try_again),
                     color = GameColors.CtaGreenLip,
@@ -302,6 +304,7 @@ private fun MonthlyRow(offer: AdsOfferUi, catalog: CatalogStatus, onBuy: (String
                     enabled = true,
                     style = ButtonStyle.Secondary,
                     onClick = onManage,
+                    analyticsId = "manage_subscription",
                 )
             }
             else -> ShopButton(
@@ -443,9 +446,11 @@ internal fun ShopButton(
     modifier: Modifier = Modifier.defaultMinSize(minWidth = 84.dp),
     horizontalPadding: Dp = 14.dp,
     interactionSource: MutableInteractionSource? = null,
+    analyticsId: String? = null,
 ) {
     Button3D(
         onClick = { if (enabled) onClick() },
+        analyticsId = analyticsId,
         modifier = modifier,
         interactionSource = interactionSource,
         style = if (enabled) style else ButtonStyle.Locked,

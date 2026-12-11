@@ -42,6 +42,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.translate
@@ -180,6 +181,7 @@ fun GameScreen(
                     text = stringResource(R.string.game_retry),
                     onClick = onRetryLoad,
                     textSize = 18.sp,
+                    analyticsId = "retry_load",
                 )
             }
             is GameUiState.Ready -> GameContent(
@@ -298,6 +300,18 @@ private fun GameContent(
     val tabCenters = remember { mutableStateMapOf<Int, Offset>() }
     // Hint bulb bounce clock (0 = idle, 0..1 while playing). Plays when a hint overlay opens (not for one already open on first composition).
     val animationsOn = rememberAnimationsEnabled(null)
+    // Score label bounds (root space) = fly-by target. Score shown in the HUD lags a scoring placement until the first star lands.
+    val scoreBounds = remember { mutableStateOf<Rect?>(null) }
+    var shownScore by remember { mutableIntStateOf(content.score) }
+    var flownToken by remember { mutableIntStateOf(content.lastCorrectPlacement?.token ?: 0) }
+    LaunchedEffect(content.score) {
+        val lp = content.lastCorrectPlacement
+        if (animationsOn && content.score > shownScore && lp != null && lp.token != flownToken && lp.points > 0) {
+            flownToken = lp.token
+            delay(ScoreFly.LAND_MS)
+        }
+        shownScore = content.score
+    }
     val hintBounce = remember { Animatable(0f) }
     val overlayOpen = content.hintOverlay != null
     var overlaySeen by remember { mutableStateOf(overlayOpen) }
@@ -328,7 +342,7 @@ private fun GameContent(
             // Column margin is small so the board runs near edge to edge; the other rows keep the old 12dp inset.
             val chromePad = Modifier.padding(horizontal = 12.dp - BOARD_SIDE_MARGIN)
             Spacer(Modifier.height(4.dp))
-            Box(chromePad) { TopBar(content, onBack, onOpenSettings) }
+            Box(chromePad) { TopBar(content, shownScore, scoreBounds, onBack, onOpenSettings) }
             Spacer(Modifier.height(4.dp))
             Box(chromePad) { LivesRow(content, animationsOn) }
             Spacer(Modifier.height(6.dp))
@@ -345,13 +359,16 @@ private fun GameContent(
                 val boostersReserveDp = BOOSTERS_GAP_DP + BOOSTER_SLOT_DP + BOOSTER_SHADOW_ROOM_DP
                 val avail = min(maxWidth.value, maxHeight.value - tabHeightDp - boostersReserveDp)
                 val metrics = BoardLayoutCalc.metrics(avail, content.board.size, compact = true)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // Leftover height splits equally above and below the board; boosters sit in a fixed slot at the bottom.
+                    Spacer(Modifier.weight(1f))
                     // Tab + card = one silhouette: shared shadow, tab top radius == card outer radius, no gap.
                     val outerR = BoardLayoutCalc.cardCornerDp(content.board.size, metrics).dp
                     Column(
-                        Modifier.shadow(
+                        Modifier.tintedShadow(
                             3.dp,
                             RoundedCornerShape(topStart = outerR, topEnd = outerR, bottomStart = outerR, bottomEnd = outerR),
+                            LocalGameSurface.current.shadowColor,
                             clip = false,
                         ),
                     ) {
@@ -383,8 +400,12 @@ private fun GameContent(
                     )
                     }
                     // No hint bar here any more: it resized the board. The explanation lives in the hint overlay's rule card.
-                    Spacer(Modifier.height(BOOSTERS_GAP_DP.dp))
-                    Box(chromePad) {
+                    Spacer(Modifier.weight(1f))
+                    // Fixed-height slot (same height reserved in the board size maths); row centred in it.
+                    Box(
+                        Modifier.height((BOOSTERS_GAP_DP + BOOSTER_SLOT_DP + BOOSTER_SHADOW_ROOM_DP).dp).fillMaxWidth().then(chromePad),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         BoostersRow(
                             content.boosters, content.pieceSkin, ads.rewardedSurface, onCatBooster, onHint, onMouseBooster, onEmptyBoosterTap,
                             canUndo = content.canUndo,
@@ -398,8 +419,8 @@ private fun GameContent(
                 }
                 // Praise word at the top of the board area (clear of the native ad bar at the bottom). Plays once per new token.
                 PraiseOverlay(
-                    praise = content.lastCorrectPlacement?.praise,
-                    token = content.lastCorrectPlacement?.token ?: 0,
+                    praise = content.praise,
+                    voiceOn = content.settings.sfx && content.settings.voice,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
@@ -415,6 +436,13 @@ private fun GameContent(
             regionCleared = content.regionCleared,
             boardGeo = boardGeo,
             tabCenters = tabCenters,
+        )
+
+        // Score fly-by (correct cat -> score label): above board, below dialogs; no pointer input.
+        ScoreFlyOverlay(
+            placement = content.lastCorrectPlacement,
+            boardGeo = boardGeo,
+            scoreBounds = scoreBounds,
         )
 
         if (mouseRun != null) {
@@ -512,23 +540,25 @@ private fun CircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
+    analyticsId: String? = null,
     content: @Composable () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
     val scale = rememberPressScale(source)
+    val loggedClick = com.tm.meow.sudoku.puzzle.ui.components.rememberLoggedClick(onClick, analyticsId)
     // Outer box keeps a >=48dp touch target; visible circle = [size].
     Box(
         modifier
             .size(maxOf(size, 48.dp))
             .semantics { contentDescription = description }
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick),
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = loggedClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
                 .size(size)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
-                .shadow(2.dp, CircleShape)
+                .tintedShadow(2.dp, CircleShape, LocalGameSurface.current.shadowColor)
                 .clip(CircleShape)
                 .background(LocalGameSurface.current.buttonContainer)
                 .indication(source, ripple()),
@@ -538,7 +568,13 @@ private fun CircleButton(
 }
 
 @Composable
-private fun TopBar(content: GameContentUi, onBack: () -> Unit, onOpenSettings: () -> Unit) {
+private fun TopBar(
+    content: GameContentUi,
+    shownScore: Int,
+    scoreBounds: androidx.compose.runtime.MutableState<Rect?>,
+    onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     Box(Modifier.fillMaxWidth().height(56.dp)) {
         CircleButton(
             description = stringResource(R.string.game_back),
@@ -563,10 +599,13 @@ private fun TopBar(content: GameContentUi, onBack: () -> Unit, onOpenSettings: (
             }
             // Score counts up + pulses (draw phase); cosmetic combo chip floats off its top-right corner without affecting layout.
             Box {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier.onGloballyPositioned { scoreBounds.value = it.boundsInRoot() },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     val onSurface = LocalGameSurface.current.onSurface
                     Text(stringResource(R.string.game_score), color = onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    CountUpScoreText(content.score, onSurface)
+                    CountUpScoreText(shownScore, onSurface)
                 }
                 if (StreakLogic.comboVisible(content.comboStreak)) {
                     ComboChip(content.comboStreak, Modifier.align(Alignment.TopEnd).offset(x = 30.dp, y = (-2).dp))
@@ -578,6 +617,7 @@ private fun TopBar(content: GameContentUi, onBack: () -> Unit, onOpenSettings: (
             onClick = onOpenSettings,
             modifier = Modifier.align(Alignment.CenterEnd),
             size = TopBarButtonSize,
+            analyticsId = "settings",
         ) {
             IconImage(R.drawable.ic_settings, size = 18.dp, tint = LocalGameSurface.current.buttonContent)
         }
@@ -625,7 +665,7 @@ private fun LivesRow(content: GameContentUi, animationsOn: Boolean) {
         Row(
             Modifier
                 .align(Alignment.Center)
-                .shadow(2.dp, CircleShape)
+                .tintedShadow(2.dp, CircleShape, LocalGameSurface.current.shadowColor)
                 .background(LocalGameSurface.current.buttonContainer, CircleShape)
                 .padding(horizontal = 9.dp, vertical = 4.dp)
                 .drawWithContent {
@@ -665,7 +705,7 @@ private fun RulesStrip(pieceSkin: PieceSkin) {
     Row(
         Modifier
             .fillMaxWidth()
-            .shadow(2.dp, RoundedCornerShape(16.dp))
+            .tintedShadow(2.dp, RoundedCornerShape(16.dp), LocalGameSurface.current.shadowColor)
             .background(LocalGameSurface.current.ruleStrip, RoundedCornerShape(16.dp))
             .padding(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -722,14 +762,19 @@ private fun RuleDiagram(kind: RuleKind, pieceSkin: PieceSkin) {
         for (r in 0 until 3) for (c in 0 until 3) {
             val tl = Offset(c * cell + gap, r * cell + gap)
             drawRoundRect(
-                color = if (kind == RuleKind.REGION && r < 2 && c < 2) GameColors.RuleCellGreen else GameColors.RuleCellFill,
+                color = when {
+                    marks[r][c] == 'X' ->
+                        if (kind == RuleKind.REGION) GameColors.RuleCellGreenDeep else GameColors.RuleCellPurple // white cross on top
+                    kind == RuleKind.REGION && r < 2 && c < 2 -> GameColors.RuleCellGreen
+                    else -> GameColors.RuleCellFill
+                },
                 topLeft = tl,
                 size = Size(cell - 2 * gap, cell - 2 * gap),
                 cornerRadius = CornerRadius(3f),
             )
             when (marks[r][c]) {
                 'X' -> {
-                    // Blocked cell: thin muted X on the plain cell fill (recedes behind the cat).
+                    // Blocked cell: white X on a dark block.
                     val side = cell - 2 * gap
                     val inset = side * 0.28f
                     val sw = side * 0.13f
@@ -864,6 +909,10 @@ private fun BoostersRow(
     val catWatch = rewardedSurface && boosters.catCharges == 0
     val hintWatch = rewardedSurface && boosters.hintCharges == 0
     val mouseWatch = rewardedSurface && boosters.mouseCharges == 0
+    // Empty-booster taps open the "Need one?" dialog and have no event of their own (a used booster logs booster_used / hint_used).
+    val emptyCatTap = com.tm.meow.sudoku.puzzle.ui.components.rememberLoggedClick({ onEmptyBoosterTap(Booster.CAT) }, "booster_cat_empty")
+    val emptyHintTap = com.tm.meow.sudoku.puzzle.ui.components.rememberLoggedClick({ onEmptyBoosterTap(Booster.HINT) }, "booster_hint_empty")
+    val emptyMouseTap = com.tm.meow.sudoku.puzzle.ui.components.rememberLoggedClick({ onEmptyBoosterTap(Booster.MOUSE) }, "booster_mouse_empty")
     Row(
         Modifier.fillMaxWidth(),
         // 4 slots of 64dp: SpaceEvenly keeps equal gaps and never overflows (>=10dp gaps at 320dp width).
@@ -877,7 +926,7 @@ private fun BoostersRow(
                 stringResource(PieceWording.boosterPlace(pieceSkin.word()), boosters.catCharges)
             },
             count = boosters.catCharges,
-            onClick = if (catWatch) ({ onEmptyBoosterTap(Booster.CAT) }) else onCatBooster,
+            onClick = if (catWatch) emptyCatTap else onCatBooster,
             showPlay = catWatch,
             nudge = { nudgeActive() && IdleNudgePolicy.boosterEligible(boosters.catCharges) },
         ) {
@@ -893,7 +942,7 @@ private fun BoostersRow(
                 stringResource(R.string.booster_hint, boosters.hintCharges)
             },
             count = boosters.hintCharges,
-            onClick = if (hintWatch) ({ onEmptyBoosterTap(Booster.HINT) }) else onHint,
+            onClick = if (hintWatch) emptyHintTap else onHint,
             showPlay = hintWatch,
             nudge = { nudgeActive() && IdleNudgePolicy.boosterEligible(boosters.hintCharges) },
             softNudge = true,
@@ -910,7 +959,7 @@ private fun BoostersRow(
                     stringResource(R.string.booster_mouse, boosters.mouseCharges)
                 },
                 count = boosters.mouseCharges,
-                onClick = if (mouseWatch) ({ onEmptyBoosterTap(Booster.MOUSE) }) else onMouseBooster,
+                onClick = if (mouseWatch) emptyMouseTap else onMouseBooster,
                 showPlay = mouseWatch,
                 onCircleBounds = onMouseBounds,
                 nudge = { nudgeActive() && !mouseAway && IdleNudgePolicy.boosterEligible(boosters.mouseCharges) },
@@ -925,15 +974,14 @@ private fun BoostersRow(
             enabled = canUndo,
         ) {
             IconImage(
-                R.drawable.ic_undo,
+                R.drawable.ic_booster_undo,
                 size = BOOSTER_UNDO_ICON_DP.dp,
-                tint = if (LocalGameSurface.current.themed) LocalGameSurface.current.buttonContent else null,
             )
         }
     }
 }
 
-private const val BOOSTER_UNDO_ICON_DP = 28f
+private const val BOOSTER_UNDO_ICON_DP = 34f
 
 /** Booster sizes (dp). Was slot 76 / circle 68 / icon 44 / badge 24. Circle 56 stays above the 48dp touch minimum. */
 internal const val BOOSTER_SLOT_DP = 64f
@@ -942,7 +990,7 @@ internal const val BOOSTER_ICON_DP = 36f
 internal const val BOOSTER_SHADOW_ROOM_DP = 8f
 
 /** Shared drop shadow for every booster circle (cat, hint, mouse, locked slot). Apply before clip/background. */
-private fun Modifier.boosterCircleShadow(): Modifier = shadow(3.dp, CircleShape)
+private fun Modifier.boosterCircleShadow(color: Color): Modifier = tintedShadow(3.dp, CircleShape, color)
 
 /** Gap kept between the booster buttons and the native ad slot (AdMob accidental-click policy). */
 private val NATIVE_AD_CLEARANCE = 4.dp
@@ -985,6 +1033,7 @@ internal fun BoosterButton(
 ) {
     val source = remember { MutableInteractionSource() }
     val scale = rememberPressScale(source)
+    val shadowColor = LocalGameSurface.current.shadowColor
     // Extra height below the circle = room for its drop shadow, so ancestors cannot clip it at the slot edge.
     Box(Modifier.size(width = BOOSTER_SLOT_DP.dp, height = (BOOSTER_SLOT_DP + BOOSTER_SHADOW_ROOM_DP).dp)) {
         Box(
@@ -996,6 +1045,8 @@ internal fun BoosterButton(
                     val k = if (b > 0f && b < 1f) 1f + BOUNCE_SCALE * sin(PI.toFloat() * b) else 1f
                     scaleX = scale * k
                     scaleY = scale * k
+                    // No layer alpha: it made the faint shadow render as a polygon. Dim via shadow colour, face and icon instead.
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
                 .size(BOOSTER_BUTTON_DP.dp)
                 .then(
@@ -1016,15 +1067,19 @@ internal fun BoosterButton(
                 .then(
                     if (onCircleBounds != null) Modifier.onGloballyPositioned { onCircleBounds(it.boundsInRoot()) } else Modifier,
                 )
-                .then(if (enabled) Modifier else Modifier.alpha(0.4f))
-                .boosterCircleShadow()
+                .boosterCircleShadow(if (enabled) shadowColor else shadowColor.copy(alpha = shadowColor.alpha * 0.5f))
                 .clip(CircleShape)
-                .background(GameColors.Card)
+                .background(if (enabled) GameColors.Card else GameColors.Disabled)
                 .semantics { contentDescription = description }
                 .clickable(interactionSource = source, indication = ripple(), enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            if (nudge != null) NudgeIcon(nudge, softNudge, icon) else icon()
+            Box(
+                if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.4f },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (nudge != null) NudgeIcon(nudge, softNudge, icon) else icon()
+            }
         }
         // Empty and no rewarded surface: no badge at all (never a grey 0). Tap still routes to the no-charges snackbar.
         if (count > 0 || showPlay) CountBadge(count, Modifier.align(Alignment.TopEnd), showPlay = showPlay)
@@ -1075,7 +1130,7 @@ private fun LockedBooster(boosters: BoostersUi) {
                 .align(Alignment.TopStart)
                 .padding(top = (BOOSTER_SLOT_DP - BOOSTER_BUTTON_DP).dp)
                 .size(BOOSTER_BUTTON_DP.dp)
-                .boosterCircleShadow()
+                .boosterCircleShadow(LocalGameSurface.current.shadowColor)
                 .clip(CircleShape)
                 .background(GameColors.Card)
                 .semantics { contentDescription = description },

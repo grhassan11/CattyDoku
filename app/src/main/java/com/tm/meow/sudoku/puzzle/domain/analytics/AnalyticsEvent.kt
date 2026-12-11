@@ -27,6 +27,14 @@ sealed class AnalyticsEvent(val name: String, val params: Map<String, Any> = emp
         }
     }
 
+    /**
+     * Button / clickable tap that has no event of its own (Baseline Standard 9). ONE fixed event name, bounded params:
+     * [screen] = route screen name or overlay name (see ScreenNames / OverlayNames), [button] = stable snake_case button id.
+     * Never logged for taps that already log a dedicated event, nor for per-move game taps.
+     */
+    data class BtnClick(val screen: String, val button: String) :
+        AnalyticsEvent("btn_click", mapOf("screen" to screen.take(40), "button" to button.take(40)))
+
     // ---- onboarding ----
 
     data object TutorialBegin : AnalyticsEvent("tutorial_begin")
@@ -111,6 +119,12 @@ sealed class AnalyticsEvent(val name: String, val params: Map<String, Any> = emp
     data class SudokuTierSelect(val tier: String, val locked: Boolean) :
         AnalyticsEvent("sudoku_tier_select", mapOf("tier" to tier, "locked" to flag(locked)))
 
+    /**
+     * Tap on a difficulty card's PLAY. Name = `sudoku_<tier>` (easy | medium | hard | expert | extreme | master). [tier] = lowercase
+     * SudokuTier name. Logged on every tap, before any confirm dialog.
+     */
+    data class SudokuCardTap(val tier: String) : AnalyticsEvent("sudoku_$tier")
+
     /** "NEW GAME" tapped. [hadSave] = it replaces a saved game (confirm dialog follows). */
     data class SudokuNewGame(val tier: String, val hadSave: Boolean) :
         AnalyticsEvent("sudoku_new_game", mapOf("tier" to tier, "had_save" to flag(hadSave)))
@@ -144,6 +158,17 @@ sealed class AnalyticsEvent(val name: String, val params: Map<String, Any> = emp
     /** A map node was tapped (level sheet opens). */
     data class LevelSelect(val level: Int, val world: Int) :
         AnalyticsEvent("level_select", mapOf("level_number" to level.toLong(), "world" to world.toLong()))
+
+    /**
+     * Dynamic name: `level_<N>_island_tapped` (N = level number shown to the user, >= 1). Fires on every map node tap that opens
+     * the level sheet, next to [LevelSelect]. One distinct GA4 event name per level (cap 500 per app).
+     */
+    data class LevelIslandTapped(val level: Int) :
+        AnalyticsEvent("level_${level.coerceAtLeast(1)}_island_tapped")
+
+    /** Dynamic name: `level_<N>_bottomsheet_btn_tapped`. The Level sheet CTA (PLAY NOW / PLAY AGAIN / RESUME). */
+    data class LevelBottomsheetBtnTapped(val level: Int) :
+        AnalyticsEvent("level_${level.coerceAtLeast(1)}_bottomsheet_btn_tapped")
 
     data object StreakDialogOpen : AnalyticsEvent("streak_dialog_open")
 
@@ -256,6 +281,13 @@ sealed class AnalyticsEvent(val name: String, val params: Map<String, Any> = emp
     /** [language]: BCP-47 tag picked in the Language dialog (en, ja, zh-TW, nl, de, ko, it, es, fr, ru, tr, pt). */
     data class LanguageChange(val language: String) :
         AnalyticsEvent("language_change", mapOf("language" to language))
+
+    /**
+     * Language switched (only when it actually changed, including back to English). [from] / [to] = BCP-47 tags. Pair with the
+     * `app_language` user property to segment users who left English.
+     */
+    data class AppLanguageChanged(val from: String, val to: String) :
+        AnalyticsEvent("app_language_changed", mapOf("from_lang" to from, "to_lang" to to))
 
     data class SettingsOpen(val entryPoint: String) :
         AnalyticsEvent("settings_open", mapOf("entry_point" to entryPoint))

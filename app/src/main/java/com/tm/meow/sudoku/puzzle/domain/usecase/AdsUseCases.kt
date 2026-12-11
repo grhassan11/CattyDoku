@@ -109,18 +109,6 @@ class ShowPrivacyOptions(
     }
 }
 
-/** Count a completed (won) non-daily level (diagnostic win counter; Levels cadence is level-number based). */
-class RecordLevelWon(private val tracker: AdSessionTracker) {
-    operator fun invoke(isDaily: Boolean) {
-        if (!isDaily) tracker.recordWin()
-    }
-}
-
-/** Count a completed Sudoku win (own diagnostic counter; Levels counter untouched). */
-class RecordSudokuWon(private val tracker: AdSessionTracker) {
-    operator fun invoke() = tracker.recordSudokuWin()
-}
-
 /**
  * Keep the interstitial of [InterstitialSlot] loaded for the next win / restart boundary (only that slot stays loaded).
  * `null` slot = re-kick the last requested slot (reconnect recovery). Idempotent, never throws.
@@ -175,8 +163,6 @@ class ShowInterstitialIfAllowed(
         isDaily: Boolean = false,
         /** Interstitial slot to show. Null = Levels triggers use [InterstitialSlot.forLevel]; Sudoku triggers MUST pass their tier slot. */
         slot: InterstitialSlot? = null,
-        /** Sudoku win only: persisted total Sudoku wins (all tiers) including this one, for the cadence. Null = unknown (fail open). */
-        sudokuTotalWins: Int? = null,
     ): Boolean {
         return try {
             val cfg = config.current() // one read per decision
@@ -185,13 +171,11 @@ class ShowInterstitialIfAllowed(
                 canRequestAds = consent.state.value.canRequestAds,
                 level = level,
                 isDaily = isDaily,
-                winsSinceLastAd = if (trigger == AdTrigger.SUDOKU_WON_CONTINUE || trigger == AdTrigger.SUDOKU_RESTART || trigger == AdTrigger.SUDOKU_HOME) tracker.sudokuWinsSinceLastAd else tracker.winsSinceLastAd,
                 adsRemoved = adsRemoved.adsRemoved.value,
                 online = connectivity.isOnline.value,
-                sudokuTotalWins = sudokuTotalWins,
             )
             val decision = InterstitialPolicy.decide(ctx, cfg)
-            val inputs = "trigger=${ctx.trigger} level=${ctx.level} daily=${ctx.isDaily} wins=${ctx.winsSinceLastAd} " +
+            val inputs = "trigger=${ctx.trigger} level=${ctx.level} daily=${ctx.isDaily} " +
                 "consent=${ctx.canRequestAds} adsRemoved=${ctx.adsRemoved}"
             if (decision != AdDecision.Show) {
                 logger.log("decide -> SKIP ${(decision as? AdDecision.Skip)?.reason} | $inputs")
@@ -203,7 +187,7 @@ class ShowInterstitialIfAllowed(
                 logger.log("decide -> SKIP no slot for sudoku trigger | $inputs")
                 return false
             }
-            logger.log("decide -> SHOW slot=$resolved | $inputs sudokuTotalWins=$sudokuTotalWins")
+            logger.log("decide -> SHOW slot=$resolved | $inputs")
             // Blocks app-open while the interstitial (and its load wait) is in flight.
             tracker.fullScreenAdShowing = true
             val result = try {

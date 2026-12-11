@@ -21,7 +21,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tm.meow.sudoku.puzzle.R
+import com.tm.meow.sudoku.puzzle.ui.components.LocalAudioController
 import com.tm.meow.sudoku.puzzle.ui.components.OutlinedShadowText
+import com.tm.meow.sudoku.puzzle.ui.components.playCue
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @StringRes
 internal fun PraiseKind.stringRes(): Int = when (this) {
@@ -30,6 +35,14 @@ internal fun PraiseKind.stringRes(): Int = when (this) {
     PraiseKind.MEOWVELOUS -> R.string.praise_meowvelous
     PraiseKind.CLAWSOME -> R.string.praise_clawsome
     PraiseKind.CLEAR -> R.string.praise_clear
+    PraiseKind.PERFECT -> R.string.praise_perfect
+    PraiseKind.EXCELLENT -> R.string.praise_excellent
+    PraiseKind.FABULOUS -> R.string.praise_fabulous
+    PraiseKind.SWIFT -> R.string.praise_swift
+    PraiseKind.AWESOME -> R.string.praise_awesome
+    PraiseKind.UNSTOPPABLE -> R.string.praise_unstoppable
+    PraiseKind.WELL_DONE -> R.string.praise_well_done
+    PraiseKind.WOW -> R.string.praise_wow
 }
 
 /** One linear 0..1 clock for the praise word. Same token-gated pattern as [PlacementFx] / [WrongMoveFx]. */
@@ -52,6 +65,7 @@ internal class PraiseFx {
 }
 
 private val PraiseColor = Color(0xFFFFB300)
+private const val VOICE_DELAY_MS = 280L
 
 /**
  * Short praise word near the top of the board. [token] is the placement token the [praise] belongs to: each NEW token plays once
@@ -59,16 +73,28 @@ private val PraiseColor = Color(0xFFFFB300)
  * re-entry). Skipped when system animations are off. The envelope is read in graphicsLayer, so playing never recomposes the screen.
  */
 @Composable
-internal fun PraiseOverlay(praise: PraiseKind?, token: Int, modifier: Modifier = Modifier) {
+internal fun PraiseOverlay(praise: PraiseUi?, voiceOn: Boolean, modifier: Modifier = Modifier) {
     val animationsOn = rememberAnimationsEnabled(null)
+    val audio = LocalAudioController.current
+    val token = praise?.token ?: 0
     val fx = remember { PraiseFx() }
     var doneToken by remember { mutableIntStateOf(token) }
     var shown by remember { mutableStateOf<PraiseKind?>(null) }
     LaunchedEffect(token) {
-        if (token == doneToken) return@LaunchedEffect
-        if (praise != null && animationsOn) {
-            shown = praise
-            fx.run(token)
+        if (praise == null || token == doneToken) return@LaunchedEffect
+        coroutineScope {
+            // Voice clip (when the word has one) trails the placement chime / meow a little so they never stack. Sound + Voice settings.
+            val voice = PraisePicker.voiceSfx(praise.kind)
+            if (voiceOn && voice != null) {
+                launch {
+                    delay(VOICE_DELAY_MS)
+                    audio.playCue(voice)
+                }
+            }
+            if (animationsOn) {
+                shown = praise.kind
+                fx.run(token)
+            }
         }
         doneToken = token
     }

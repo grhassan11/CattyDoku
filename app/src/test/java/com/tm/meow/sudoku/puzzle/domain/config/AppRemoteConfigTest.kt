@@ -220,36 +220,13 @@ class AppRemoteConfigTest {
     }
 
     @Test
-    fun levelsInterstitialCadenceKeysAndRule() {
-        val f = RemoteConfigKeys.LEVELS_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY
-        val l = RemoteConfigKeys.LEVELS_GAME_FIRST_10_LEVELS_COMPLETED_INTERSTITIAL_AD_FREQUENCY
-        assertEquals("levels_game_completed_interstitial_ad_frequency", f)
-        assertEquals("levels_game_first_10_levels_completed_interstitial_ad_frequency", l)
-        assertEquals("sudoku_game_completed_interstitial_ad_frequency", RemoteConfigKeys.SUDOKU_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY)
-        assertEquals("1", RemoteConfigParser.defaults()[f])
-        assertEquals("2,4,6,8,10", RemoteConfigParser.defaults()[l])
-        val dflt = AppRemoteConfig().toAdPolicyConfig()
-        assertTrue(dflt.levelsWinCadenceAllows(2))
-        assertFalse(dflt.levelsWinCadenceAllows(3))
-        assertTrue(dflt.levelsWinCadenceAllows(11))
-        assertTrue(dflt.levelsWinCadenceAllows(12))
-        val c = parse(f to "10", l to "1,2,3,4,5,6,7,8,9,10").toAdPolicyConfig()
-        assertTrue(c.levelsWinCadenceAllows(1))
-        assertTrue(c.levelsWinCadenceAllows(9))
-        assertFalse(c.levelsWinCadenceAllows(15))
-        assertTrue(c.levelsWinCadenceAllows(20))
-        assertEquals(1, parse(f to "0").levelsWinInterstitialFrequency)
-        assertEquals(AppRemoteConfig().levelsFirst10WinInterstitialLevels, parse(l to " ").levelsFirst10WinInterstitialLevels)
-    }
-
-    @Test
-    fun sudokuWinFrequencyParsesAndFallsBackToDefault() {
-        val k = RemoteConfigKeys.SUDOKU_GAME_COMPLETED_INTERSTITIAL_AD_FREQUENCY
-        assertEquals("1", RemoteConfigParser.defaults()[k])
-        assertEquals(3, parse(k to "3").toAdPolicyConfig().sudokuWinInterstitialFrequency)
-        for (bad in listOf("0", "-2", "abc", "", " ", "1.5", "99999")) {
-            assertEquals("'$bad'", 1, parse(k to bad).toAdPolicyConfig().sudokuWinInterstitialFrequency)
-        }
+    fun interstitialFrequencyKeysAreGone() {
+        val defaults = RemoteConfigParser.defaults().keys
+        listOf(
+            "levels_game_completed_interstitial_ad_frequency",
+            "levels_game_first_10_levels_completed_interstitial_ad_frequency",
+            "sudoku_game_completed_interstitial_ad_frequency",
+        ).forEach { assertFalse(it, it in defaults) }
     }
 
     @Test

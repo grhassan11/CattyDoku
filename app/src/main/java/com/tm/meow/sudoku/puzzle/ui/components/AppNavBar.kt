@@ -121,14 +121,14 @@ fun AppNavBar(
             horizontalArrangement = NavIconArrangement,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NavItem(R.drawable.nav_store, stringResource(R.string.home_shop), isStore, 1f, false, if (isStore) noop else onStore, Modifier.width(SideSlot))
+            NavItem(R.drawable.nav_store, stringResource(R.string.home_shop), isStore, 1f, false, if (isStore) noop else onStore, Modifier.width(SideSlot), analyticsId = "nav_store")
             NavItem(
                 R.drawable.nav_streak, streakDescription, isStreak, 1f, false, if (isStreak) noop else onStreak, Modifier.width(SideSlot),
-                badgeDot = streak.rewardPending,
+                badgeDot = streak.rewardPending, analyticsId = "nav_streak",
             )
             NavItem(R.drawable.nav_home, stringResource(R.string.home_nav_home), isHome, 1f, false, if (isHome) noop else onHome, Modifier.width(HomeIconSize), raised = true)
             NavItem(R.drawable.nav_sudoku, stringResource(R.string.home_tab_sudoku), isSudoku, 1f, false, if (isSudoku) noop else onSudoku, Modifier.width(SideSlot))
-            NavItem(R.drawable.nav_settings, stringResource(R.string.home_settings), isSettings, 1f, false, if (isSettings) noop else onSettings, Modifier.width(SideSlot), iconSize = SettingsIconSize)
+            NavItem(R.drawable.nav_settings, stringResource(R.string.home_settings), isSettings, 1f, false, if (isSettings) noop else onSettings, Modifier.width(SideSlot), iconSize = SettingsIconSize, analyticsId = "nav_settings")
         }
     }
 }
@@ -136,11 +136,13 @@ fun AppNavBar(
 /** Headroom reserved above the card for the raised Home icon (icon top sits ~[HomeOverhang] above the card edge). */
 private val HomeOverhang = 18.dp
 private val IconSize = 46.dp
-/** Settings icon is 15% smaller than the other side icons (46 * 0.85). */
-private val SettingsIconSize = 39.dp
+/** Store / Streak / Sudoku icons: 10% smaller than the old 46dp (46 * 0.9 = 41.4). Slot height stays [IconSize]. */
+private val SideIconSize = 41.4.dp
+/** Settings icon: 10% smaller than the old 39dp (39 * 0.9 = 35.1). */
+private val SettingsIconSize = 35.1.dp
 /** Visible icon widths in bar order (Store, Streak, Home, Sudoku, Settings); must match the item order in [AppNavBar]. */
 // lazy: top-level Dp vals below are initialised in file order, so building this eagerly could read HomeIconSize before it is set.
-private val NavIconArrangement by lazy { VisibleGapArrangement(listOf(IconSize, IconSize, HomeIconSize, IconSize, SettingsIconSize)) }
+private val NavIconArrangement by lazy { VisibleGapArrangement(listOf(SideIconSize, SideIconSize, HomeIconSize, SideIconSize, SettingsIconSize)) }
 
 /**
  * Row arrangement that makes the gaps between the VISIBLE icons equal, including the gap from the first / last icon to the card
@@ -178,10 +180,11 @@ private fun NavItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     raised: Boolean = false,
-    iconSize: Dp = IconSize,
+    iconSize: Dp = SideIconSize,
     badgeDot: Boolean = false,
+    analyticsId: String? = null,
 ) {
-    val tapClick = rememberTapClick(onClick)
+    val tapClick = rememberTapClick(onClick, analyticsId, OverlayNames.NAV_BAR)
     val source = remember { MutableInteractionSource() }
     val press = rememberPressScale(source)
     val selScale = if (selected) 1.08f else 1f

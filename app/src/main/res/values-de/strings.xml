@@ -439,9 +439,8 @@
     <string name="level_sheet_none">--</string>
     <string name="level_sheet_play">Spielen</string>
     <string name="level_sheet_play_now">Jetzt spielen</string>
-    <string name="level_sheet_replay">Wiederholen</string>
+    <string name="level_sheet_play_again">Nochmal spielen</string>
     <string name="level_sheet_resume">Fortsetzen</string>
-    <string name="level_sheet_restart">Neu starten</string>
     <string name="exit_sheet_message">Möchtest du die App wirklich beenden?</string>
     <string name="exit_sheet_cancel">Abbrechen</string>
     <string name="exit_remove_ads">Werbung entfernen</string>
@@ -560,6 +559,14 @@
     <string name="praise_meowvelous">Miau-nderbar!</string>
     <string name="praise_clawsome">Krallen-stark!</string>
     <string name="praise_clear">Geschafft!</string>
+    <string name="praise_perfect">Perfekt!</string>
+    <string name="praise_excellent">Ausgezeichnet!</string>
+    <string name="praise_fabulous">Fabelhaft!</string>
+    <string name="praise_swift">Flink!</string>
+    <string name="praise_awesome">Mega!</string>
+    <string name="praise_unstoppable">Unaufhaltsam!</string>
+    <string name="praise_well_done">Gut gemacht!</string>
+    <string name="praise_wow">Wow!</string>
     <string name="combo_chip">x%1$d</string>
     <string name="combo_description">Kombo x%1$d</string>
     <string name="home_nav_home">Start</string>
